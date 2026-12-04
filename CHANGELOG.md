@@ -2,7 +2,9 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
-## v0.3.2 (unreleased — tagged once proven on a host)
+## v0.3.2 (2026-12-04)
+
+Proven on bgtest (bnox-bg S076): all twelve of its things deployed from pinned releases with `bnox-deploy`; the manifest guard, a code-only release and a rollback tested; `agenthub-validate` PASS.
 
 Based on `versions/0/3/1`. Pinned things (bnox-bg D630, D631, D632; bnox D007):
 
@@ -12,3 +14,4 @@ Based on `versions/0/3/1`. Pinned things (bnox-bg D630, D631, D632; bnox D007):
 - **Versioned deps**: a manifest may name its `contract` version and `depContracts.<dep> = ">=N <M"`; checked at evaluation (and so at deploy).
 - **Tools** (flake packages, Linux and macOS): `bnox-pin`, `bnox-deploy`, `bnox-release` (the release script thing repos copy as `tools/scripts/release`).
 - Unpinned things deploy as in 0/3/1.
+- Fixed while proving it: deployers' pushes need `safe.directory` for the root-owned shared repos; the host repo's deploy ref may move backwards (rollback); `bnox-release` handles flakes with several images and a repo's own `tools/scripts/release-test`.
