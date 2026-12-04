@@ -213,6 +213,13 @@ in
 
     environment.systemPackages = [ requestCmd ];
 
+    # deployers push into root-owned shared repos: git (receive-pack, as the
+    # deployer) refuses them as "dubious ownership" without this
+    environment.etc."gitconfig".text = lib.mkAfter (
+      "[safe]\n\tdirectory = ${hostRepo}\n"
+      + lib.concatMapStrings (t: "\tdirectory = /srv/${t.name}\n") buildable
+    );
+
     systemd.tmpfiles.rules = [
       "d ${stateDir} 0755 root root - -"
       "d ${stateDir}/requests 1770 root bnox-deploy - -"
