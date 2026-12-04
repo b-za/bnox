@@ -1,0 +1,258 @@
+# Pinned deploys (v0.3.2; bnox-bg D630, D631, D632).
+#
+#   deployer's machine: bnox-deploy <ssh-host> [pins path]
+#     → git push each pinned thing's commit to <host>:/srv/<name> (refs/tags/<tag>)
+#     → git push the host repo's commit to <host>:/srv/bnox-host.git (refs/heads/deploy)
+#     → ssh <host> bnox-deploy-request <host-repo rev>
+#   host: bnox-pins.path → bnox-pins.service (root)
+#     → reads the pins file at that commit (bnox.pins.repoPath)
+#     → for each thing whose rev differs from the deployed one:
+#         <name>-build.service: guard (the commit's .bnox equals the evaluated
+#         manifest, else "rebuild needed"), nix build from the commit's git
+#         objects, podman load + tag :current, restart, record the rev
+#     → writes the result to /var/lib/bnox/pins/status/<rev>
+#
+# Deployers are ordinary users in the bnox-deploy group: no sudo, no rebuild.
+# The host never fetches from GitHub. A thing new to the pins file, or whose
+# manifest changed, needs a rebuild first (D631).
+{ lib, config, pkgs, ... }:
+let
+  cfg = config.bnox.pins;
+  natsCli = pkgs.natscli;
+  system = pkgs.stdenv.hostPlatform.system;
+  stateDir = "/var/lib/bnox/pins";
+  hostRepo = "/srv/bnox-host.git";
+
+  pinnedThings = lib.mapAttrsToList (n: t: t // { name = n; }) (
+    lib.filterAttrs (_: t: t.enable && t.pin != null) config.bnox.things
+  );
+
+  withComps = map (
+    thing:
+    thing
+    // {
+      compNames = builtins.attrNames (
+        lib.filterAttrs (
+          _: c: c.enable && c.runtime == "container" && c.shape != "static-site"
+        ) thing.components
+      );
+    }
+  ) pinnedThings;
+
+  buildable = builtins.filter (t: t.compNames != [ ]) withComps;
+  buildableNames = map (t: t.name) buildable;
+
+  gitIn = name: "${pkgs.git}/bin/git -c safe.directory='*' -C /srv/${name}";
+
+  buildService =
+    thing:
+    let
+      name = thing.name;
+      dirPrefix = if thing.pin.dir == "." then "" else "${thing.pin.dir}/";
+      manifestDir = "${thing.source}/.bnox";
+      buildLoop = lib.concatMapStringsSep "\n" (comp: ''
+        imgpath=$(${pkgs.nix}/bin/nix build --no-link --print-out-paths \
+          "git+file:///srv/${name}?ref=refs/tags/$tag&rev=$rev#images.${system}.${comp}") \
+          || fail "nix build ${comp} failed"
+        if [ -x "$imgpath" ]; then
+          loaded=$("$imgpath" | ${pkgs.podman}/bin/podman load 2>/dev/null | awk '/Loaded image/ {print $3}') || fail "podman load ${comp} failed"
+        else
+          loaded=$(${pkgs.podman}/bin/podman load < "$imgpath" 2>/dev/null | awk '/Loaded image/ {print $3}') || fail "podman load ${comp} failed"
+        fi
+        ${pkgs.podman}/bin/podman tag "$loaded" "${name}-${comp}:current" || fail "podman tag ${comp} failed"
+      '') thing.compNames;
+      restartLoop = lib.concatMapStringsSep "\n" (comp: ''
+        systemctl restart "podman-${name}-${comp}" || fail "restart podman-${name}-${comp} failed"
+      '') thing.compNames;
+      imageRefs = lib.concatMapStringsSep " " (comp: "${name}-${comp}:current") thing.compNames;
+    in
+    lib.nameValuePair "${name}-build" {
+      description = "bnox: build and restart the pinned thing ${name}";
+      after = [ "network.target" ];
+      path = [
+        pkgs.git
+        pkgs.nix
+        pkgs.podman
+        natsCli
+        pkgs.systemd
+        pkgs.gawk
+        pkgs.coreutils
+        pkgs.diffutils
+        pkgs.gnutar
+      ];
+      environment.XDG_CACHE_HOME = "/var/lib/${name}/.cache";
+      serviceConfig = {
+        Type = "oneshot";
+        User = "root";
+        Group = "root";
+        NoNewPrivileges = true;
+        PrivateTmp = true;
+        ProtectSystem = "strict";
+        ProtectHome = "read-only";
+        ReadWritePaths = "/srv/${name} /var/lib/${name} ${stateDir} /var/lib/containers /nix/var/nix /nix/var/log/nix /run/lock /run/libpod /run/containers /var/cache/containers";
+        IPAddressDeny = "any";
+        IPAddressAllow = "127.0.0.0/8 ::1";
+      };
+      script = ''
+        set -uo pipefail
+        fail() {
+          echo "bnox: ${name}: $1" >&2
+          ${natsCli}/bin/nats pub "host.deploy.${name}.failed" "{\"thing\":\"${name}\",\"reason\":\"$1\"}" >/dev/null 2>&1 || true
+          exit 1
+        }
+        want=${stateDir}/wanted/${name}
+        [ -s "$want" ] || fail "no wanted release in $want (deploy with bnox-deploy)"
+        read -r tag rev < "$want"
+        case "$rev" in *[!0-9a-f]*|"") fail "bad rev '$rev'";; esac
+        [ "''${#rev}" -eq 40 ] || fail "bad rev '$rev'"
+        ${gitIn name} cat-file -e "$rev^{commit}" 2>/dev/null || fail "commit $rev is not in /srv/${name} (bnox-deploy pushes it)"
+        tagged=$(${gitIn name} rev-parse -q --verify "refs/tags/$tag^{commit}") || fail "tag $tag is not in /srv/${name}"
+        [ "$tagged" = "$rev" ] || fail "tag $tag is $tagged in /srv/${name}, the pins file says $rev"
+
+        # D631 guard: the commit's manifest must be the one this host was built with
+        tmp=$(mktemp -d)
+        ${gitIn name} archive "$rev" "${dirPrefix}.bnox" | tar -x -C "$tmp" || fail "cannot read .bnox at $rev"
+        if ! diff -r "${manifestDir}" "$tmp/${dirPrefix}.bnox" >/dev/null 2>&1; then
+          fail "the manifest (.bnox) at $tag differs from the one this host was built with: rebuild the host first"
+        fi
+        rm -rf "$tmp"
+
+        ${natsCli}/bin/nats pub "host.deploy.${name}.synced" "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true
+        imgdir=/var/lib/${name}/images
+        mkdir -p "$imgdir" || fail "mkdir images failed"
+        ${buildLoop}
+        ${natsCli}/bin/nats pub "host.deploy.${name}.built" "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true
+        tarpath="$imgdir/$rev.tar"
+        rm -f "$tarpath"
+        ${pkgs.podman}/bin/podman save -o "$tarpath" ${imageRefs} || fail "podman save failed"
+        ${restartLoop}
+        echo "$tag $rev" > ${stateDir}/deployed/${name}
+        ${natsCli}/bin/nats pub "host.deploy.${name}.deployed" "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true
+      '';
+    };
+
+  pinsService = {
+    description = "bnox: deploy the pinned things a host-repo commit names";
+    path = [
+      pkgs.git
+      pkgs.jq
+      pkgs.coreutils
+      pkgs.systemd
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+      User = "root";
+      Group = "root";
+    };
+    script = ''
+      set -uo pipefail
+      shopt -s nullglob
+      known=" ${lib.concatStringsSep " " buildableNames} "
+      for req in ${stateDir}/requests/*; do
+        rev=$(tr -dc '0-9a-f' < "$req" | head -c 40)
+        rm -f "$req"
+        [ "''${#rev}" -eq 40 ] || continue
+        out=${stateDir}/status/$rev
+        log() { echo "$*" | tee -a "$out.part"; }
+        : > "$out.part"
+        log "host repo $rev"
+        pins=$(${pkgs.git}/bin/git -c safe.directory='*' -C ${hostRepo} show "$rev:${toString cfg.repoPath}" 2>&1) || {
+          log "FAIL cannot read ${toString cfg.repoPath} at $rev: $pins"; mv "$out.part" "$out"; continue; }
+        result=ok
+        for name in $(echo "$pins" | jq -r '.things | keys[]'); do
+          tag=$(echo "$pins" | jq -r --arg n "$name" '.things[$n].tag')
+          prev=$(cat ${stateDir}/deployed/$name 2>/dev/null || true)
+          if [ "$prev" = "$tag $(echo "$pins" | jq -r --arg n "$name" '.things[$n].rev')" ]; then
+            log "$name $tag: unchanged"; continue
+          fi
+          case "$known" in
+            *" $name "*) ;;
+            *) log "$name $tag: SKIP — not a pinned container thing in this host's build (rebuild the host first)"; result=fail; continue;;
+          esac
+          echo "$pins" | jq -r --arg n "$name" '.things[$n] | "\(.tag) \(.rev)"' > ${stateDir}/wanted/$name
+          if systemctl start "$name-build.service"; then
+            log "$name $tag: deployed"
+          else
+            log "$name $tag: FAIL — journalctl -u $name-build"
+            journalctl -u "$name-build.service" -n 5 --no-pager -o cat 2>/dev/null | sed 's/^/    /' | tee -a "$out.part" >/dev/null
+            result=fail
+          fi
+        done
+        log "result: $result"
+        mv "$out.part" "$out"
+      done
+    '';
+  };
+
+  requestCmd = pkgs.writeShellApplication {
+    name = "bnox-deploy-request";
+    runtimeInputs = [ pkgs.coreutils ];
+    text = ''
+      rev="''${1:-}"
+      case "$rev" in *[!0-9a-f]*|"") echo "usage: bnox-deploy-request <host-repo commit, 40 hex>" >&2; exit 2;; esac
+      [ "''${#rev}" -eq 40 ] || { echo "bnox-deploy-request: need the full 40-hex commit" >&2; exit 2; }
+      rm -f "${stateDir}/status/$rev"
+      echo "$rev" > "${stateDir}/requests/$(date +%s%N)-$rev"
+      for _ in $(seq 1 1800); do
+        if [ -f "${stateDir}/status/$rev" ]; then
+          cat "${stateDir}/status/$rev"
+          grep -q '^result: ok$' "${stateDir}/status/$rev"
+          exit $?
+        fi
+        sleep 1
+      done
+      echo "bnox-deploy-request: no result after 30 minutes; see journalctl -u bnox-pins" >&2
+      exit 1
+    '';
+  };
+in
+{
+  config = lib.mkIf (cfg.file != null) {
+    users.groups.bnox-deploy = { };
+    users.users = lib.genAttrs cfg.deployers (_: { extraGroups = [ "bnox-deploy" ]; });
+
+    environment.systemPackages = [ requestCmd ];
+
+    systemd.tmpfiles.rules = [
+      "d ${stateDir} 0755 root root - -"
+      "d ${stateDir}/requests 1770 root bnox-deploy - -"
+      "d ${stateDir}/status 0755 root root - -"
+      "d ${stateDir}/wanted 0755 root root - -"
+      "d ${stateDir}/deployed 0755 root root - -"
+    ];
+
+    # the bare repos deployers push into: the host repo, and each pinned
+    # thing's /srv/<name> unless one exists already
+    systemd.services = {
+    bnox-pins-repos = {
+      description = "bnox: create the repos pinned deploys push into";
+      wantedBy = [ "multi-user.target" ];
+      path = [ pkgs.git pkgs.coreutils ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
+      script = ''
+        set -eu
+        for repo in ${hostRepo} ${lib.concatMapStringsSep " " (t: "/srv/${t.name}") buildable}; do
+          if [ ! -e "$repo" ]; then
+            git init -q --bare --shared=group "$repo"
+            chgrp -R bnox-deploy "$repo"
+            chmod -R g+rwX "$repo"
+            find "$repo" -type d -exec chmod g+s {} +
+          fi
+        done
+      '';
+    };
+    bnox-pins = pinsService;
+    } // builtins.listToAttrs (map buildService buildable);
+
+    systemd.paths.bnox-pins = {
+      wantedBy = [ "multi-user.target" ];
+      pathConfig = {
+        PathExistsGlob = "${stateDir}/requests/*";
+        MakeDirectory = true;
+      };
+    };
+  };
+}
