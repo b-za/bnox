@@ -1,20 +1,71 @@
 #!/usr/bin/env python3
 import sys, re, argparse
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
-parser = argparse.ArgumentParser()
-parser.add_argument('--session-id', required=True)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sebig_frontmatter as sf  # frontmatter rules, decision R5DU
+
+
+def load_script(name):
+    import importlib.machinery, importlib.util
+    here = Path(__file__).resolve().parent
+    loader = importlib.machinery.SourceFileLoader(name.replace("-", "_"), str(here / name))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def latest_session(project=None):
+    """Id of the newest session note (by session_started, else id), optionally in a project."""
+    best = None
+    for n in sf.load(".", follow_links=False):
+        if sf.base_type(n.type) != "session":
+            continue
+        if project and n.get("project") != project:
+            continue
+        key = (n.get("session_started") or "", n.id)
+        if best is None or key > best[0]:
+            best = (key, n.id)
+    return best[1] if best else None
+
+
+parser = argparse.ArgumentParser(
+    description="Start a session: set session_started and status active (R5DS, R5F3). "
+                "Creates the session note when it does not exist (R5F3).")
+parser.add_argument('--session-id', help="the session note; a fresh id when omitted with --title")
+parser.add_argument('--title', help="create the note with this title when it does not exist")
+parser.add_argument('--project', help="project of a new note; previous_session is the newest session in it")
+parser.add_argument('--job', action='append', default=[], help="job of a new note (repeatable)")
 parser.add_argument('--write', action="store_true")
 parser.add_argument('--output-path')
 args = parser.parse_args()
+if not args.session_id and not args.title:
+    parser.error("give --session-id, or --title to create a new session note")
 
-session_file = Path("docs/graph") / f"{args.session_id}.md"
+nn = load_script("new-note")
+sid = args.session_id or nn.new_id.new_ids(1)[0]
+# An existing note is found wherever it lives; a new one goes to the work
+# folder (decisions 12O9, DFHE).
+session_file = sf.find_note(sid, ".", base=False) or Path(sf.homes("session", sf.layout("."))[0]) / f"{sid}.md"
+created = False
 if not session_file.exists():
-    print(f"ERROR: Session file not found: {session_file}", file=sys.stderr)
-    sys.exit(1)
-
-content = session_file.read_text()
+    if not args.title:
+        print(f"ERROR: Session file not found: {session_file} (give --title to create it)", file=sys.stderr)
+        sys.exit(1)
+    sets = {}
+    if args.project:
+        sets["project"] = args.project
+    if args.job:
+        sets["jobs"] = "[" + ", ".join(f'"{j}"' for j in args.job) + "]"
+    prev = latest_session(args.project)
+    if prev:
+        sets["previous_session"] = prev
+    content = nn.render("session", args.title, sid, sets)
+    created = True
+else:
+    content = session_file.read_text()
 
 if 'type: "session"' not in content and 'type: session' not in content and 'type: "session-note"' not in content and 'type: session-note' not in content:
     print("ERROR: Not a session type", file=sys.stderr)
@@ -25,23 +76,36 @@ if not match:
     print("ERROR: Invalid frontmatter", file=sys.stderr)
     sys.exit(1)
 
-timestamp = datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-if re.search(r'^session_started:', match.group(1), re.MULTILINE):
-    new_fm = re.sub(r'^session_started:.*$', f'session_started: "{timestamp}"', match.group(1), flags=re.MULTILINE)
+fm = match.group(1)
+if re.search(r'^session_started:', fm, re.MULTILINE):
+    fm = re.sub(r'^session_started:.*$', f'session_started: "{timestamp}"', fm, flags=re.MULTILINE)
 else:
-    lines = match.group(1).split('\n')
-    insert_idx = len(lines)
-    for i in range(len(lines) - 1, -1, -1):
-        stripped = lines[i].strip()
-        if stripped and not stripped.startswith('#'):
-            insert_idx = i + 1
-            break
-    lines.insert(insert_idx, f'session_started: "{timestamp}"')
-    new_fm = '\n'.join(lines)
-new_content = content[:match.start()] + new_fm + content[match.end():]
+    # Insert before the closing fence, inside the frontmatter (decision R5DS)
+    fm = fm[:-3].rstrip('\n') + f'\nsession_started: "{timestamp}"\n---'
+# The session is active once started (decision R5F3, FB34)
+if re.search(r'^status:', fm, re.MULTILINE):
+    fm = re.sub(r'^status:.*$', 'status: "active"', fm, count=1, flags=re.MULTILINE)
+else:
+    fm = fm[:-3].rstrip('\n') + '\nstatus: "active"\n---'
+new_content = content[:match.start()] + fm + content[match.end():]
 
-with open(f"docs/graph/{args.session_id}.md", "w") as f:
-    f.write(new_content)
+# Generator CLI pattern (decision R5DY): stdout unless --write/--output-path
+if args.output_path:
+    Path(args.output_path).write_text(new_content)
+    print(f"session_started {timestamp} written to {args.output_path}")
+elif args.write:
+    session_file.parent.mkdir(parents=True, exist_ok=True)
+    session_file.write_text(new_content)
+    if created:
+        print(f"Created {session_file}")
+        left = sorted(set(re.findall(r'<[a-z][a-z ]*>', fm)))
+        if left:
+            print(f"fill in: {', '.join(left)}", file=sys.stderr)
+    print(f"Updated session_started to {timestamp}; status active")
+    sf.recompile_agents(".")  # decisions R5DN, R5E3
+else:
+    print(new_content, end="")
 
-print(f"Updated session_started to {timestamp}")
+sf.nag(".")  # decision R5D5

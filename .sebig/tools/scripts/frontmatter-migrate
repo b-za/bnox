@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""frontmatter-migrate: convert notes to the sebig 0.0.5 frontmatter shape.
+
+Decision R5D5 (rules: R5D1, R5D2, R5D3/R5D9, R5D6). Run it in the
+consumer repo with that repo's agent, which reviews the plan and `git diff`.
+
+  frontmatter-migrate                           plan: changes per note and items
+                                                for the agent; writes nothing
+  frontmatter-migrate --type-map-template       print id -> suggested type (TSV)
+                                                for bare types, to edit
+  frontmatter-migrate [--type-map F] --write    apply
+  frontmatter-migrate --check                   exit 1 while old-shape notes
+                                                remain
+
+Only the frontmatter changes; the order of other keys is kept. Links are
+rewritten to bare ids by layout-migrate (decisions 804Y, DFHE), which runs
+after this.
+Files reached through a symlink (the sebig install) are never touched.
+Safe to run again. Never commits.
+"""
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sebig_frontmatter as sf  # noqa: E402
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--write", action="store_true", help="apply the plan")
+    ap.add_argument("--type-map", help="TSV of <id> <type> lines (bare types, or any override)")
+    ap.add_argument("--type-map-template", action="store_true", help="print a type map to edit")
+    ap.add_argument("--check", action="store_true", help="exit 1 while old-shape notes remain")
+    a = ap.parse_args()
+
+    cfg = sf.conf(".")
+    notes = sf.load(".", follow_links=False)
+
+    if a.check:
+        old = [(n, sf.old_shape_reasons(n)) for n in notes]
+        old = [(n, r) for n, r in old if r]
+        for n, r in old:
+            print(f"{n.rel}: {'; '.join(r)}")
+        print(f"{len(old)} note(s) in the old shape")
+        return 1 if old else 0
+
+    if a.type_map_template:
+        print("# id\ttype   — edit each line; the agent decides each note's domain (R5D6)")
+        for n in notes:
+            if n.type in sf.BARE_TYPES:
+                s = sf.suggest_type(n)
+                b = sf.BARE_TYPES[n.type]
+                print(f"{n.id}\t{s or b + '-?'}\t# {n.type}: {n.first_alias()}" + ("" if s else "  (decide)"))
+        unknown = sorted({n.type for n in notes if n.type and n.type not in sf.SEBIG_TYPES
+                          and n.type not in sf.LEGACY_TYPES and n.type not in sf.BARE_TYPES
+                          and n.type not in cfg["local_types"]})
+        if unknown:
+            print(f"# unknown types (declare in .sebig.conf local_types, or map per note): {', '.join(unknown)}")
+        return 0
+
+    type_map = sf.read_type_map(a.type_map) if a.type_map else {}
+    migrated = skipped = current = 0
+    print("frontmatter-migrate: " + ("writing" if a.write else "plan — nothing written; --write to apply"))
+    for n in notes:
+        if not sf.old_shape_reasons(n) and n.id not in type_map and n.type in (
+                sf.SEBIG_TYPES | set(cfg["local_types"])) and not _has_cleanup(n):
+            current += 1
+            continue
+        changes, checks, skip = sf.migrate(n, type_map, cfg["local_types"])
+        if skip:
+            skipped += 1
+            print(f"SKIP {n.rel}: {skip}")
+            continue
+        if not changes:
+            current += 1
+            for c in checks:
+                print(f"CHECK {n.rel}: {c}")
+            continue
+        migrated += 1
+        print(n.rel)
+        for c in changes:
+            print(f"    {c}")
+        for c in checks:
+            print(f"    check: {c}")
+        if a.write:
+            n.path.write_text(n.render())
+    verb = "migrated" if a.write else "to migrate"
+    print(f"\n{migrated} {verb}, {current} already in shape, {skipped} skipped for the agent")
+    return 1 if (a.write and skipped) else 0
+
+
+def _has_cleanup(n):
+    """New-shape notes may still carry echo or dropped tags, or empty superseding lists."""
+    t = n.type
+    if any(w in sf.ALWAYS_DROP or w in sf.echo_tags(t) for w in n.list("tags")):
+        return True
+    if any(n.has(k) and n.get(k) is not None and n.list(k) == [] for k in ("supersedes", "superseded_by")):
+        return True
+    return sf.base_type(t) == "decision" and n.has("status")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

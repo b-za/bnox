@@ -4,8 +4,46 @@
 import sys
 import re
 import argparse
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sebig_frontmatter as sf  # frontmatter rules, decision R5DU
+
+
+def note_path(nid):
+    """The note with this id, wherever it lives (decisions 12O9, 804Y)."""
+    return sf.find_note(nid, ".", base=False) or Path(sf.layout(".")["work"]) / f"{nid}.md"
+
+
+def note_files():
+    """Every note file in the repo's note folders (not the base)."""
+    return sf.corpus_files(".", follow_links=False)
+
+def set_status_tag(fm, status, drop):
+    """Drop status tags in `drop` and ensure `status` is first in the tags list.
+    Touches only the tags block; leaves no blank lines behind."""
+    lines = fm.split('\n')
+    for i, line in enumerate(lines):
+        m = re.match(r'^tags:\s*\[(.*)\]\s*$', line)
+        if m:  # inline list
+            items = [x.strip().strip('"\'') for x in m.group(1).split(',') if x.strip()]
+            items = [status] + [x for x in items if x not in drop and x != status]
+            lines[i] = 'tags: [' + ', '.join(f'"{x}"' for x in items) + ']'
+            return '\n'.join(lines)
+        if re.match(r'^tags:\s*$', line):
+            j = i + 1
+            items = []
+            while j < len(lines) and (lines[j].startswith('  - ') or lines[j].strip() == ''):
+                if lines[j].strip():
+                    items.append(lines[j])
+                j += 1
+            def val(l):
+                return l.strip()[2:].strip().strip('"\'')
+            kept = [l for l in items if val(l) not in drop and val(l) != status]
+            lines[i + 1:j] = [f'  - "{status}"'] + kept
+            return '\n'.join(lines)
+    return fm
 
 def main():
     parser = argparse.ArgumentParser()
@@ -14,7 +52,7 @@ def main():
     parser.add_argument('--output-path')
     args = parser.parse_args()
 
-    session_file = Path("docs/graph") / f"{args.session_id}.md"
+    session_file = note_path(args.session_id)
     if not session_file.exists():
         print(f"ERROR: Session file not found: {session_file}", file=sys.stderr)
         sys.exit(1)
@@ -30,7 +68,7 @@ def main():
         print("ERROR: Invalid frontmatter", file=sys.stderr)
         sys.exit(1)
 
-    timestamp = datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     if not re.search(r'^session_started:', match.group(1), re.MULTILINE):
         print("WARNING: session_started not set - session may not have been started properly", file=sys.stderr)
@@ -41,31 +79,36 @@ def main():
     if not re.search(r'^jobs:', match.group(1), re.MULTILINE):
         print("WARNING: No jobs field - session has no assigned jobs", file=sys.stderr)
 
-    new_content = content
-
-    # Update session_ended
-    if re.search(r'^session_ended:', match.group(1), re.MULTILINE):
-        new_content = re.sub(r'^session_ended:.*$', f'session_ended: "{timestamp}"', content, flags=re.MULTILINE)
+    # Work on the frontmatter only (decision R5DS): set session_ended, and
+    # replace planned/active with completed inside the tags list.
+    fm = match.group(1)
+    if re.search(r'^session_ended:', fm, re.MULTILINE):
+        fm = re.sub(r'^session_ended:.*$', f'session_ended: "{timestamp}"', fm, flags=re.MULTILINE)
     else:
-        # Insert INSIDE the frontmatter, before the closing fence (inserting
-        # at the first '---' would land the field above the block)
-        fm = match.group(1)
+        # Insert before the closing fence, inside the frontmatter
         fm = fm[:-3].rstrip('\n') + f'\nsession_ended: "{timestamp}"\n---'
+    new_content = content[:match.start()] + fm + content[match.end():]
+    note = sf.Note(session_file, text=new_content)
+    if note.has("status") or note.has("aliases"):
+        # 0.0.5 shape: typed status field (decision R5D2)
+        sf.set_status(note, "completed", ("planned", "active"))
+        new_content = note.render()
+    else:
+        # pre-0.0.5 shape: status lives in tags until the note is migrated
+        fm = set_status_tag(fm, "completed", ("planned", "active"))
         new_content = content[:match.start()] + fm + content[match.end():]
 
-    # Update tags: remove planned/active, add completed
-    new_content = new_content.replace('  - "planned"', '')
-    new_content = new_content.replace('  - "active"', '')
-    if '  - "completed"' not in new_content:
-        new_content = re.sub(r'(tags:)', r'\1\n  - "completed"', new_content, count=1)
-
-    # Clean up empty lines in tags
-    new_content = re.sub(r'  - \s*\n', '', new_content)
-
-    with open(f"docs/graph/{args.session_id}.md", "w") as f:
-        f.write(new_content)
-
-    print(f"Updated session_ended to {timestamp}")
+    # Generator CLI pattern (decision R5DY): stdout unless --write/--output-path
+    if args.output_path:
+        Path(args.output_path).write_text(new_content)
+        print(f"session_ended {timestamp} written to {args.output_path}")
+    elif args.write:
+        session_file.write_text(new_content)
+        print(f"Updated session_ended to {timestamp}")
+        sf.recompile_agents(".")  # decisions R5DN, R5E3
+    else:
+        print(new_content, end="")
+    sf.nag(".")  # decision R5D5
 
 if __name__ == '__main__':
     main()

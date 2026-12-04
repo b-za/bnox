@@ -6,7 +6,7 @@
 set -euo pipefail
 
 # Configuration
-CORPUS_DIRS=("docs/graph" "tools/meta" "tools/inital")
+mapfile -t CORPUS_DIRS < <("$(dirname "$0")/layout" dirs --all)
 
 # CLI flags
 WRITE_MODE=false
@@ -44,7 +44,7 @@ if [[ -n "$OUTPUT_PATH" ]]; then
 fi
 
 # Collect all markdown files
-mapfile -t all_files < <(find "${CORPUS_DIRS[@]}" -name "*.md" -type f 2>/dev/null | sort)
+mapfile -t all_files < <(find -L "${CORPUS_DIRS[@]}" -name "*.md" -type f 2>/dev/null | sort)
 
 FAIL=0
 RESULTS=()
@@ -62,7 +62,7 @@ add_result() {
 
 # Check each file for GENERATED fences
 echo "=== Checking GENERATED fences ==="
-declare -A global_fence_ids
+declare -A global_fence_ids=()
 
 for file in "${all_files[@]}"; do
   type_val=$(awk -v key="type" '

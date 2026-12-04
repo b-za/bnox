@@ -6,7 +6,7 @@
 set -euo pipefail
 
 # Configuration
-CORPUS_DIRS=("docs/graph" "tools/meta" "tools/inital")
+mapfile -t CORPUS_DIRS < <("$(dirname "$0")/layout" dirs --all)
 
 # CLI flags
 WRITE_MODE=false
@@ -44,10 +44,10 @@ if [[ -n "$OUTPUT_PATH" ]]; then
 fi
 
 # Collect all markdown files
-mapfile -t all_files < <(find "${CORPUS_DIRS[@]}" -name "*.md" -type f 2>/dev/null | sort)
+mapfile -t all_files < <(find -L "${CORPUS_DIRS[@]}" -name "*.md" -type f 2>/dev/null | sort)
 
 # Build ID register
-declare -A id_map
+declare -A id_map=()
 for file in "${all_files[@]}"; do
   id_val=$(awk -v key="id" '
     /^---$/ { in_fm=!in_fm; next }

@@ -1,0 +1,169 @@
+# Sebig agents layout: sections, slots and defaults (decisions R5E1, R5E2, R5E4).
+#
+# Read by tools/scripts/agents-compile. Each section names its target:
+#   "AGENTS.md"                one boot file, sections in the order listed here
+#   "tools/agents/<name>.md"   a compiled reference file
+#   "tools/agents/<dir>/"      one compiled file per active note (checks)
+# A slot default is a path relative to the base (".sebig" in a consumer, "."
+# in sebig). An empty default means sebig ships no micro-how for it yet; the
+# repo must set the slot or switch it off.
+# A repo never edits this file. It sets slot values in .sebig.conf under
+# [agents.<section>].
+
+layout = 1
+
+[[section]]
+name = "state"
+target = "AGENTS.md"
+title = "Current State"
+generated = "state"          # compiled from project and session notes (stateful only)
+
+[[section]]
+name = "orientation"
+target = "AGENTS.md"
+title = "Orientation"
+slots = [
+  { name = "repo-layout", default = "tools/meta/261123150001-H501.md" },
+  { name = "hows-and-corpus", default = "tools/meta/261123150002-H502.md" },
+  { name = "how-categories", default = "tools/meta/261123150003-H503.md" },
+  { name = "read-policy", default = "tools/meta/261123150004-H504.md" },
+]
+
+[[section]]
+name = "governance"
+target = "AGENTS.md"
+title = "Governance"
+slots = [
+  { name = "follow-the-hows", default = "tools/meta/261123150005-H505.md" },
+  { name = "change-by-decision", default = "tools/meta/261123150006-H506.md" },
+  { name = "rule-tiers", default = "tools/meta/261123150007-H507.md" },
+  { name = "upgrade-review", default = "tools/meta/261124092313-H539.md" },
+]
+
+[[section]]
+name = "decisions"
+target = "AGENTS.md"
+title = "Decisions"
+slots = [
+  { name = "what-is-a-decision", default = "tools/meta/261123150008-H508.md" },
+  { name = "decision-authority", default = "tools/meta/261123150009-H509.md" },
+  { name = "decision-notes", default = "tools/meta/261123150010-H510.md" },
+  { name = "decisions-immutable", default = "tools/meta/261123150011-H511.md" },
+  { name = "decision-files-are-conventions", default = "tools/meta/261123150012-H512.md" },
+  { name = "dead-text", default = "tools/meta/261123150013-H513.md" },
+]
+
+[[section]]
+name = "work"
+target = "AGENTS.md"
+title = "Projects, Jobs and Sessions"
+slots = [
+  { name = "projects-and-jobs", default = "tools/meta/261123150014-H514.md" },
+  { name = "job-scope-agreement", default = "tools/meta/261123150015-H515.md" },
+  { name = "session-lifecycle", default = "tools/meta/261123150016-H516.md" },
+  { name = "session-handover", default = "tools/meta/261123150017-H517.md" },
+  { name = "close-out", default = "tools/meta/261123150018-H518.md" },
+  { name = "context-sweep", default = "tools/meta/261123150019-H519.md" },
+  { name = "findings", default = "tools/meta/261123150020-H520.md" },
+]
+
+[[section]]
+name = "notes"
+target = "AGENTS.md"
+title = "Writing Notes"
+slots = [
+  { name = "note-ids", default = "tools/meta/261123150021-H521.md" },
+  { name = "wiki-links", default = "tools/meta/261123150022-H522.md" },
+  { name = "frontmatter", default = "tools/meta/261123150023-H523.md" },
+  { name = "generated-sections", default = "tools/meta/261123150024-H524.md" },
+  { name = "index-as-address", default = "tools/meta/261123150025-H525.md" },
+  { name = "what-this-does-not-do", default = "tools/meta/261123150026-H526.md" },
+  { name = "measure-instrument", default = "tools/meta/261123150027-H527.md" },
+  { name = "counts-separate", default = "tools/meta/261123150028-H528.md" },
+]
+
+[[section]]
+name = "misc"
+target = "AGENTS.md"
+title = "Other Hows"
+slots = []
+
+[[section]]
+name = "commands"
+target = "AGENTS.md"
+title = "Commands"
+generated = "commands"       # from each micro-how's `commands:` list
+
+[[section]]
+name = "check-schedule"
+target = "AGENTS.md"
+title = "When to Run Which Check"
+generated = "check-schedule" # from each active check's `when:` field (R5E4)
+
+[[section]]
+name = "references"
+target = "AGENTS.md"
+title = "Reference Files"
+generated = "references"     # links to the compiled reference files below
+
+[[section]]
+name = "note-templates"
+target = "tools/agents/note-templates.md"
+title = "Note Templates"
+read_when = "writing a new note: frontmatter templates and body structure for each type"
+slots = [
+  { name = "job", default = "tools/meta/261123150029-H529.md" },
+  { name = "session", default = "tools/meta/261123150030-H530.md" },
+  { name = "project", default = "tools/meta/261123150031-H531.md" },
+  { name = "session-index", default = "tools/meta/261123150032-H532.md" },
+  { name = "finding", default = "tools/meta/261123150033-H533.md" },
+  { name = "decision", default = "tools/meta/261123150034-H534.md" },
+  { name = "body-structure", default = "tools/meta/261123150035-H535.md" },
+]
+
+[[section]]
+name = "review-checklist"
+target = "tools/agents/review-checklist.md"
+title = "Review Checklist"
+read_when = "reviewing a note before commit"
+generated = "review-checklist" # from each micro-how's `review_checks:` list
+
+[[section]]
+name = "scripts"
+target = "tools/agents/scripts.md"
+title = "Scripts"
+read_when = "writing or changing a script"
+slots = [
+  { name = "generator-cli", default = "tools/meta/261123150036-H536.md" },
+]
+
+[[section]]
+name = "checks"
+target = "tools/agents/checks/"
+title = "Checks"
+read_when = "a check is due (see When to Run Which Check)"
+slots = [
+  { name = "spec-validate", default = "tools/checks/260830160000-EGKA.md" },
+  { name = "link-check", default = "tools/checks/260830160001-EGKB.md" },
+  { name = "check-sync", default = "tools/checks/260830160002-EGKC.md" },
+  { name = "decision-reach", default = "tools/checks/260830160003-EGKD.md" },
+  { name = "index-currency", default = "tools/checks/260830160004-EGKE.md" },
+  { name = "measurement-instrument", default = "tools/checks/260830160005-EGKF.md" },
+  { name = "counts-separate", default = "tools/checks/260830160006-EGKG.md" },
+  { name = "generator-fences", default = "tools/checks/260830160007-EGKH.md" },
+  { name = "no-authored-overwrite", default = "tools/checks/260830160008-EGKI.md" },
+  { name = "handover-order", default = "tools/checks/260830160009-EGKJ.md" },
+  { name = "upgrade-review", default = "tools/checks/261124092314-R5EX.md" },
+]
+
+# Standard library: optional micro-hows a repo can add to any section's
+# `extra` list (R5DN rule 3). Shipped with the slot defaults.
+[stdlib]
+entries = [
+  { name = "spec-splitting", path = "tools/meta/261123150037-H537.md" },
+  { name = "connection-edges", path = "tools/meta/261123150038-H538.md" },
+]
+
+# Fixed vocabulary for a check's `when:` field (R5E4, R5EW), in schedule order.
+[when]
+values = ["session-start", "after-upgrade", "after-decision", "before-commit", "close-out"]

@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Print the repo's layout (decisions 12O9, 804Y, DFHE).
+
+  layout dirs [--base] [--all]  the note folders, one per line: existing ones,
+                                or all with --all; --base adds sebig's own hows
+  layout get <key>              one folder: docs, corpus, docs_records, tools,
+                                meta, checks, scripts, agents, tools_records,
+                                work, base, legacy (empty when not set)
+  layout home <type>            where a new note of that type goes
+  layout find <id>              the path of the note with that id (exit 1 if none)
+
+Run from the repo root. Scripts call this instead of hard-coding folders.
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sebig_frontmatter as sf
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0 if argv else 2
+    cmd, rest = argv[0], argv[1:]
+    L = sf.layout(".")
+    if cmd == "dirs":
+        for d in sf.note_dirs(".", base="--base" in rest):
+            if "--all" in rest or Path(d).is_dir():
+                print(d)
+        return 0
+    if cmd == "get" and len(rest) == 1 and rest[0] in L:
+        print(L[rest[0]] or "")
+        return 0
+    if cmd == "home" and len(rest) == 1:
+        print(sf.homes(rest[0], L)[0])
+        return 0
+    if cmd == "find" and len(rest) == 1:
+        p = sf.find_note(rest[0], ".")
+        if not p:
+            print(f"No note {rest[0]}", file=sys.stderr)
+            return 1
+        print(p)
+        return 0
+    print(__doc__.strip(), file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,580 @@
+#!/usr/bin/env python3
+"""agents-compile: build AGENTS.md and tools/agents/ from the config slots.
+
+Decisions R5DB, R5DN (compiled boot material), R5E1 (sections, slots,
+compiled files), R5E2 (TOML config), R5E3 (this script, route for manual
+edits), R5E4 (checks one file per active check), R5E5 (base, no links),
+R5EI ([[slot:name]] references resolved to whatever fills the slot),
+R5EJ (scripts resolved to the repo's own copy, else the base's).
+
+  agents-compile            print every compiled file to stdout
+  agents-compile --write    write the files, add missing slots to .sebig.conf,
+                            remove stale files from directory targets
+  agents-compile --check    recompile and fail on any difference (exit 1)
+
+Run from the repo root. Compiled files are never edited by hand: change a
+source note or a slot in .sebig.conf, then recompile.
+"""
+
+import argparse
+import difflib
+import os
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sebig_frontmatter as sf  # noqa: E402
+
+ROOT = Path(".")
+AGENTS = "AGENTS.md"
+CONF = Path(".sebig.conf")
+FENCE_RE = re.compile(r'^\s*(```|~~~)')
+HEAD_RE = re.compile(r'^(#{1,6})(\s.*)$')
+
+
+class Fail(Exception):
+    pass
+
+
+# --------------------------------------------------------------- loading
+
+def load_layout(path):
+    try:
+        lay = sf.read_toml(path)
+    except FileNotFoundError:
+        raise Fail(f"layout file not found: {path}")
+    except Exception as e:
+        raise Fail(f"cannot parse layout {path}: {e}")
+    if lay is None:
+        raise Fail("needs Python 3.11 or later (tomllib) to read the layout and config")
+    secs = lay.get("section") or []
+    for s in secs:
+        for k in ("name", "target", "title"):
+            if k not in s:
+                raise Fail(f"layout section without {k}: {s}")
+        for sl in s.get("slots", []):
+            if sl.get("name") == "extra":
+                raise Fail(f"layout slot may not be named 'extra' (section {s['name']})")
+    return lay
+
+
+def norm(p):
+    return os.path.normpath(p) if p else ""
+
+
+def default_path(base, rel):
+    return norm(os.path.join(base, rel)) if rel else ""
+
+
+SCRIPT_RE = re.compile(r'(?<![\w./-])tools/scripts/([\w.-]+)')
+BASE = ".sebig"
+
+
+def script_path(name):
+    """The repo's own tools/scripts/<name> if it exists, else the base's (bh, R5EJ)."""
+    if BASE == "." or Path("tools/scripts", name).exists():
+        return f"tools/scripts/{name}"
+    return norm(os.path.join(BASE, "tools/scripts", name))
+
+
+def resolve_scripts(text):
+    return SCRIPT_RE.sub(lambda m: script_path(m.group(1)), text)
+
+
+def wiki_target(path):
+    """A wiki link target: the bare id, the file's stem (decision 804Y)."""
+    return Path(norm(path)).stem
+
+
+class Item:
+    """One micro-how (or check) selected for a section."""
+
+    def __init__(self, section, slot, path):
+        self.section, self.slot, self.path = section, slot, norm(path)
+        if not Path(self.path).is_file():
+            raise Fail(f"[agents.{section}] {slot or 'extra'}: file not found: {self.path}")
+        self.note = sf.Note(self.path, ROOT)
+        if not self.note.ok:
+            raise Fail(f"{self.path}: no frontmatter block (--- ... ---)")
+
+    @property
+    def title(self):
+        return self.note.first_alias()
+
+    @property
+    def body(self):
+        """Note body; script paths resolved when the note comes from the base."""
+        b = self.note.body
+        if BASE != "." and self.path.startswith(norm(BASE) + os.sep):
+            b = resolve_scripts(b)
+        return b
+
+    def source_line(self):
+        return (f"> Source: [[{wiki_target(self.path)}]] (`{self.path}`) — compiled; "
+                f"edit the source note, not this file.")
+
+
+def resolve(lay, cfg, decisions):
+    """Selected items per section, plus problems (missing slots, errors, warnings)."""
+    base = cfg["base"]
+    agents = cfg["raw"].get("agents") or {}
+    if not isinstance(agents, dict):
+        raise Fail("[agents] in .sebig.conf must be a table")
+    known = {s["name"] for s in lay["section"]}
+    for k, v in agents.items():
+        if isinstance(v, dict) and k not in known:
+            raise Fail(f"[agents.{k}] is not a section of the layout")
+    selected, missing, errors, warnings = {}, {}, [], []
+
+    def need_decision(where, ent):
+        d = ent.get("decision")
+        if not d:
+            errors.append(f"{where}: needs decision = \"<decision-how id>\" (R5DB rule 4)")
+        elif sf.ids_in(str(d)) and sf.ids_in(str(d))[0] not in decisions:
+            errors.append(f"{where}: decision {d} is not a decision-how note")
+        elif not sf.ids_in(str(d)):
+            errors.append(f"{where}: decision {d} is not a note id")
+
+    for s in lay["section"]:
+        name = s["name"]
+        items = selected.setdefault(name, [])
+        if "slots" not in s:
+            continue
+        tbl = agents.get(name)
+        if tbl is None:
+            tbl = {}
+            missing.setdefault(name, [])  # --write adds the table, even with no slots
+        if not isinstance(tbl, dict):
+            raise Fail(f"[agents.{name}] must be a table")
+        slot_names = {sl["name"] for sl in s["slots"]}
+        for k in tbl:
+            if k != "extra" and k not in slot_names:
+                errors.append(f"[agents.{name}] {k}: not a slot of this section")
+        for sl in s["slots"]:
+            where = f"[agents.{name}] {sl['name']}"
+            dflt = default_path(base, sl.get("default", ""))
+            ent = tbl.get(sl["name"])
+            if ent is None:
+                missing.setdefault(name, []).append((sl["name"], dflt))
+                if dflt:
+                    try:
+                        items.append(Item(name, sl["name"], dflt))
+                    except Fail as e:
+                        errors.append(str(e))
+                continue
+            if not isinstance(ent, dict) or "path" not in ent:
+                errors.append(f"{where}: must be an inline table {{ path = ... }}")
+                continue
+            p = ent["path"]
+            off = p is False or p == ""
+            if p is True or not (off or isinstance(p, str)):
+                errors.append(f"{where}: path must be a file path, false or \"\"")
+                continue
+            if (off and dflt) or (not off and norm(p) != dflt):
+                need_decision(where, ent)
+            if not off:
+                try:
+                    items.append(Item(name, sl["name"], p))
+                except Fail as e:
+                    errors.append(str(e))
+        extra = tbl.get("extra", [])
+        if not isinstance(extra, list):
+            errors.append(f"[agents.{name}] extra: must be a list")
+            extra = []
+        for i, ent in enumerate(extra):
+            where = f"[agents.{name}] extra[{i}]"
+            if not isinstance(ent, dict) or not isinstance(ent.get("path"), str) or not ent["path"]:
+                errors.append(f"{where}: must be {{ path = \"...\", decision = \"...\" }}")
+                continue
+            need_decision(where, ent)
+            try:
+                items.append(Item(name, None, ent["path"]))
+            except Fail as e:
+                errors.append(str(e))
+    for name, its in selected.items():
+        for it in its:
+            if it.note.list("superseded_by"):
+                warnings.append(f"[agents.{name}] {it.slot or 'extra'}: {it.path} is superseded "
+                                f"by {', '.join(it.note.list('superseded_by'))}")
+    return selected, missing, errors, warnings
+
+
+# ------------------------------------------------------------- rendering
+
+def shift_body(text, shift):
+    """Drop a leading H1, shift headings by `shift` levels (max 6), outside code fences."""
+    lines = text.strip("\n").split("\n")
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    if lines and re.match(r'^#\s', lines[0]):
+        lines.pop(0)
+        while lines and not lines[0].strip():
+            lines.pop(0)
+    out, fence = [], None
+    for l in lines:
+        m = FENCE_RE.match(l)
+        if m:
+            fence = None if fence == m.group(1) else (fence or m.group(1))
+        elif fence is None:
+            h = HEAD_RE.match(l)
+            if h:
+                l = "#" * min(6, len(h.group(1)) + shift) + h.group(2)
+        out.append(l)
+    return "\n".join(out).rstrip()
+
+
+def block(item, level):
+    body = shift_body(item.body, level - 1)
+    parts = [f"{'#' * level} {item.title}", "", item.source_line()]
+    if body:
+        parts += ["", body]
+    return "\n".join(parts)
+
+
+def when_of(item):
+    w = item.note.get("when")
+    return [w] if isinstance(w, str) and w else (w or [])
+
+
+def all_items(selected):
+    return [it for its in selected.values() for it in its]
+
+
+def rel_link(target):
+    return target.rstrip("/") + ("/" if target.endswith("/") else "")
+
+
+def gen_state(cfg):
+    if ((cfg["raw"].get("agents") or {}).get("state") or "stateful") == "stateless":
+        return None
+    notes = sf.load(ROOT)
+
+    def link(n):
+        return f"[[{wiki_target(n.rel)}|{n.first_alias()}]]"
+
+    projects = [n for n in notes if n.type == "project" and n.get("status") == "active"]
+    sessions = [n for n in notes if sf.base_type(n.type) == "session"]
+    active = [n for n in sessions if n.get("status") == "active"]
+    started = sorted((n for n in sessions if n.get("session_started")),
+                     key=lambda n: n.get("session_started"))
+    pids = {p.id for p in projects}
+    jobs = sorted((n for n in notes if n.type == "job" and n.get("status") != "done"
+                   and sf.ids_in(n.get("project") or "") and sf.ids_in(n.get("project"))[0] in pids),
+                  key=lambda n: n.id)
+    out = ["**Active projects:** " + (", ".join(link(p) for p in projects) or "none"),
+           "",
+           "**Current session:** " + (", ".join(link(s) for s in active) or "none")]
+    if started:
+        out += ["", f"**Latest session:** {link(started[-1])}"]
+    out += ["", "**Open jobs:**", ""]
+    out += [f"- {link(j)} — `{j.get('status')}`" for j in jobs] or ["- none"]
+    for s in reversed(started):
+        h = handover(s)
+        if h:
+            out += ["", f"**Handover** (from {link(s)}):", "", h]
+            break
+    return "\n".join(out)
+
+
+def handover(n):
+    lines, keep, lvl, fence = n.body.split("\n"), [], None, None
+    for l in lines:
+        m = FENCE_RE.match(l)
+        if m:
+            fence = None if fence == m.group(1) else (fence or m.group(1))
+        h = HEAD_RE.match(l) if fence is None else None
+        if lvl is None:
+            if h and re.match(r'\s*handover', h.group(2), re.I):
+                lvl = len(h.group(1))
+            continue
+        if h and len(h.group(1)) <= lvl:
+            break
+        keep.append(l)
+    if not any(l.strip() for l in keep):
+        return ""
+    levels = [len(m.group(1)) for m in (HEAD_RE.match(l) for l in keep) if m]
+    return shift_body("\n".join(keep), 4 - min(levels) if levels else 0)
+
+
+def gen_commands(selected, base):
+    rows, seen = [], set()
+    for it in all_items(selected):
+        for c in it.note.list("commands"):
+            cmd, _, purpose = c.partition(" — ")
+            cmd = resolve_scripts(cmd.strip().strip("`"))
+            if cmd in seen:
+                continue
+            seen.add(cmd)
+            rows.append(f"| `{cmd}` | {purpose.strip()} |")
+    return "\n".join(["| Command | Purpose |", "|---|---|"] + rows) if rows else None
+
+
+def gen_check_schedule(selected, lay, target, warnings):
+    vocab = (lay.get("when") or {}).get("values") or []
+    checks = [it for s in lay["section"] if s["target"].endswith("/")
+              for it in selected.get(s["name"], [])]
+    rows = []
+    unknown = sorted({w for it in checks for w in when_of(it) if w not in vocab})
+    for w in vocab + unknown + ["(no when: set)"]:
+        for it in checks:
+            ws = when_of(it)
+            if (w in ws) or (w == "(no when: set)" and not ws):
+                rows.append(f"| {w} | {it.title} | `{target}{it.note.id}.md` |")
+    for it in checks:
+        for w in when_of(it):
+            if w not in vocab:
+                warnings.append(f"{it.path}: when: {w} is not one of {', '.join(vocab)}")
+    return "\n".join(["| When | Check | Read |", "|---|---|---|"] + rows) if rows else None
+
+
+def gen_review(selected):
+    out = []
+    for it in all_items(selected):
+        items = it.note.list("review_checks")
+        if items:
+            out += [f"## {it.title}", "", it.source_line(), ""] + [f"- [ ] {x}" for x in items] + [""]
+    return "\n".join(out).rstrip() or None
+
+
+def header(title):
+    return (f"# {title}\n\n"
+            "> Compiled by `agents-compile` from `.sebig.conf` and the notes it names. "
+            "Do not edit by hand: change a source note or a slot, then recompile.")
+
+
+def compile_all(lay, cfg, selected, warnings):
+    base = cfg["base"]
+    title = (cfg["raw"].get("agents") or {}).get("title") or "Agent Boot File"
+    files = {}                      # path -> list of parts
+    dirs = []
+    secs = lay["section"]
+    check_dir = next((s["target"] for s in secs if s["target"].endswith("/")), "")
+    for s in secs:
+        tgt, name = s["target"], s["name"]
+        if tgt.endswith("/"):
+            dirs.append(tgt)
+            for it in selected.get(name, []):
+                w = when_of(it)
+                body = shift_body(it.body, 0)
+                parts = [f"# {it.title}", "", it.source_line()]
+                if w:
+                    parts += ["", f"**When:** {', '.join(w)}"]
+                if body:
+                    parts += ["", body]
+                files[f"{tgt}{it.note.id}.md"] = ["\n".join(parts)]
+            continue
+        single = tgt != AGENTS
+        level = 2 if single else 3
+        gen = s.get("generated")
+        if gen == "state":
+            content = gen_state(cfg)
+        elif gen == "commands":
+            content = gen_commands(selected, base)
+        elif gen == "check-schedule":
+            content = gen_check_schedule(selected, lay, check_dir, warnings)
+        elif gen == "review-checklist":
+            content = gen_review(selected)
+        elif gen == "references":
+            refs = []
+            for r in secs:
+                if r["target"] == AGENTS:
+                    continue
+                has = bool(selected.get(r["name"])) or (r.get("generated") and gen_review(selected))
+                if has:
+                    refs.append(f"- [{r['title']}]({rel_link(r['target'])}) — read when "
+                                f"{r.get('read_when', 'needed')}")
+            content = "\n".join(refs) or None
+        else:
+            items = selected.get(name, [])
+            content = "\n\n".join(block(it, level) for it in items) or None
+        if not content:
+            continue
+        doc = files.setdefault(tgt, [header(title if tgt == AGENTS else s["title"])])
+        doc.append(content if single else f"## {s['title']}\n\n{content}")
+    return {p: "\n\n".join(parts).rstrip() + "\n" for p, parts in files.items()}, dirs
+
+
+# ------------------------------------------------------------ slot links
+
+SLOT_RE = re.compile(r'\[\[slot:([a-z0-9-]+(?:/[a-z0-9-]+)?)(?:\|([^\]]+))?\]\]')
+INLINE_CODE_RE = re.compile(r'`[^`]*`')
+
+
+def slug(title):
+    """GitHub-style heading anchor."""
+    t = re.sub(r'[^\w\- ]', '', title.strip().lower())
+    return t.replace(" ", "-")
+
+
+def find_slot(ref, lay):
+    """Section and slot name for `name` or `section/name`; error text if not exactly one."""
+    sec_name, _, name = ref.rpartition("/")
+    hits = [(s, sl["name"]) for s in lay["section"] for sl in s.get("slots", [])
+            if sl["name"] == name and (not sec_name or s["name"] == sec_name)]
+    if not hits:
+        return None, f"[[slot:{ref}]]: no such slot in the layout"
+    if len(hits) > 1:
+        return None, (f"[[slot:{ref}]]: slot name is in several sections "
+                      f"({', '.join(h[0]['name'] for h in hits)}); write [[slot:<section>/{name}]]")
+    return hits[0], None
+
+
+def resolve_slot_links(files, lay, selected, errors):
+    """Turn [[slot:...]] into links to whatever fills the slot (decision R5EI)."""
+    out = {}
+    for path, text in files.items():
+        lines, fence = text.split("\n"), None
+        for i, l in enumerate(lines):
+            m = FENCE_RE.match(l)
+            if m:
+                fence = None if fence == m.group(1) else (fence or m.group(1))
+                continue
+            if fence is not None or "[[slot:" not in l:
+                continue
+            spans = [c.span() for c in INLINE_CODE_RE.finditer(l)]
+
+            def repl(mm, path=path, spans=spans):
+                if any(a <= mm.start() < b for a, b in spans):
+                    return mm.group(0)
+                hit, err = find_slot(mm.group(1), lay)
+                if err:
+                    errors.append(f"{path}: {err}")
+                    return mm.group(0)
+                sec, name = hit
+                item = next((it for it in selected.get(sec["name"], []) if it.slot == name), None)
+                if item is None:
+                    errors.append(f"{path}: [[slot:{mm.group(1)}]] points at slot {sec['name']}/{name}, "
+                                  f"which is switched off or empty")
+                    return mm.group(0)
+                label = mm.group(2) or item.title
+                if sec["target"].endswith("/"):
+                    dest, anchor = f"{sec['target']}{item.note.id}.md", ""
+                else:
+                    dest, anchor = sec["target"], "#" + slug(item.title)
+                if norm(dest) == norm(path):
+                    return f"[{label}]({anchor})"
+                rel = os.path.relpath(dest, os.path.dirname(path) or ".")
+                return f"[{label}]({rel}{anchor})"
+            lines[i] = SLOT_RE.sub(repl, l)
+        out[path] = "\n".join(lines)
+    return out
+
+
+# ----------------------------------------------------------- config write
+
+def add_missing_slots(missing, has_agents):
+    text = CONF.read_text() if CONF.exists() else ""
+    lines = text.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    if not has_agents:
+        lines += ["", "[agents]", 'state = "stateful"']
+    for sec, items in missing.items():
+        new = [f'{n} = {{ path = "{p}" }}' for n, p in items]
+        if not items and any(l.strip() == f"[agents.{sec}]" for l in lines):
+            continue
+        hdr = f"[agents.{sec}]"
+        idx = next((i for i, l in enumerate(lines) if l.strip() == hdr), None)
+        if idx is None:
+            lines += ["", hdr] + new + ["extra = []"]
+            continue
+        end = next((i for i in range(idx + 1, len(lines)) if lines[i].strip().startswith("[")),
+                   len(lines))
+        while end > idx + 1 and not lines[end - 1].strip():
+            end -= 1
+        lines[end:end] = new
+    CONF.write_text("\n".join(lines) + "\n")
+
+
+# -------------------------------------------------------------- main
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--write", action="store_true", help="write the compiled files")
+    ap.add_argument("--check", action="store_true", help="fail if compiled files differ")
+    ap.add_argument("--layout", help="layout file (default <base>/tools/meta/agents-layout.toml)")
+    a = ap.parse_args()
+    if a.write and a.check:
+        ap.error("--write and --check exclude each other")
+    try:
+        global BASE
+        cfg = sf.conf(ROOT)
+        BASE = cfg["base"]
+        if not cfg["raw"] and CONF.exists():
+            raise Fail(".sebig.conf is not valid TOML, or Python is older than 3.11")
+        lay = load_layout(Path(a.layout or os.path.join(cfg["base"], "tools/meta/agents-layout.toml")))
+        decisions = {n.id for n in sf.load(ROOT) if sf.base_type(n.type) == "decision"}
+        selected, missing, errors, warnings = resolve(lay, cfg, decisions)
+    except Fail as e:
+        print(f"agents-compile: {e}", file=sys.stderr)
+        return 2
+    for e in errors:
+        print(f"FAIL {e}", file=sys.stderr)
+    if errors:
+        return 1
+    files, dirs = compile_all(lay, cfg, selected, warnings)
+    errors = []
+    files = resolve_slot_links(files, lay, selected, errors)
+    for e in errors:
+        print(f"FAIL {e}", file=sys.stderr)
+    if errors:
+        return 1
+    for w in warnings:
+        print(f"WARN {w}", file=sys.stderr)
+    stale = sorted(str(p) for d in dirs if Path(d).is_dir()
+                   for p in Path(d).glob("*.md") if str(p) not in files)
+
+    if a.check:
+        bad = 0
+        if any(missing.values()):
+            for sec, items in missing.items():
+                for n, _ in items:
+                    print(f"FAIL [agents.{sec}] {n}: slot missing from .sebig.conf "
+                          f"(agents-compile --write adds it)")
+                    bad += 1
+        for p, want in files.items():
+            have = Path(p).read_text() if Path(p).exists() else None
+            if have != want:
+                bad += 1
+                print(f"FAIL {p}: {'missing' if have is None else 'differs from a fresh compile'}")
+                if have is not None:
+                    diff = list(difflib.unified_diff(have.split("\n"), want.split("\n"),
+                                                     f"{p} (on disk)", f"{p} (compiled)", lineterm=""))
+                    print("\n".join(diff[:40]) + ("\n  ..." if len(diff) > 40 else ""))
+        for p in stale:
+            bad += 1
+            print(f"FAIL {p}: not produced by the compile (stale or hand-made)")
+        if bad:
+            print(f"{bad} problem(s). Compiled files are never edited by hand (R5E3): move the text "
+                  f"into a source note or slot, then run agents-compile --write.")
+            return 1
+        print(f"PASS: {len(files)} compiled file(s) match")
+        return 0
+
+    if a.write:
+        if missing:
+            add_missing_slots(missing, "agents" in cfg["raw"])
+            n = sum(len(v) for v in missing.values())
+            print(f"Added {n} missing slot(s) to .sebig.conf with their defaults"
+                  if n else "Added missing [agents.*] tables to .sebig.conf")
+        for p, text in files.items():
+            Path(p).parent.mkdir(parents=True, exist_ok=True)
+            if not Path(p).exists() or Path(p).read_text() != text:
+                Path(p).write_text(text)
+                print(f"Wrote {p}")
+        for p in stale:
+            os.remove(p)
+            print(f"Removed {p}")
+        return 0
+
+    for p, text in files.items():
+        print(f"==> {p} <==\n{text}")
+    if any(missing.values()):
+        print(f"# {sum(len(v) for v in missing.values())} slot(s) missing from .sebig.conf; "
+              f"--write adds them with their defaults", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

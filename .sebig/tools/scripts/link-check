@@ -1,7 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-CORPUS_DIRS=("docs/graph" "tools/meta" "tools/checks")
+# Links are bare ids, [[<id>]] or [[<id>|label]], resolved wherever the note
+# lives (decision 804Y). A folder-qualified link still resolves when its
+# folder is right, with a warning per file: layout-migrate rewrites it.
+LAYOUT="$(dirname "$0")/layout"
+BASE="$("$LAYOUT" get base)"
+mapfile -t CORPUS_DIRS < <("$LAYOUT" dirs --all)
+# sebig's own notes in the base (.sebig/tools/...) resolve links but are not
+# checked here: they are validated in sebig (decision R5E5).
+BASE_DIRS=()
+[[ "$BASE" != "." ]] && BASE_DIRS=("$BASE/tools/meta" "$BASE/tools/checks")
 
 WRITE_MODE=false
 OUTPUT_PATH=""
@@ -18,18 +27,11 @@ done
 
 [[ -n "$OUTPUT_PATH" ]] && WRITE_MODE=true
 
-mapfile -t all_files < <(find -L "${CORPUS_DIRS[@]}" -name "*.md" -type f 2>/dev/null | sort)
+mapfile -t check_files < <(find "${CORPUS_DIRS[@]}" -name "*.md" -type f 2>/dev/null | sort)
+mapfile -t base_files < <( ((${#BASE_DIRS[@]})) && find -L "${BASE_DIRS[@]}" -name "*.md" -type f 2>/dev/null | sort)
+all_files=("${check_files[@]}" "${base_files[@]}")
 
-# Consumer layout (.sebig/ immutable base + symlinked tools): shipped tools/
-# content is pre-validated in the source repo; methodology guides legitimately
-# reference source-corpus notes that are not distributed. Validate links in the
-# consumer's own corpus only.
-check_files=("${all_files[@]}")
-if [[ -d .sebig && -L tools/scripts ]]; then
-  mapfile -t check_files < <(find -L docs -name "*.md" -type f 2>/dev/null | sort)
-fi
-
-declare -A id_map
+declare -A id_map=()
 for file in "${all_files[@]}"; do
   id_val=$(awk -v key="id" '
     /^---$/ { in_fm=!in_fm; next }
@@ -47,8 +49,19 @@ add_result() {
   return 0
 }
 
+# strip_code: drop fenced code blocks and inline code spans, so quoted example
+# links are not checked as real links (decision R5DL; same as generated-fence-check)
+strip_code() {
+  awk '
+    /^```/ { infence=!infence; next }
+    infence { next }
+    { gsub(/`[^`]*`/, ""); print }
+  ' "$1"
+}
+
 echo "=== Checking wiki links ==="
 for file in "${check_files[@]}"; do
+  qualified=0
   while IFS= read -r link; do
     [[ -n "$link" ]] && {
       path_id="${link%%|*}"
@@ -56,11 +69,18 @@ for file in "${check_files[@]}"; do
       [[ ! "$id_part" =~ ^[0-9]{12}-[A-Z0-9]{4}$ ]] && continue
       target_file="${id_map[$id_part]:-}"
       [[ -z "$target_file" ]] && { add_result "FAIL" "$file" "Dangling wiki link: [[${link}]] — no note with id: $id_part"; } || {
-        expected_path="${target_file%.md}"
-        [[ "$path_id" != "$expected_path" ]] && { add_result "FAIL" "$file" "Wiki link path mismatch: [[${link}]] — expected path: $expected_path"; }
+        if [[ "$path_id" != "$id_part" ]]; then
+          expected_path="${target_file%.md}"
+          if [[ "$path_id" != "$expected_path" ]]; then
+            add_result "FAIL" "$file" "Wiki link path mismatch: [[${link}]] — write [[${id_part}]] (note is at $expected_path)"
+          else
+            qualified=$((qualified+1))
+          fi
+        fi
       }
     }
-  done < <(grep -oE '\[\[([^]|]+)(\|[^]]+)?\]\]' "$file" 2>/dev/null | sed -E 's/\[\[([^]|]+)(\|[^]]+)?\]\]/\1/' || true)
+  done < <(strip_code "$file" | grep -oE '\[\[([^]|]+)(\|[^]]+)?\]\]' 2>/dev/null | sed -E 's/\[\[([^]|]+)(\|[^]]+)?\]\]/\1/' || true)
+  if (( qualified )); then add_result "WARN" "$file" "$qualified folder-qualified link(s); bare ids are the form (804Y): run layout-migrate"; fi
 done
 
 output_summary() {

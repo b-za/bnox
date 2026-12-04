@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""new-id: print a fresh note id, YYMMDDHHMMSS-XXXX (decision R5F1).
+
+The timestamp is the current UTC time. The four-character suffix
+(uppercase letters and digits) is chosen at random among suffixes no note in
+the repo or its base uses yet, so suffixes stay unique as well as ids.
+
+  new-id                    one id
+  new-id --count 3          three ids, same timestamp, different suffixes
+  new-id --suffix R5EZ      use this suffix; fails if a note already uses it
+  new-id --help
+
+Prints to stdout and changes nothing.
+"""
+import argparse
+import random
+import re
+import string
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sebig_frontmatter as sf  # noqa: E402
+
+ID_RE = re.compile(r'\b(\d{12})-([A-Z0-9]{4})\b')
+SUFFIX_RE = re.compile(r'^[A-Z0-9]{4}$')
+CHARS = string.ascii_uppercase + string.digits
+
+
+def used_suffixes(root="."):
+    """Suffixes of every id in the repo's note folders and the base."""
+    root = Path(root)
+    out = set()
+    for d in sf.note_dirs(root, base=True):
+        p = root / d
+        if p.is_dir():
+            for f in p.rglob("*.md"):
+                m = ID_RE.search(f.stem)
+                if m:
+                    out.add(m.group(2))
+    return out
+
+
+def new_ids(count=1, suffix=None, root=".", now=None):
+    used = used_suffixes(root)
+    ts = (now or datetime.now(timezone.utc)).strftime("%y%m%d%H%M%S")
+    if suffix is not None:
+        if not SUFFIX_RE.match(suffix):
+            raise ValueError(f"suffix {suffix!r} must be four uppercase letters or digits")
+        if suffix in used:
+            raise ValueError(f"suffix {suffix} is already used by a note")
+        return [f"{ts}-{suffix}"]
+    out = []
+    for _ in range(count):
+        for _ in range(10000):
+            s = "".join(random.choice(CHARS) for _ in range(4))
+            if s not in used:
+                break
+        else:
+            raise RuntimeError("no free suffix found")
+        used.add(s)
+        out.append(f"{ts}-{s}")
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Print a fresh note id.")
+    ap.add_argument("--count", type=int, default=1)
+    ap.add_argument("--suffix")
+    a = ap.parse_args()
+    try:
+        for i in new_ids(a.count, a.suffix):
+            print(i)
+    except ValueError as e:
+        print(f"new-id: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

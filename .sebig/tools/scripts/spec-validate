@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-CORPUS_DIRS=("docs/graph" "tools/meta" "tools/checks")
-VALID_TYPES=("spec" "concept" "narrative" "guide" "protocol" "check" "alternative-how" "alternative-corpus" "trigger-how" "trigger-corpus" "decision-how" "decision-corpus" "todo" "question-how" "question-corpus" "finding-how" "finding-corpus" "runbook" "contract" "index" "job" "session" "project" "session-note")
-REQUIRED=("id" "type" "alias" "tags")
+mapfile -t CORPUS_DIRS < <("$(dirname "$0")/layout" dirs --all)
+# Types, required keys and the 0.0.5 frontmatter rules live in sebig_frontmatter.py (decision R5DU).
+FM_PY="$(dirname "$0")/sebig_frontmatter.py"
 DECISION_SECTIONS=("Decision" "Alternatives Considered" "Losing Readings" "Glossary Implications" "Consequences Elsewhere" "Review Triggers" "Related Decisions" "What This Does Not Do")
 
 WRITE_MODE=false
@@ -70,43 +70,12 @@ for f in "${all_files[@]}"; do
   fi
 done
 
-echo "=== Check 1: Frontmatter ==="
-for f in "${all_files[@]}"; do
-  [[ -n "${NONCORPUS[$f]:-}" ]] && continue
-  for field in "${REQUIRED[@]}"; do
-    if [[ "$field" == "alias" || "$field" == "tags" ]]; then
-      c=0
-      while read -r l; do
-        if [[ -n "$l" ]]; then c=$((c+1)); fi
-      done < <(get_fm_array "$f" "$field")
-      if [[ $c -eq 0 ]]; then add_result "FAIL" "$f" "Missing $field"; fi
-    else
-      v=$(get_fm_value "$f" "$field")
-      [[ -z "$v" ]] && { add_result "FAIL" "$f" "Missing $field"; }
-    fi
-  done
-done
-
-echo "=== Check 2: Valid types ==="
-for f in "${all_files[@]}"; do
-  [[ -n "${NONCORPUS[$f]:-}" ]] && continue
-  t=$(get_fm_value "$f" "type")
-  [[ -n "$t" ]] && {
-    ok=false
-    for vt in "${VALID_TYPES[@]}"; do [[ "$t" == "$vt" ]] && ok=true && break; done
-    [[ "$ok" == "false" ]] && { add_result "FAIL" "$f" "Invalid type: $t"; }
-  }
-done
-
-echo "=== Check 3: alias present ==="
-for f in "${all_files[@]}"; do
-  [[ -n "${NONCORPUS[$f]:-}" ]] && continue
-  c=0
-  while read -r l; do
-    if [[ -n "$l" ]]; then c=$((c+1)); fi
-  done < <(get_fm_array "$f" "alias")
-  if [[ $c -eq 0 ]]; then add_result "FAIL" "$f" "alias empty"; fi
-done
+echo "=== Checks 1-3, 10-13: Frontmatter shape (R5D1, R5D2, R5D4, R5D6, R5D7, R5D9, R5DJ) ==="
+while IFS='|' read -r level file msg; do
+  [[ -z "$level" ]] && continue
+  [[ -n "${NONCORPUS[$file]:-}" ]] && continue
+  add_result "$level" "$file" "$msg"
+done < <(python3 "$FM_PY" validate)
 
 echo "=== Check 4: tags no # ==="
 for f in "${all_files[@]}"; do
@@ -117,14 +86,34 @@ for f in "${all_files[@]}"; do
 done
 
 echo "=== Check 5: Wiki links ==="
+# Slot links [[slot:name]] / [[slot:section/name]] must name a slot in the
+# agents layout (decision R5EI); agents-compile resolves them. Links inside
+# code blocks and inline code are skipped (as in link-check, R5DL).
+LAYOUT=""
+for cand in tools/meta/agents-layout.toml .sebig/tools/meta/agents-layout.toml; do
+  [[ -f "$cand" ]] && { LAYOUT="$cand"; break; }
+done
 for f in "${all_files[@]}"; do
   [[ -n "${NONCORPUS[$f]:-}" ]] && continue
   while read -r link; do
     [[ -n "$link" ]] && {
       id="${link%%|*}"
+      if [[ "$id" == slot:* && ! "$id" =~ ^slot:[a-z0-9-]+(/[a-z0-9-]+)?$ ]]; then
+        continue  # a placeholder such as [[slot:<name>]]
+      fi
+      if [[ "$id" == slot:* ]]; then
+        sname="${id#slot:}"; sname="${sname##*/}"
+        if [[ -z "$LAYOUT" ]]; then
+          add_result "WARN" "$f" "Slot link [[${link}]] but no agents layout file found"
+        elif ! grep -q "name = \"${sname}\"" "$LAYOUT"; then
+          add_result "FAIL" "$f" "Slot link names no slot in the layout: [[${link}]]"
+        fi
+        continue
+      fi
       [[ ! "$id" =~ ^[0-9]{12}-[A-Z0-9]{4}$ ]] && [[ "$id" =~ [a-z] ]] && [[ ${#id} -lt 10 ]] && add_result "WARN" "$f" "Suspicious link: [[${link}]]"
     }
-  done < <(grep -oE '\[\[([^]|]+)(\|[^]]+)?\]\]' "$f" 2>/dev/null | sed -E 's/\[\[([^]|]+)(\|[^]]+)?\]\]/\1/' || true)
+  done < <(awk '/^[[:space:]]*(```|~~~)/ { fence = !fence; next } !fence { gsub(/`[^`]*`/, ""); print }' "$f" 2>/dev/null \
+           | grep -oE '\[\[([^]|]+)(\|[^]]+)?\]\]' | sed -E 's/\[\[([^]|]+)(\|[^]]+)?\]\]/\1/' || true)
 done
 
 echo "=== Check 6: ID format ==="
@@ -139,7 +128,7 @@ for f in "${all_files[@]}"; do
 done
 
 echo "=== Check 7: No duplicate IDs ==="
-declare -A id_map
+declare -A id_map=()
 for f in "${all_files[@]}"; do
   [[ -n "${NONCORPUS[$f]:-}" ]] && continue
   id=$(get_fm_value "$f" "id")
@@ -214,4 +203,5 @@ output_results() {
 }
 
 output_summary
+python3 "$FM_PY" nag  # R5D5: warns on stderr while old-shape notes remain
 exit $FAIL

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Kept for repos whose own scripts call it; sebig's scripts use `layout`.
+# Prints the content folder (docs/corpus by default, 804Y), or the 0.0.5
+# corpus folder (docs_dir) while a repo has not migrated (DFHE).
+# With --base, prints the base: the directory sebig's own tools are read
+# from (R5E5).
+set -euo pipefail
+here="$(dirname "$0")"
+case "${1:-}" in
+  --help|-h) echo "Usage: $0 [--base]   # prints the content folder, or the base"; exit 0 ;;
+  --base) exec "$here/layout" get base ;;
+  "") legacy="$("$here/layout" get legacy)"
+      if [[ -n "$legacy" ]]; then echo "$legacy"; else exec "$here/layout" get corpus; fi ;;
+  *) echo "Unknown: $1" >&2; exit 1 ;;
+esac

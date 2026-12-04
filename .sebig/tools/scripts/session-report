@@ -6,6 +6,19 @@ import re
 import argparse
 from datetime import datetime, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sebig_frontmatter as sf  # layout (12O9)
+
+
+def note_path(nid):
+    """The note with this id, wherever it lives (decisions 12O9, 804Y)."""
+    return sf.find_note(nid, ".", base=False) or Path(sf.layout(".")["work"]) / f"{nid}.md"
+
+
+def note_files():
+    """Every note file in the repo's note folders (not the base)."""
+    return sf.corpus_files(".", follow_links=False)
 from collections import defaultdict
 
 def parse_frontmatter(content):
@@ -102,12 +115,12 @@ def replace_fence(body, fence_name, new_content, section_title):
 
 def main():
     parser = argparse.ArgumentParser(description='Generate session report sections')
-    parser.add_argument('--session-id', required=True, help='Session ID (e.g., 260902112225-EGMC)')
+    parser.add_argument('--session-id', required=True, help='Session ID (e.g. YYMMDDHHMMSS-XXXX)')
     parser.add_argument('--write', action='store_true', help='Write back to session file')
     parser.add_argument('--output-path', help='Write output to custom path (for testing)')
     args = parser.parse_args()
 
-    session_file = Path("docs/graph") / f"{args.session_id}.md"
+    session_file = note_path(args.session_id)
     if not session_file.exists():
         print(f"ERROR: Session file not found: {session_file}", file=sys.stderr)
         sys.exit(1)
@@ -132,12 +145,11 @@ def main():
     if not end_dt:
         end_dt = datetime.now(timezone.utc)
 
-    corpus_dirs = ["docs/graph", "tools/meta", "tools/scripts", "tools/checks"]
     created_files = defaultdict(list)
     edited_files = defaultdict(list)
 
-    for corpus_dir in corpus_dirs:
-        for f in sorted(Path(corpus_dir).glob("*.md")):
+    for f in note_files():
+        if True:
             try:
                 fc = f.read_text()
                 file_fm = parse_frontmatter(fc)
@@ -148,7 +160,7 @@ def main():
 
                 fid = f.stem
                 alias = fid
-                alias_match = file_fm.get('alias')
+                alias_match = file_fm.get('aliases') or file_fm.get('alias')  # R5D1
                 if alias_match and isinstance(alias_match, list) and alias_match:
                     alias = alias_match[0]
 

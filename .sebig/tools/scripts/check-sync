@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-CORPUS_DIRS=("tools/meta" "tools/checks")
+LAYOUT="$(dirname "$0")/layout"
+CORPUS_DIRS=("$("$LAYOUT" get meta)" "$("$LAYOUT" get checks)")
+# Also sebig's hows and checks in the base, so a repo's checks may implement
+# sebig's hows and the reverse (decision R5E5).
+BASE="$("$LAYOUT" get base)"
+[[ "$BASE" != "." ]] && CORPUS_DIRS+=("$BASE/tools/meta" "$BASE/tools/checks")
 WRITE_MODE=false
 OP=""
 
@@ -17,7 +22,16 @@ done
 
 [[ -n "$OP" ]] && WRITE_MODE=true
 
-mapfile -t all_files < <(find -L "${CORPUS_DIRS[@]}" -name "*.md" -type f 2>/dev/null | sort)
+mapfile -t found < <(find -L "${CORPUS_DIRS[@]}" -name "*.md" -type f 2>/dev/null | sort)
+
+# Retired (superseded) notes are skipped (decision R5E7).
+all_files=()
+for f in "${found[@]}"; do
+  if awk '/^---$/ { fm++; if (fm >= 2) exit; next } fm == 1 && /^superseded_by: *\[ *"/ { found=1 } END { exit !found }' "$f"; then
+    continue
+  fi
+  all_files+=("$f")
+done
 
 FAIL=0
 RESULTS=()
@@ -58,12 +72,12 @@ echo "=== Meta-Check Sync ==="
 # Check 1: Meta principles with checkable=true have implementations
 echo "=== Check 1: checkable=true has impls ==="
 for f in "${all_files[@]}"; do
-  if [[ "$f" == *"tools/meta"* ]]; then
+  if [[ "$f" == *"/meta/"* ]]; then
     ch=$(get_fm "$f" "checkable")
     if [[ "$ch" == "true" ]]; then
       impl_found=false
       for cf in "${all_files[@]}"; do
-        if [[ "$cf" == *"tools/checks"* ]]; then
+        if [[ "$cf" == *"/checks/"* ]]; then
           while read -r imp; do
             if [[ -n "$imp" ]]; then
               fid=$(get_fm "$f" "id")
@@ -87,12 +101,12 @@ done
 # Check 2: Check notes have valid implements references
 echo "=== Check 2: check notes have valid impl refs ==="
 for f in "${all_files[@]}"; do
-  if [[ "$f" == *"tools/checks"* ]]; then
+  if [[ "$f" == *"/checks/"* ]]; then
     while read -r impl; do
       if [[ -n "$impl" ]]; then
         found=false
         for mf in "${all_files[@]}"; do
-          if [[ "$mf" == *"tools/meta"* ]]; then
+          if [[ "$mf" == *"/meta/"* ]]; then
             mid=$(get_fm "$mf" "id")
             if [[ "$impl" == *"$mid"* ]] || [[ "$impl" == *"$(basename "$mf" .md)"* ]]; then
               found=true
@@ -111,7 +125,7 @@ done
 # Check 3: Meta files with checkable concepts are explicit
 echo "=== Check 3: meta files with checkable concepts explicit ==="
 for f in "${all_files[@]}"; do
-  if [[ "$f" == *"tools/meta"* ]]; then
+  if [[ "$f" == *"/meta/"* ]]; then
     if grep -qi "checkable\|verif\|check" "$f"; then
       ch=$(get_fm "$f" "checkable")
       if [[ -z "$ch" ]]; then
@@ -121,13 +135,17 @@ for f in "${all_files[@]}"; do
   fi
 done
 
-# Check 4: Check files have procedure field
-echo "=== Check 4: check files have procedure ==="
+# Check 4: Check notes have a when: value and a procedure in the body (decision R5E4)
+echo "=== Check 4: check notes have when: and a body ==="
 for f in "${all_files[@]}"; do
-  if [[ "$f" == *"tools/checks"* ]]; then
-    p=$(get_fm "$f" "procedure")
-    if [[ -z "$p" ]]; then
-      add "FAIL" "$f" "Check missing procedure"
+  if [[ "$f" == *"/checks/"* ]]; then
+    w=$(get_fm "$f" "when")
+    if [[ -z "$w" ]]; then
+      add "FAIL" "$f" "Check missing when:"
+    fi
+    body=$(awk '/^---$/ { fm++; next } fm >= 2 && NF { n++ } END { print n+0 }' "$f")
+    if [[ "$body" -eq 0 ]]; then
+      add "FAIL" "$f" "Check has no procedure in its body"
     fi
   fi
 done

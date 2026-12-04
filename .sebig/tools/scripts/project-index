@@ -7,6 +7,19 @@ import argparse
 from datetime import datetime
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sebig_frontmatter as sf  # frontmatter rules, decision R5DU
+
+
+def note_path(nid):
+    """The note with this id, wherever it lives (decisions 12O9, 804Y)."""
+    return sf.find_note(nid, ".", base=False) or Path(sf.layout(".")["work"]) / f"{nid}.md"
+
+
+def note_files():
+    """Every note file in the repo's note folders (not the base)."""
+    return sf.corpus_files(".", follow_links=False)
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--project', required=True)
@@ -14,8 +27,7 @@ def main():
     parser.add_argument('--output-path')
     args = parser.parse_args()
 
-    corpus_dir = Path("docs/graph")
-    project_file = corpus_dir / f"{args.project}.md"
+    project_file = note_path(args.project)
     
     if not project_file.exists():
         print(f"ERROR: Project file not found: {project_file}", file=sys.stderr)
@@ -32,7 +44,7 @@ def main():
     sessions = []
     decisions = []
 
-    for f in sorted(corpus_dir.glob("*.md")):
+    for f in note_files():
         if f == project_file:
             continue
         try:
@@ -55,22 +67,23 @@ def main():
                 continue
             ftype = type_match.group(1)
             
-            # Get alias for display
-            alias = f.stem
-            alias_match = re.search(r'^alias:\s*\[([^\]]+)\]', fm, re.MULTILINE)
-            if alias_match:
-                alias = alias_match.group(1).split(',')[0].strip().strip(' "\'')
-            
+            # Display name: first of aliases (or alias before migration, R5D1)
+            note = sf.Note(f)
+            alias = note.first_alias()
+
             f_id = f.stem
-            
+
+            def status_of(vals, default):
+                # typed field first (R5D2); old-shape notes keep it in tags
+                v = note.get("status")
+                if isinstance(v, str) and v in vals:
+                    return v
+                return next((w for w in note.list("tags") if w in vals), default)
+
             if ftype == "job":
-                status_match = re.search(r'(open|in-progress|done|blocked)', fm)
-                status = status_match.group(1) if status_match else "open"
-                jobs.append((f_id, alias, status))
+                jobs.append((f_id, alias, status_of(sf.FIELDS["job"]["status"][0], "open")))
             elif ftype in ("session", "session-note"):
-                status_match = re.search(r'(planned|active|completed)', fm)
-                status = status_match.group(1) if status_match else "planned"
-                sessions.append((f_id, alias, status))
+                sessions.append((f_id, alias, status_of(sf.FIELDS["session"]["status"][0], "planned")))
             elif ftype in ("decision", "adr", "decision-how", "decision-corpus"):
                 decisions.append((f_id, alias))
         except:
@@ -83,9 +96,9 @@ def main():
         lines = []
         for item in items:
             if len(item) == 3:
-                lines.append(f"  - [[{corpus_dir}/{item[0]}|{item[1]}]]  # {item[2]}")
+                lines.append(f"  - [[{item[0]}|{item[1]}]]  # {item[2]}")
             else:
-                lines.append(f"  - [[{corpus_dir}/{item[0]}|{item[1]}]]")
+                lines.append(f"  - [[{item[0]}|{item[1]}]]")
         return '\n'.join(lines)
 
     jobs_md = format_list(jobs, "job")
@@ -94,6 +107,12 @@ def main():
 
     # Rebuild body with GENERATED fences
     def replace_generated_section(body, fence_name, new_content):
+        # Fences are named per project (decision R5DF) so ids stay unique across
+        # the corpus. Rename the old shared name in place on first run.
+        legacy = fence_name[:-(len(args.project) + 1)]
+        if f'GENERATED:START:{fence_name} -->' not in body:
+            body = body.replace(f'<!-- GENERATED:START:{legacy} -->', f'<!-- GENERATED:START:{fence_name} -->')
+            body = body.replace(f'<!-- GENERATED:END:{legacy} -->', f'<!-- GENERATED:END:{fence_name} -->')
         pattern = rf'(<!-- GENERATED:START:{fence_name} -->).*?(<!-- GENERATED:END:{fence_name} -->)'
         replacement = f'<!-- GENERATED:START:{fence_name} -->\n{new_content}\n<!-- GENERATED:END:{fence_name} -->'
         if re.search(pattern, body, re.DOTALL):
@@ -102,9 +121,9 @@ def main():
             return body + f'\n\n<!-- GENERATED:START:{fence_name} -->\n{new_content}\n<!-- GENERATED:END:{fence_name} -->'
 
     new_body = content
-    new_body = replace_generated_section(new_body, "project-jobs", jobs_md)
-    new_body = replace_generated_section(new_body, "project-sessions", sessions_md)
-    new_body = replace_generated_section(new_body, "project-decisions", decisions_md)
+    new_body = replace_generated_section(new_body, f"project-jobs-{args.project}", jobs_md)
+    new_body = replace_generated_section(new_body, f"project-sessions-{args.project}", sessions_md)
+    new_body = replace_generated_section(new_body, f"project-decisions-{args.project}", decisions_md)
 
     if args.write:
         if args.output_path:

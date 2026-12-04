@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""new-note: write a new note from its template (decision R5F2).
+
+  new-note <type> "<title>"                 print the note
+  new-note <type> "<title>" --write         write it (never overwrites)
+  new-note <type> "<title>" --output-path P write it to P
+  options:
+    --project <id>      set project:
+    --set key=value     set any frontmatter field (repeatable; a value
+                        starting with [ is written as is)
+    --id <id>           use this id instead of a fresh one from new-id
+    --dir <dir>         where --write puts it (default: the type's home in
+                        the layout; see `layout home <type>`)
+
+The frontmatter comes from the YAML template, in the notes the repo's
+note-templates slots point at (so a repo that replaced a template gets its
+own). Fields the template marks optional or "set by" a script are left out
+unless set. Placeholders like "<project id>" are kept for the agent to fill;
+the note fails spec-validate until they are. The body gets the title and the
+`## ` headings the template names, ending with `## What This Does Not Do`.
+A type with no template gets the frontmatter every note needs, plus its
+required typed fields.
+"""
+import argparse
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import sebig_frontmatter as sf  # noqa: E402
+
+
+def load_script(name):
+    loader = importlib.machinery.SourceFileLoader(name.replace("-", "_"), str(HERE / name))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+new_id = load_script("new-id")
+
+BLOCK_RE = re.compile(r'```(yaml|markdown)\n(.*?)```', re.S)
+HEADING_RE = re.compile(r'`(## [^`]+)`')
+BOLD_ITEM_RE = re.compile(r'^\d+\.\s+\*\*([^*]+?)\.?\*\*', re.M)
+SLOT_RE = re.compile(r'\[\[slot:(?:[a-z0-9-]+/)?([a-z0-9-]+)(?:\|[^\]]*)?\]\]')
+WTDND = "## What This Does Not Do"
+
+
+def base_type(t):
+    return re.sub(r'-(how|corpus)$', '', t)
+
+
+# ------------------------------------------------------------------ slots
+
+def slots(root="."):
+    """{section: {slot name: path}} plus extra entries as '<extra N>'."""
+    cfg = sf.conf(root)
+    base = cfg["base"]
+    lay = sf.read_toml(Path(root) / base / "tools/meta/agents-layout.toml") or {}
+    agents = cfg["raw"].get("agents") or {}
+    out = {}
+    for s in lay.get("section", []):
+        tbl = agents.get(s["name"]) if isinstance(agents.get(s["name"]), dict) else {}
+        sec = out.setdefault(s["name"], {})
+        for sl in s.get("slots", []):
+            ent = tbl.get(sl["name"])
+            if isinstance(ent, dict) and "path" in ent:
+                p = ent["path"]
+                if p is False or p == "":
+                    continue
+                sec[sl["name"]] = str(p)
+            elif sl.get("default"):
+                sec[sl["name"]] = os.path.normpath(os.path.join(base, sl["default"]))
+        for i, e in enumerate(tbl.get("extra") or []):
+            if isinstance(e, dict) and e.get("path"):
+                sec[f"<extra {i}>"] = str(e["path"])
+    return out
+
+
+def slot_note(sl, name):
+    for sec in sl.values():
+        if name in sec and Path(sec[name]).exists():
+            return Path(sec[name]).read_text()
+    return ""
+
+
+# -------------------------------------------------------------- template
+
+def find_template(sl, t):
+    """(yaml lines, text after the block, template note text) or None."""
+    best = None
+    for path in sl.get("note-templates", {}).values():
+        p = Path(path)
+        if not p.exists():
+            continue
+        text = p.read_text()
+        for m in BLOCK_RE.finditer(text):
+            if m.group(1) != "yaml":
+                continue
+            tm = re.search(r'^type:\s*"([^"]+)"', m.group(2), re.M)
+            if not tm:
+                continue
+            if tm.group(1) == t:
+                return m.group(2).splitlines(), text[m.end():], text
+            if best is None and base_type(tm.group(1)) == base_type(t):
+                best = (m.group(2).splitlines(), text[m.end():], text)
+    return best
+
+
+def body_headings(after, sl, t):
+    """Headings named in the template's 'Body:' paragraph, else by type."""
+    para = ""
+    nxt = re.search(r'```|\n\*\*', after)
+    scope = after[:nxt.start()] if nxt else after
+    m = re.search(r'^Body:(.*?)(?:\n\n|\Z)', scope, re.S | re.M)
+    if m:
+        para = m.group(1)
+    heads = HEADING_RE.findall(para)
+    for name in SLOT_RE.findall(para):
+        heads += HEADING_RE.findall(slot_note(sl, name))
+    if not heads and base_type(t) in ("spec", "concept"):
+        heads = [f"## {x.strip()}" for x in BOLD_ITEM_RE.findall(slot_note(sl, "body-structure"))]
+    seen, out = set(), []
+    for h in heads + [WTDND]:
+        h = h.rstrip(".")
+        if h not in seen:
+            seen.add(h)
+            out.append(h)
+    if out[-1] != WTDND:
+        out.remove(WTDND)
+        out.append(WTDND)
+    return out
+
+
+def q(v):
+    return v if v.startswith("[") else json.dumps(v)
+
+
+def frontmatter(lines, t, nid, title, sets):
+    out, done = [], set()
+    for line in lines:
+        m = re.match(r'^([A-Za-z_][\w-]*):\s*(.*?)\s*(?:#\s*(.*))?$', line)
+        if not m:
+            continue
+        k, v, note = m.group(1), m.group(2), (m.group(3) or "")
+        done.add(k)
+        if k in sets:
+            out.append(f"{k}: {q(sets[k])}")
+        elif k == "id":
+            out.append(f'id: "{nid}"')
+        elif k == "type":
+            out.append(f'type: "{t}"')
+        elif k == "aliases":
+            out.append(f"aliases: [{json.dumps(title)}]")
+        elif "optional" in note or "set by" in note:
+            continue
+        else:
+            out.append(f"{k}: {v}")
+    for k, v in sets.items():
+        if k not in done:
+            out.append(f"{k}: {q(v)}")
+    return out
+
+
+def generic_frontmatter(t, nid, title, sets):
+    lines = ['id: "<id>"', f'type: "{t}"', 'aliases: ["<title>"]', "tags: []"]
+    for k, (vals, required) in sf.FIELDS.get(base_type(t), {}).items():
+        if required or k == "status":
+            lines.append(f'{k}: "{vals[0]}"')
+    if t == "check":
+        lines += ['implements: ["<how id>"]', 'when: "<when>"']
+    return frontmatter(lines, t, nid, title, sets)
+
+
+def render(t, title, nid, sets, root="."):
+    sl = slots(root)
+    tpl = find_template(sl, t)
+    if tpl:
+        lines, after, text = tpl
+        fm = frontmatter(lines, t, nid, title, sets)
+        heads = body_headings(after, sl, t)
+        extra = ""
+        for m in BLOCK_RE.finditer(text):  # generated fences the template shows
+            if m.group(1) == "markdown" and "GENERATED:START" in m.group(2):
+                extra = "\n" + re.sub(r'<[a-z ]*id>', nid, m.group(2))
+    else:
+        fm = generic_frontmatter(t, nid, title, sets)
+        heads = body_headings("", sl, t)
+        extra = ""
+    body = f"# {title}\n\n" + "".join(f"{h}\n\n" for h in heads) + extra
+    return "---\n" + "\n".join(fm) + "\n---\n\n" + body.rstrip("\n") + "\n"
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Write a new note from its template.")
+    ap.add_argument("type")
+    ap.add_argument("title")
+    ap.add_argument("--project")
+    ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
+    ap.add_argument("--id")
+    ap.add_argument("--dir")
+    ap.add_argument("--write", action="store_true")
+    ap.add_argument("--output-path")
+    a = ap.parse_args()
+    cfg = sf.conf(".")
+    if a.type not in sf.SEBIG_TYPES and a.type not in cfg["local_types"]:
+        print(f"new-note: {a.type!r} is not a sebig type or a local type in .sebig.conf", file=sys.stderr)
+        return 1
+    sets = {}
+    for kv in a.set:
+        if "=" not in kv:
+            print(f"new-note: --set needs key=value, got {kv!r}", file=sys.stderr)
+            return 1
+        k, v = kv.split("=", 1)
+        sets[k.strip()] = v.strip()
+    if a.project:
+        sets["project"] = a.project
+    nid = a.id or new_id.new_ids(1)[0]
+    text = render(a.type, a.title, nid, sets)
+    if not (a.write or a.output_path):
+        print(text, end="")
+        return 0
+    d = a.dir or sf.homes(a.type, sf.layout("."))[0]   # the type's home (12O9, DFHE)
+    path = Path(a.output_path or Path(d) / f"{nid}.md")
+    if path.exists():
+        print(f"new-note: {path} exists; not overwritten", file=sys.stderr)
+        return 1
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    print(path)
+    left = sorted(set(re.findall(r'<[a-z][a-z ]*>', text.split("\n---\n", 1)[0])))
+    if left:
+        print(f"fill in: {', '.join(left)}", file=sys.stderr)
+    if base_type(a.type) in ("project", "job", "session"):
+        sf.recompile_agents(".")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

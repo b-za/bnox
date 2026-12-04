@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""upgrade-review: list the repo's copies of sebig notes and scripts whose
+source changed in sebig since they were copied (decision R5EV).
+
+For each note in tools/meta and tools/checks with `derived_from` naming a
+sebig note and a `derived_from_version` older than the installed version:
+
+  unchanged  the source is the same in both versions; nothing to review
+  changed    the source changed; prints the diff old -> new of sebig's note
+  retired    the source now has superseded_by; prints the replacing notes
+  gone       the source is no longer shipped
+  no-backup  the old version is not in .sebig/backups; prints copy -> new
+
+The old version is read from .sebig/backups/tools-v<derived_from_version>-*
+(written by upgrade-repo). A script in tools/scripts with the same name as
+one of sebig's is listed when sebig's changed between the newest backup and
+the installed version.
+
+  upgrade-review              print the review list (diffs included)
+  upgrade-review --no-diff    print the list without diffs
+  upgrade-review --help
+
+Exit 0 when nothing needs review, 1 when something does. Changes nothing.
+The agent reviews each item with the person (check: upgrade review).
+"""
+import argparse
+import difflib
+import os
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sebig_frontmatter as sf  # noqa: E402
+
+ID_RE = re.compile(r'(\d{12}-[A-Z0-9]{4})')
+
+
+def vkey(v):
+    return tuple(int(x) if x.isdigit() else x for x in re.split(r'[.-]', v or ""))
+
+
+def notes_by_id(tools_dir):
+    out = {}
+    for sub in ("meta", "checks"):
+        d = Path(tools_dir) / sub
+        if d.is_dir():
+            for f in sorted(d.glob("*.md")):
+                m = ID_RE.search(f.stem)
+                if m:
+                    out[m.group(1)] = f
+    return out
+
+
+def backups(root):
+    """{version: newest backup tools dir} from .sebig/backups/tools-v<ver>-<ts>."""
+    out = {}
+    d = Path(root) / ".sebig" / "backups"
+    if d.is_dir():
+        for b in sorted(d.iterdir()):
+            m = re.match(r'tools-v(.+)-(\d{8}-\d{6})$', b.name)
+            if m and b.is_dir():
+                out[m.group(1)] = b
+    return out
+
+
+def diff(a, b, la, lb):
+    return "".join(difflib.unified_diff(
+        a.read_text(errors="replace").splitlines(True),
+        b.read_text(errors="replace").splitlines(True), la, lb))
+
+
+def indent(text):
+    return "".join("    " + l if l.strip() else l for l in text.splitlines(True))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--no-diff", action="store_true", help="list without diffs")
+    a = ap.parse_args()
+    root = Path(".")
+    c = sf.conf(root)
+    base = c["base"]
+    if base == ".":
+        print("upgrade-review: this is sebig's own repo (base '.'); nothing to review.")
+        return 0
+    cur = str(c["raw"].get("version") or "")
+    new_tools = root / base / "tools"
+    new = notes_by_id(new_tools)
+    baks = backups(root)
+    rel = lambda p: os.path.relpath(p, root)  # noqa: E731
+
+    items, quiet = [], []
+    for n in sf.load(root, follow_links=False):
+        L = sf.layout(root)
+        if not n.rel.startswith((L["meta"] + "/", L["checks"] + "/")):
+            continue
+        src_ids = sf.ids_in(n.get("derived_from"))
+        dv = n.get("derived_from_version")
+        if not src_ids or not dv:
+            continue
+        sid = src_ids[0]
+        if cur and vkey(dv) >= vkey(cur):
+            continue
+        old_dir = baks.get(dv)
+        old = notes_by_id(old_dir).get(sid) if old_dir else None
+        src = new.get(sid)
+        head = f"{n.rel}  (derived_from {sid}, version {dv} -> {cur})"
+        if src is None:
+            if old is None and old_dir is not None:
+                continue  # not a copy of a sebig note
+            items.append(("gone", head, f"sebig {cur} no longer ships {sid}."))
+            continue
+        sup = sf.Note(src, root).list("superseded_by")
+        if sup:
+            names = []
+            for i in sf.ids_in(sup):
+                p = new.get(i)
+                names.append(f"{i} ({sf.Note(p, root).first_alias()})" if p else i)
+            items.append(("retired", head, "sebig retired the source; replaced by:\n"
+                          + "".join(f"  - {x}\n" for x in names)))
+            continue
+        if old is None:
+            d = "" if a.no_diff else diff(n.path, src, n.rel, rel(src))
+            items.append(("no-backup", head,
+                          f"no backup of sebig {dv}; showing your copy -> sebig {cur}:\n" + indent(d)))
+            continue
+        if old.read_bytes() == src.read_bytes():
+            quiet.append(("unchanged", head))
+            continue
+        d = "" if a.no_diff else diff(old, src, f"sebig {dv}/{sid}", f"sebig {cur}/{sid}")
+        items.append(("changed", head, "sebig changed the source:\n" + indent(d)))
+
+    # Same-name scripts: sebig's changed between the newest backup and now.
+    scripts = []
+    own = root / "tools" / "scripts"
+    if baks and own.is_dir():
+        last = max(baks, key=vkey)
+        for f in sorted(own.iterdir()):
+            nf, of = new_tools / "scripts" / f.name, baks[last] / "scripts" / f.name
+            if f.is_file() and nf.exists():
+                if not of.exists() or of.read_bytes() != nf.read_bytes():
+                    scripts.append(f"tools/scripts/{f.name}  (sebig's changed {last} -> {cur})")
+
+    print(f"Upgrade review (installed sebig {cur or '?'})")
+    if not items and not scripts:
+        print("Nothing to review." + (f" {len(quiet)} copy(ies) unchanged." if quiet else ""))
+        return 0
+    for kind, head, text in items:
+        print(f"\n[{kind}] {head}\n{text.rstrip()}")
+    for kind, head in quiet:
+        print(f"\n[{kind}] {head}")
+    for s in scripts:
+        print(f"\n[script] {s}")
+    print("\nReview each item with the person: keep the copy, take sebig's version, "
+          "or merge; record a decision-how, then set derived_from_version to "
+          f"{cur} (see the upgrade review check).")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

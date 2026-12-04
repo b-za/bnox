@@ -1,327 +1,135 @@
 #!/usr/bin/env python3
-"""Session Index - Rebuilds session index notes (generated and planned)"""
+"""Session index of a project (template H532).
 
-import sys
-import re
+  session-index --scope completed|planned --project <id> [--write] [--output-path <p>]
+
+Each project has two index notes, found by `project` and `scope`:
+  completed  generated: the project's completed sessions, oldest first
+  planned    kept by hand: its links are kept as they are
+
+A new index note goes to the work folder, with the index lives with what it
+indexes rule (DFHE). An existing one is rewritten only between its fence,
+`session-index-<scope>-<project>` (generated sections, H524). Links are bare
+ids (804Y). Prints the note unless --write or --output-path (R5DY).
+"""
 import argparse
-from datetime import datetime
+import importlib.machinery
+import importlib.util
+import re
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sebig_frontmatter as sf  # frontmatter rules and layout
+
+DISCLAIMER = ("> This list is an address, not a currency guarantee: read the note, then\n"
+              "> search forward for decisions that have since changed it.")
+
+
+def load_script(name):
+    here = Path(__file__).resolve().parent
+    loader = importlib.machinery.SourceFileLoader(name.replace("-", "_"), str(here / name))
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(mod)
+    return mod
+
+
+def status_of(n):
+    st = n.get("status")
+    if isinstance(st, str) and st:
+        return st
+    return next((w for w in n.list("tags") if w in ("planned", "active", "completed")), None)
+
+
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--scope', choices=['completed', 'planned'], required=True)
-    parser.add_argument('--project', required=True)
-    parser.add_argument('--write', action="store_true")
-    parser.add_argument('--output-path')
-    args = parser.parse_args()
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--scope", choices=["completed", "planned"], required=True)
+    ap.add_argument("--project", required=True)
+    ap.add_argument("--write", action="store_true")
+    ap.add_argument("--output-path")
+    a = ap.parse_args()
 
-    corpus_dir = Path("docs/graph")
-    project_file = corpus_dir / f"{args.project}.md"
-    
-    if not project_file.exists():
-        print(f"ERROR: Project file not found: {project_file}", file=sys.stderr)
-        sys.exit(1)
+    notes = sf.load(".", follow_links=False)
+    project = next((n for n in notes if n.id == a.project), None)
+    if not project or project.type != "project":
+        print(f"ERROR: no project note {a.project}", file=sys.stderr)
+        return 1
 
-    content = project_file.read_text()
+    index = next((n for n in notes if n.type == "index" and n.get("project") == a.project
+                  and n.get("scope") == a.scope), None)
+    fence = f"session-index-{a.scope}-{a.project}"
 
-    if 'type: "project"' not in content and 'type: project' not in content:
-        print("ERROR: Not a project type", file=sys.stderr)
-        sys.exit(1)
-
-    # Find existing index notes for this project
-    generated_index_id = None
-    planned_index_id = None
-    
-    for f in sorted(corpus_dir.glob("*.md")):
-        if f == project_file:
-            continue
-        try:
-            fc = f.read_text()
-            if not fc.startswith('---'):
-                continue
-            parts = fc.split('---', 2)
-            if len(parts) < 3:
-                continue
-            fm = parts[1]
-            
-            type_match = re.search(r'^type:\s*["\']?([^"\']+)["\']?', fm, re.MULTILINE)
-            if not type_match or type_match.group(1) != 'index':
-                continue
-            
-            project_match = re.search(r'^project:\s*["\']?([^"\']+)["\']?', fm, re.MULTILINE)
-            if project_match and project_match.group(1) == args.project:
-                scope_match = re.search(r'^scope:\s*["\']?([^"\']+)["\']?', fm, re.MULTILINE)
-                if scope_match and scope_match.group(1) == 'completed':
-                    generated_index_id = f.stem
-                elif scope_match and scope_match.group(1) == 'planned':
-                    planned_index_id = f.stem
-        except:
-            pass
-
-    if args.scope == 'completed':
-        target_index_id = generated_index_id
+    if a.scope == "completed":
+        sessions = sorted(
+            (n for n in notes if sf.base_type(n.type) == "session"
+             and n.get("project") == a.project and status_of(n) == "completed"),
+            key=lambda n: (n.get("session_started") or "", n.id))
+        entries = [f"  - [[{n.id}|{n.first_alias()}]]" for n in sessions]
+        listing = "\n".join(entries) or "  # No completed sessions yet"
     else:
-        target_index_id = planned_index_id
+        entries = []
+        if index:
+            for m in re.finditer(r'\[\[(?:[^\]|]*/)?(\d{12}-[A-Z0-9]{4})(\|[^\]]+)?\]\]', index.body):
+                entries.append(f"  - [[{m.group(1)}{m.group(2) or ''}]]")
+        listing = "\n".join(entries) or "  # Add planned sessions: - [[<session id>|Title]]"
 
-    if not target_index_id:
-        # Create new index note
-        timestamp = datetime.utcnow().strftime("%y%m%d%H%M%S")
-        suffix = ''.join([chr(ord('A') + (i % 26)) for i in range(4)])
-        target_index_id = f"{timestamp}-{suffix}"
-        print(f"Creating new {args.scope} session index: {target_index_id}")
+    block = f"<!-- GENERATED:START:{fence} -->\n{listing}\n<!-- GENERATED:END:{fence} -->"
 
-    index_file = corpus_dir / f"{target_index_id}.md"
-
-    # Build sessions list
-    if args.scope == 'completed':
-        sessions = []
-        for f in sorted(corpus_dir.glob("*.md")):
-            if f == project_file:
-                continue
-            try:
-                fc = f.read_text()
-                if not fc.startswith('---'):
-                    continue
-                parts = fc.split('---', 2)
-                if len(parts) < 3:
-                    continue
-                fm = parts[1]
-                
-                type_match = re.search(r'^type:\s*["\']?([^"\']+)["\']?', fm, re.MULTILINE)
-                if type_match and type_match.group(1) in ('session', 'session-note'):
-                    project_match = re.search(r'^project:\s*["\']?([^"\']+)["\']?', fm, re.MULTILINE)
-                    if project_match and project_match.group(1) == args.project:
-                        status_match = re.search(r'(planned|active|completed)', fm)
-                        if status_match and status_match.group(1) == 'completed':
-                            order_match = re.search(r'^order:\s*(\d+)', fm, re.MULTILINE)
-                            order = int(order_match.group(1)) if order_match else 9999
-                            alias_match = re.search(r'^alias:\s*\[([^\]]+)\]', fm, re.MULTILINE)
-                            alias = alias_match.group(1).split(',')[0].strip().strip(' "\'') if alias_match else f.stem
-                            sessions.append((order, f.stem, alias))
-            except:
-                pass
-        
-        sessions.sort(key=lambda x: x[0])
-        sessions_list = '\n'.join([f'  - [[{corpus_dir}/{sid}|{alias}]]' for _, sid, alias in sessions]) if sessions else '  # No completed sessions yet'
+    if index:
+        text = index.text
+        for old in (f"session-index-{a.scope}",):   # fence names before 0.0.6 were shared
+            if f"GENERATED:START:{fence} " not in text:
+                text = text.replace(f"GENERATED:START:{old} ", f"GENERATED:START:{fence} ")
+                text = text.replace(f"GENERATED:END:{old} ", f"GENERATED:END:{fence} ")
+        pat = re.compile(rf"<!-- GENERATED:START:{re.escape(fence)} -->.*?<!-- GENERATED:END:{re.escape(fence)} -->", re.S)
+        if not pat.search(text):
+            print(f"ERROR: {index.rel} has no fence {fence}; generators write only between their fences",
+                  file=sys.stderr)
+            return 1
+        out_path, new = index.path, pat.sub(lambda _: block, text)
     else:
-        # For planned, read existing index to preserve manual entries
-        sessions_list = '  # Add planned sessions with aliases:\n  # - [[session-id|Session Alias]]'
-        if planned_index_id:
-            idx_file = corpus_dir / f"{planned_index_id}.md"
-            if idx_file.exists():
-                idx_content = idx_file.read_text()
-                parts = idx_content.split('---', 2)
-                if len(parts) >= 3:
-                    idx_body = parts[2]
-                    sessions_list = []
-                    for m in re.finditer(r'\[\[([0-9]{12}-[A-Z0-9]{4})\|([^\]]+)\]\]', idx_body):
-                        sessions_list.append(f'  - [[{m.group(1)}|{m.group(2)}]]')
-                    if not sessions_list:
-                        for m in re.finditer(r'\[\[([0-9]{12}-[A-Z0-9]{4})\]\]', idx_body):
-                            sessions_list.append(f'  - [[{m.group(1)}]]')
-                    sessions_list = '\n'.join(sessions_list) if sessions_list else sessions_list
-
-    # Build index note
-    timestamp = datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
-    alias_line = 'alias:\n  - "Session Index - Generated"\n  - "Old Sessions"' if args.scope == 'completed' else 'alias:\n  - "Session Index - Planned"\n  - "Upcoming Sessions"'
-    scope_val = args.scope
-    generated_from = '["type:session", "type:session-note"]' if args.scope == 'completed' else '[]'
-    disclaimer = "\n---\n\n*Address, not currency guarantee — run `sebig session-index rebuild --scope completed --project <id>` for latest.*" if args.scope == 'completed' else "\n---\n\n*Manually curated — add/remove/reorder planned sessions with aliases for sprint planning.*"
-
-    fm = f"""id: "{target_index_id}"
+        nid = load_script("new-id").new_ids(1)[0]
+        aliases = ('["Session index - completed", "Old sessions"]' if a.scope == "completed"
+                   else '["Session index - planned", "Upcoming sessions"]')
+        generated_from = '["type:session"]' if a.scope == "completed" else "[]"
+        how = (f"Rebuilt by `session-index --scope completed --project {a.project} --write`."
+               if a.scope == "completed" else
+               "Kept by hand: add, remove and reorder the planned sessions inside the fence.")
+        new = f"""---
+id: "{nid}"
 type: "index"
-{alias_line}
-tags:
-  - "index"
-  - "session"
-  - "project"
-  - "domain"
-  - "{scope_val}"
-project: "{args.project}"
-scope: "{scope_val}"
+aliases: {aliases}
+tags: ["session"]
+project: "{a.project}"
+scope: "{a.scope}"
 generated_from: {generated_from}
+---
+
+# Session index — {a.scope} ({project.first_alias()})
+
+{DISCLAIMER}
+
+{how}
+
+{block}
+
+## What This Does Not Do
+
+- Does not list sessions of other projects
 """
+        out_path = Path(sf.layout(".")["work"]) / f"{nid}.md"
 
-    fence_name = f"session-index-{args.scope}"
-    sessions_list_fenced = "<!-- GENERATED:START:" + fence_name + " -->\n" + sessions_list + "\n<!-- GENERATED:END:" + fence_name + " -->"
-
-    index_body = f"""# Session Index — {args.scope.capitalize()}
-
-Auto-generated index of {args.scope} sessions for project {args.project}. Regenerate with `sebig session-index rebuild --scope {args.scope} --project {args.project}`.
-
-{sessions_list_fenced}
-
-{disclaimer}
-"""
-
-    new_content = f'---\n{fm}\n---{index_body}'
-
-    if args.write:
-        if args.output_path:
-            Path(args.output_path).write_text(new_content)
-        else:
-            index_file.write_text(new_content)
-        print(f"Updated {args.scope} session index: {target_index_id}")
+    if a.output_path:
+        Path(a.output_path).write_text(new)
+        print(f"Written to {a.output_path}")
+    elif a.write:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(new)
+        print(f"{'Updated' if index else 'Created'} {a.scope} session index {out_path}")
     else:
-        print(new_content)
+        print(new, end="")
+    return 0
 
-if __name__ == '__main__':
-    import sys, re
-    from datetime import datetime
-    from pathlib import Path
 
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--scope', choices=['completed', 'planned'], required=True)
-    parser.add_argument('--project', required=True)
-    parser.add_argument('--write', action='store_true')
-    parser.add_argument('--output-path')
-    args = parser.parse_args()
-
-    corpus_dir = Path("docs/graph")
-    project_file = corpus_dir / f"{args.project}.md"
-    
-    if not project_file.exists():
-        print(f"ERROR: Project file not found: {project_file}", file=sys.stderr)
-        sys.exit(1)
-
-    content = project_file.read_text()
-
-    if 'type: "project"' not in content and 'type: project' not in content:
-        print("ERROR: Not a project type", file=sys.stderr)
-        sys.exit(1)
-
-    # Find existing index notes for this project
-    generated_index_id = None
-    planned_index_id = None
-    
-    for f in sorted(corpus_dir.glob("*.md")):
-        if f == project_file:
-            continue
-        try:
-            fc = f.read_text()
-            if not fc.startswith('---'):
-                continue
-            parts = fc.split('---', 2)
-            if len(parts) < 3:
-                continue
-            fm = parts[1]
-            
-            type_match = re.search(r'^type:\s*["\']?([^"\']+)["\']?', fm, re.MULTILINE)
-            if type_match and type_match.group(1) == 'index':
-                project_match = re.search(r'^project:\s*["\']?([^"\']+)["\']?', fm, re.MULTILINE)
-                if project_match and project_match.group(1) == args.project:
-                    scope_match = re.search(r'^scope:\s*["\']?([^"\']+)["\']?', fm, re.MULTILINE)
-                    if scope_match and scope_match.group(1) == 'completed':
-                        generated_index_id = f.stem
-                    elif scope_match and scope_match.group(1) == 'planned':
-                        planned_index_id = f.stem
-        except:
-            pass
-
-    if args.scope == 'completed':
-        target_index_id = generated_index_id
-    else:
-        target_index_id = planned_index_id
-
-    if not target_index_id:
-        timestamp = datetime.utcnow().strftime("%y%m%d%H%M%S")
-        suffix = ''.join([chr(ord('A') + (i % 26)) for i in range(4)])
-        target_index_id = f"{timestamp}-{suffix}"
-        print(f"Creating new {args.scope} session index: {target_index_id}")
-
-    index_file = corpus_dir / f"{target_index_id}.md"
-
-    # Build sessions list
-    if args.scope == 'completed':
-        sessions = []
-        for f in sorted(corpus_dir.glob("*.md")):
-            if f == project_file:
-                continue
-            try:
-                fc = f.read_text()
-                if not fc.startswith('---'):
-                    continue
-                parts = fc.split('---', 2)
-                if len(parts) < 3:
-                    continue
-                fm = parts[1]
-                
-                type_match = re.search(r'^type:\s*["\']?([^"\']+)["\']?', fm, re.MULTILINE)
-                if type_match and type_match.group(1) in ('session', 'session-note'):
-                    project_match = re.search(r'^project:\s*["\']?([^"\']+)["\']?', fm, re.MULTILINE)
-                    if project_match and project_match.group(1) == args.project:
-                        status_match = re.search(r'(planned|active|completed)', fm)
-                        if status_match and status_match.group(1) == 'completed':
-                            order_match = re.search(r'^order:\s*(\d+)', fm, re.MULTILINE)
-                            order = int(order_match.group(1)) if order_match else 9999
-                            alias_match = re.search(r'^alias:\s*\[([^\]]+)\]', fm, re.MULTILINE)
-                            alias = alias_match.group(1).split(',')[0].strip().strip(' "\'') if alias_match else f.stem
-                            sessions.append((order, f.stem, alias))
-            except:
-                pass
-        
-        sessions.sort(key=lambda x: x[0])
-        sessions_list = '\n'.join([f'  - [[{corpus_dir}/{sid}|{alias}]]' for _, sid, alias in sessions]) if sessions else '  # No completed sessions yet'
-        fence_name = f"session-index-{args.scope}"
-        sessions_list_fenced = "<!-- GENERATED:START:" + fence_name + " -->\n" + sessions_list + "\n<!-- GENERATED:END:" + fence_name + " -->"
-
-        sessions_list_fenced = "<!-- GENERATED:START:" + fence_name + " -->\n" + sessions_list + "\n<!-- GENERATED:END:" + fence_name + " -->"
-    else:
-        sessions_list = '  # Add planned sessions with aliases:\n  # - [[session-id|Session Alias]]'
-        if planned_index_id:
-            idx_file = corpus_dir / f"{planned_index_id}.md"
-            if idx_file.exists():
-                idx_content = idx_file.read_text()
-                parts = idx_content.split('---', 2)
-                if len(parts) >= 3:
-                    idx_body = parts[2]
-                    sessions_list = []
-                    for m in re.finditer(r'\[\[([0-9]{12}-[A-Z0-9]{4})\|([^\]]+)\]\]', idx_body):
-                        sessions_list.append(f'  - [[{m.group(1)}|{m.group(2)}]]')
-                    if not sessions_list:
-                        for m in re.finditer(r'\[\[([0-9]{12}-[A-Z0-9]{4})\]\]', idx_body):
-                            sessions_list.append(f'  - [[{m.group(1)}]]')
-                    sessions_list = '\n'.join(sessions_list) if sessions_list else ''
-        fence_name = f"session-index-{args.scope}"
-        sessions_list_fenced = "<!-- GENERATED:START:" + fence_name + " -->\n" + sessions_list + "\n<!-- GENERATED:END:" + fence_name + " -->"
-
-    # Build index note
-    timestamp = datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
-    alias_line = 'alias:\n  - "Session Index - Generated"\n  - "Old Sessions"' if args.scope == 'completed' else 'alias:\n  - "Session Index - Planned"\n  - "Upcoming Sessions"'
-    scope_val = args.scope
-    generated_from = '["type:session", "type:session-note"]' if args.scope == 'completed' else '[]'
-    disclaimer = "\n---\n\n*Address, not currency guarantee — run `sebig session-index rebuild --scope completed --project <id>` for latest.*" if args.scope == 'completed' else "\n---\n\n*Manually curated — add/remove/reorder planned sessions with aliases for sprint planning.*"
-
-    fm = f"""id: "{target_index_id}"
-type: "index"
-{alias_line}
-tags:
-  - "index"
-  - "session"
-  - "project"
-  - "domain"
-  - "{scope_val}"
-project: "{args.project}"
-scope: "{scope_val}"
-generated_from: {generated_from}
-"""
-
-    index_body = f"""# Session Index — {args.scope.capitalize()}
-
-Auto-generated index of {args.scope} sessions for project {args.project}. Regenerate with `sebig session-index rebuild --scope {args.scope} --project {args.project}`.
-
-{sessions_list_fenced}
-
-{disclaimer}
-"""
-
-    new_content = f'---\n{fm}\n---{index_body}'
-
-    if args.write:
-        if args.output_path:
-            Path(args.output_path).write_text(new_content)
-        else:
-            index_file.write_text(new_content)
-        print(f"Updated {args.scope} session index: {target_index_id}")
-    else:
-        print(new_content)
+if __name__ == "__main__":
+    sys.exit(main())

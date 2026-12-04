@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""layout-migrate: move notes to their type's home and rewrite links to bare ids.
+
+Decisions 12O9 (the layout), 804Y (bare-id links), DFHE (this script).
+Run it in the repo with that repo's agent and the person, after
+frontmatter-migrate, and review `git diff` before committing.
+
+  layout-migrate            plan: each move, the links to rewrite, the config
+                            change; writes nothing
+  layout-migrate --write    apply
+  layout-migrate --check    exit 1 while a note is outside its home or a
+                            folder-qualified link remains
+
+What --write does:
+  1. Moves each note outside its home to its home (`layout home <type>`): a
+     content note keeps its path below the old corpus folder, every other
+     note goes to the top of its home. Tracked files move with `git mv`.
+  2. Rewrites every wiki link [[<folder>/<id>|label]] to [[<id>|label]] in
+     the notes. Code blocks and inline code are left alone.
+  3. Removes `docs_dir` from .sebig.conf, so the layout's folders apply, and
+     removes the old corpus folder when only empty folders and .gitkeep
+     files are left in it.
+  4. Recompiles AGENTS.md.
+
+Notes still in the old frontmatter shape, files without frontmatter and
+files that are not Markdown are listed and left in place for the agent.
+A move onto an existing file stops the run before anything is written.
+Safe to run again. Never commits.
+"""
+import argparse
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sebig_frontmatter as sf  # noqa: E402
+
+
+def target(n, L, root):
+    """Where note n moves, or None when it is already home."""
+    if sf.in_home(n, L, root):          # an index may stay in either home (DFHE)
+        return None
+    home = sf.home_of(n, L)
+    rel = os.path.relpath(n.path, root)
+    if home == L["corpus"] and L["legacy"] and (rel + "/").startswith(L["legacy"] + "/"):
+        return Path(home) / os.path.relpath(rel, L["legacy"])
+    return Path(home) / n.path.name
+
+
+def tracked(path):
+    p = subprocess.run(["git", "ls-files", "--error-unmatch", str(path)],
+                       capture_output=True, text=True)
+    return p.returncode == 0
+
+
+def move(src, dst):
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if tracked(src):
+        subprocess.run(["git", "mv", str(src), str(dst)], check=True)
+    else:
+        os.rename(src, dst)
+
+
+def strip_docs_dir(text):
+    """.sebig.conf without its top-level docs_dir line."""
+    out, table = [], False
+    for line in text.splitlines(keepends=True):
+        if re.match(r'\s*\[', line):
+            table = True
+        if not table and re.match(r'\s*docs_dir\s*=', line):
+            continue
+        out.append(line)
+    return "".join(out)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--write", action="store_true", help="apply the plan")
+    ap.add_argument("--check", action="store_true", help="exit 1 while anything is left to migrate")
+    a = ap.parse_args()
+    root = "."
+    cfg = sf.conf(root)
+    L = sf.layout(root)
+    known = sf.SEBIG_TYPES | set(cfg["local_types"])
+    notes = sf.load(root, follow_links=False)
+
+    moves, held = [], []
+    for n in notes:
+        if n.type not in known:
+            held.append(f"{n.rel}: type {n.type or '(none)'!r} — run frontmatter-migrate first")
+            continue
+        t = target(n, L, root)
+        if t is not None:
+            moves.append((n, t))
+
+    # files in the note folders that are not notes
+    note_paths = {os.path.realpath(n.path) for n in notes}
+    for f in sf.corpus_files(root, follow_links=False):
+        if os.path.realpath(f) not in note_paths:
+            held.append(f"{os.path.relpath(f, root)}: no frontmatter — not a note; move or convert it by hand")
+    if L["legacy"] and Path(L["legacy"]).is_dir():
+        for dp, _, fs in os.walk(L["legacy"]):
+            for f in fs:
+                if f != ".gitkeep" and not f.endswith(".md"):
+                    held.append(f"{os.path.join(dp, f)}: not Markdown — move it by hand")
+
+    links = []
+    for n in notes:
+        k = sf.bare_link_rewrite(n.text)[1]
+        if k:
+            links.append((n, k))
+
+    conf_change = L["legacy"] is not None and "docs_dir" in (cfg["raw"] or {})
+
+    clashes = [(n, t) for n, t in moves if t.exists()]
+    dests = {}
+    for n, t in moves:
+        dests.setdefault(str(t), []).append(n.rel)
+    clashes += [(None, Path(d)) for d, srcs in dests.items() if len(srcs) > 1]
+
+    if a.check:
+        for n, t in moves:
+            print(f"{n.rel} -> {t}")
+        for n, k in links:
+            print(f"{n.rel}: {k} folder-qualified link(s)")
+        print(f"{len(moves)} note(s) outside their home, {len(links)} note(s) with folder-qualified links")
+        return 1 if (moves or links) else 0
+
+    print("layout-migrate: " + ("writing" if a.write else "plan — nothing written; --write to apply"))
+    by_home = {}
+    for n, t in moves:
+        by_home.setdefault(str(t.parent), []).append((n, t))
+    for d in sorted(by_home):
+        print(f"\n-> {d}/ ({len(by_home[d])})")
+        for n, t in by_home[d]:
+            print(f"    {n.rel} -> {t}")
+    print(f"\n{len(moves)} note(s) to move; {sum(k for _, k in links)} link(s) in {len(links)} note(s) to rewrite to bare ids")
+    if conf_change:
+        print(f".sebig.conf: remove docs_dir = \"{L['legacy']}\"")
+    for h in held:
+        print(f"HELD {h}")
+    for n, t in clashes:
+        print(f"CLASH {t}: exists or is the target of several notes")
+
+    if not a.write:
+        return 0
+    if clashes:
+        print("Stopped: resolve the clashes first; nothing written", file=sys.stderr)
+        return 1
+
+    for n, k in links:                     # rewrite in place, then move
+        n.path.write_text(sf.bare_link_rewrite(n.text)[0])
+    for n, t in moves:
+        move(n.path, t)
+    if conf_change:
+        p = Path(root) / ".sebig.conf"
+        p.write_text(strip_docs_dir(p.read_text()))
+    if L["legacy"] and Path(L["legacy"]).is_dir():
+        # deepest first; a .gitkeep left alone in a folder goes with it
+        for dp, ds, fs in sorted(os.walk(L["legacy"]), key=lambda x: -len(x[0])):
+            if os.listdir(dp) == [".gitkeep"]:
+                keep = Path(dp) / ".gitkeep"
+                if tracked(keep):
+                    subprocess.run(["git", "rm", "-q", str(keep)], check=True)
+                else:
+                    keep.unlink()
+            if Path(dp).is_dir() and not os.listdir(dp):
+                os.rmdir(dp)
+    sf.recompile_agents(root)
+    print(f"Moved {len(moves)} note(s), rewrote links in {len(links)} note(s)")
+    return 1 if held else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
