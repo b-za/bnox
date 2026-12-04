@@ -6,13 +6,24 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** [[261204144947-PH3H|S002]]
+**Current session:** none
 
 **Latest session:** [[261204144947-PH3H|S002]]
 
 **Open jobs:**
 
 - [[261111224903-J003|Migrate bnox-bg (agenthub) to bnox 0/4/0, deploy, freeze 0/4/0]] — `open`
+
+**Handover** (from [[261204144947-PH3H|S002]]):
+
+**Live now (2026-12-04)**: **v0.3.2** tagged (`3f3b571`), the first root-flake release; bgtest (bnox-bg's `migration`) runs it with all twelve of its things pinned; agenthub still pins `versions/0/3/0`. `versions/0/4/0` is the unfinished broker work (wip, never deployed).
+
+**Next: B2, v0.4.0** (bnox-bg D630 point 6.5; J003 reshaped), worked from bnox-bg's next session:
+1. Start from `versions/0/4/0`'s modules (nats, egress, inbound, things) brought into the root flake on top of v0.3.2's pinned things.
+2. A subject-root setting (bnox-bg sets `agenthub`): no subject on the wire changes.
+3. bnox-bg's explicit per-cell permission lists come in as host-written identities; roles are named groups of explicit cells; an opt-in check refusing wildcards in roles (bnox-bg D630 points 2–3).
+4. Outbound and inbound defaults mapped to bnox-bg's current settings, so nothing changes on bgtest.
+5. Prove on bgtest (`agenthub-validate`, and `bnox-validate`), then tag v0.4.0 (`bnox-release`).
 
 ## Orientation
 
@@ -159,7 +170,7 @@ How this repository works where the shipped sebig hows say nothing. Since sebig 
 8. Close-out records each new decision's supersession search — [[261111224703-D003|bnox starts from bnox-bg's sebig adaptations; reconcile when sebig 0.0.5 lands]] (bnox-bg D046)
 9. (Dropped: the 0.0.4 rule against `boot-guide-generate`; sebig 0.0.6 has no such script — [[261204144947-QSJ6|D006]].)
 10. <!-- DEAD: superseded by [[261204144947-QSJ6]] -->`tools/` links into `.sebig/` are relative — [[261111224704-D004|tools/ links are relative]]<!-- /DEAD --> sebig 0.0.6 runs its scripts from `.sebig/tools/scripts/`; `tools/` holds only this repo's own files — [[261204144947-QSJ6|D006]]
-11. bnox's own process rules still apply alongside sebig: a version is `done` only after a real deploy and `bnox-validate` (archived D-017 §6); fixes are never copied back into a frozen version (series docs, `versions/*/docs/versioning.md`).
+11. <!-- DEAD: superseded by [[261204151246-4RK1]] -->bnox's own process rules still apply alongside sebig: a version is `done` only after a real deploy and `bnox-validate` (archived D-017 §6); fixes are never copied back into a frozen version (series docs, `versions/*/docs/versioning.md`).<!-- /DEAD --> Releases are tags `vX.Y.Z` on the root flake, cut with `bnox-release`, never moved; a fix is a new release; a release is tagged only after it is proven on a host (a real thing through the whole deploy path, and `bnox-validate` or the host's own validate) — [[261204151246-4RK1|D007]], `manual/versioning.md`.
 
 #### What This Does Not Do
 
