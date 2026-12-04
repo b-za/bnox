@@ -55,17 +55,25 @@ if [ -x .sebig/tools/scripts/spec-validate ]; then
   echo "== link-check"; .sebig/tools/scripts/link-check | tail -1
 fi
 
-# 3. the code
-while IFS= read -r mod; do
-  d=$(dirname "$mod")
-  echo "== go vet, go test: $d"
-  (cd "$d" && go vet ./... && go test ./...)
-done < <(git ls-files '*go.mod' | grep -v '^reference/' || true)
+# 3. the code: the repo's own tools/scripts/release-test if it has one (e.g.
+# tests that need a library only the image build has), else go vet and go test
+# in every Go module
+export BNOX_RELEASE_BUILD_ON="$buildOn"
+if [ -x tools/scripts/release-test ]; then
+  echo "== tools/scripts/release-test"
+  tools/scripts/release-test
+else
+  while IFS= read -r mod; do
+    d=$(dirname "$mod")
+    echo "== go vet, go test: $d"
+    (cd "$d" && go vet ./... && go test ./...)
+  done < <(git ls-files '*go.mod' | grep -v '^reference/' || true)
+fi
 
 # 4. the images
 if [ -f flake.nix ]; then
-  imgs=$(nix eval --json .#images.x86_64-linux --apply builtins.attrNames 2>/dev/null || echo '[]')
-  for img in $(echo "$imgs" | tr -d '[]",' ); do
+  imgs=$(nix eval --raw .#images.x86_64-linux --apply 'x: builtins.concatStringsSep " " (builtins.attrNames x)' 2>/dev/null || true)
+  for img in $imgs; do
     drv=$(nix eval --raw ".#images.x86_64-linux.$img.drvPath") || die "image $img does not evaluate"
     echo "== image $img: $drv"
     if [ -n "$buildOn" ]; then
