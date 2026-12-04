@@ -249,6 +249,9 @@ in
             find "$repo" -type d -exec chmod g+s {} +
           fi
         done
+        # a deploy may go back to an older host-repo commit (a rollback):
+        # the deploy ref moves both ways (--shared turns this on)
+        git -c safe.directory='*' -C ${hostRepo} config receive.denyNonFastForwards false
       '';
     };
     bnox-pins = pinsService;
