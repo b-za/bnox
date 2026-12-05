@@ -6,7 +6,7 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** [[261205120455-S6UC|bnox-bg J064: bnox v0.5.1, a container part's sandbox]]
+**Current session:** none
 
 **Latest session:** [[261205120455-S6UC|bnox-bg J064: bnox v0.5.1, a container part's sandbox]]
 
@@ -14,11 +14,11 @@
 
 - none
 
-**Handover** (from [[261205092743-X2DD|bnox-bg J064: bnox v0.5.0, outbound and inbound per actor]]):
+**Handover** (from [[261205120455-S6UC|bnox-bg J064: bnox v0.5.1, a container part's sandbox]]):
 
-Worked from bnox-bg (its session S078 holds the full handover).
-1. Nothing open in bnox for J064 now; kiem's first deploy (bnox-agent) and bnox-bg's Phase C use v0.5.0 as it is. Fixes are new releases.
-2. Possible next release: egress and inbound probes in `bnox-validate`.
+Worked from bnox-bg (its session S079 holds the full record).
+1. Nothing open in bnox: kiem's first deploy (bnox-agent's CXML, after bnox-llm's interface) and bnox-bg's Phase C use v0.5.1 as it is ([[261205124854-Q53L|D011]]). Fixes are new releases.
+2. Possible next release: egress, loopback and inbound probes in `bnox-validate`; a host `tighten` for `loopback`.
 
 ## Orientation
 
