@@ -47,6 +47,68 @@ let
           type = lib.types.nullOr lib.types.str;
           default = null;
         };
+        # v0.4.0 (bnox D008, bnox-bg D636): a separate part has its own
+        # user, hardening and actor (modules/things/parts.nix)
+        separate = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+        };
+        perInstance = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+        };
+        actorType = lib.mkOption {
+          type = lib.types.enum [ "thing" "agent" "person" ];
+          default = "thing";
+        };
+        instances = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          description = "Host: the instances of a per-instance part (e.g. persona names).";
+        };
+        partHardening = lib.mkOption {
+          type = lib.types.submodule {
+            options = {
+              capabilities = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; };
+              writable = lib.mkOption {
+                type = lib.types.listOf lib.types.str;
+                default = [ ];
+                description = "Paths under the part's home it may write (its home itself is always writable).";
+              };
+              memoryMaxMiB = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; };
+              tasksMax = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; };
+              network = lib.mkOption { type = lib.types.enum [ "localhost" "none" ]; default = "localhost"; };
+            };
+          };
+          default = { };
+          description = "From .bnox: what the part needs.";
+        };
+        tighten = lib.mkOption {
+          type = lib.types.submodule {
+            options = {
+              memoryMaxMiB = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; };
+              tasksMax = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; };
+              network = lib.mkOption { type = lib.types.nullOr (lib.types.enum [ "none" ]); default = null; };
+            };
+          };
+          default = { };
+          description = "Host: tighter limits for a separate part (never looser).";
+        };
+        reads = lib.mkOption {
+          type = lib.types.listOf (lib.types.submodule {
+            options = {
+              part = lib.mkOption { type = lib.types.str; };
+              path = lib.mkOption { type = lib.types.str; };
+            };
+          });
+          default = [ ];
+          description = "From .bnox: another separate part's home paths this part reads (never writes).";
+        };
+        own = lib.mkOption {
+          type = lib.types.attrsOf (lib.types.listOf lib.types.str);
+          default = { };
+          description = "From .bnox: the part actor's cells (publish, subscribe) in the thing's space.";
+        };
       };
     };
 
@@ -194,6 +256,7 @@ in
   imports = [
     ./user.nix
     ./pins.nix
+    ./parts.nix
     ./shapes/default.nix
     ./runtimes/default.nix
     loader.topLevel

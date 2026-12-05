@@ -19,6 +19,8 @@
 let
   cfg = config.bnox.pins;
   natsCli = pkgs.natscli;
+  natsRoot = config.bnox.nats.root;
+  natsSeed = name: "/var/lib/bnox/nats/bnox-deploy-${name}.seed";
   system = pkgs.stdenv.hostPlatform.system;
   stateDir = "/var/lib/bnox/pins";
   hostRepo = "/srv/bnox-host.git";
@@ -95,9 +97,14 @@ let
       };
       script = ''
         set -uo pipefail
+        # deploy events in the host space (bnox D008): actor bnox-deploy-${name}
+        ev() { # what json
+          [ -r ${natsSeed name} ] || return 0
+          NATS_NKEY=${natsSeed name} ${natsCli}/bin/nats pub "${natsRoot}.event.bnox-deploy-${name}.-.host.deploy.${name}.$1" "$2"
+        }
         fail() {
           echo "bnox: ${name}: $1" >&2
-          ${natsCli}/bin/nats pub "host.deploy.${name}.failed" "{\"thing\":\"${name}\",\"reason\":\"$1\"}" >/dev/null 2>&1 || true
+          ev failed "{\"thing\":\"${name}\",\"reason\":\"$1\"}" >/dev/null 2>&1 || true
           exit 1
         }
         want=${stateDir}/wanted/${name}
@@ -117,17 +124,17 @@ let
         fi
         rm -rf "$tmp"
 
-        ${natsCli}/bin/nats pub "host.deploy.${name}.synced" "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true
+        ev synced "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true
         imgdir=/var/lib/${name}/images
         mkdir -p "$imgdir" || fail "mkdir images failed"
         ${buildLoop}
-        ${natsCli}/bin/nats pub "host.deploy.${name}.built" "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true
+        ev built "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true
         tarpath="$imgdir/$rev.tar"
         rm -f "$tarpath"
         ${pkgs.podman}/bin/podman save -o "$tarpath" ${imageRefs} || fail "podman save failed"
         ${restartLoop}
         echo "$tag $rev" > ${stateDir}/deployed/${name}
-        ${natsCli}/bin/nats pub "host.deploy.${name}.deployed" "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true
+        ev deployed "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true
       '';
     };
 

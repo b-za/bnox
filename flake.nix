@@ -82,5 +82,15 @@
           bnox-release = tool "bnox-release" [ pkgs.git pkgs.gnused pkgs.gnugrep pkgs.coreutils pkgs.openssh ];
         }
       );
+
+      # v0.4.0: evaluation tests of the broker and separate parts (bnox D008)
+      checks = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (sys: {
+        broker =
+          (import ./tests/broker.nix {
+            inherit nixpkgs;
+            system = sys;
+            bnoxModule = self.nixosModules.bnox;
+          }).check;
+      });
     };
 }

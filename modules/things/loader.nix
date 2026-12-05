@@ -18,6 +18,8 @@ let
         secrets = lib.mkDefault (manifest.secrets or [ ]);
         branch = lib.mkDefault (manifest.branch or "main");
         hardening.network.nats = lib.mkDefault (manifest.nats or false);
+        # v0.4.0 (bnox D008): the thing's space on the broker's grammar
+        space = lib.mkDefault (manifest.space or null);
       };
     };
 
@@ -40,6 +42,13 @@ let
         natsSubject = lib.mkDefault (comp.natsSubject or null);
         secrets = lib.mkDefault (comp.secrets or [ ]);
         execStart = lib.mkDefault (comp.execStart or null);
+        # v0.4.0 (bnox D008, bnox-bg D636): separate parts
+        separate = lib.mkDefault (comp.separate or false);
+        perInstance = lib.mkDefault (comp.perInstance or false);
+        actorType = lib.mkDefault (comp.actorType or "thing");
+        partHardening = lib.mkDefault (comp.hardening or { });
+        reads = lib.mkDefault (comp.reads or [ ]);
+        own = lib.mkDefault (comp.own or { });
       };
     };
 

@@ -18,7 +18,7 @@ let
         nats = thing.hardening.network.nats;
         allSlots = thing.secrets ++ comp.secrets ++ lib.optional thing.hardening.network.nats "nats_seed";
       }
-    ) (lib.filterAttrs (_: comp: comp.enable && comp.runtime == "host-install") thing.components)
+    ) (lib.filterAttrs (_: comp: comp.enable && comp.runtime == "host-install" && !comp.separate) thing.components)
   ) enabledThingsList;
 
   services = builtins.listToAttrs (

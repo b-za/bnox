@@ -2,6 +2,22 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
+## v0.4.0 (unreleased; candidates v0.4.0-rc.N on bgtest)
+
+The broker (bnox D008; bnox-bg D634–D638). Based on v0.3.2, with `versions/0/4/0`'s NATS identity work reshaped. See `manual/broker.md`.
+
+- **Subject grammar** `<root>.<kind>.<actor>.<org>.<owner>.<split>.<rest…>`: kinds `command`, `event`, `record`, `request`; one stream per (kind, owner, split), `<owner>-<kind>-<split>`; inboxes `<root>.inbox.<actor>.>`; the root a host setting (`bnox.nats.root`).
+- **Spaces, offers, grants**: a thing's `.bnox` `space` (splits, own cells, offers) and the host's `bnox.nats.host`; cells outside an owner's space refused at evaluation; grants fill the actor and org slots.
+- **Actor register** (`bnox.nats.actors`): things, agents, people, host services; one flat namespace.
+- **Legacy path** (`bnox.nats.legacy`): host-written identities for owners not yet on the grammar; they may replace bnox's service identities.
+- **Separate parts**: a host-install component with its own user, hardening (network localhost|none, memory and task caps, capabilities) and actor; per-instance parts; declared reads across parts.
+- **Keygen and auth** are bnox's (`bnox-nats-keygen`, `bnox-nats-auth`, `bnox-nats-streams`); existing seeds kept. `ops` gets `$JS.API.>` only.
+- **Deploy events** of pinned things in the host space, under each deploy unit's own identity (`bnox-deploy-<thing>`).
+- **`bnox-validate`**: refusal probes for every identity, accept probes only where nothing is stored; one connection per identity (`pkgs/bnox-nats-probe`).
+- **Evaluation tests**: `nix flake check` (`tests/broker.nix`).
+- `bnox-release`: refuses a release with container components and no `images.x86_64-linux` output (found by bnox-agent).
+- Not in v0.4.0: outbound and inbound traffic per thing (v0.5.0), separate container parts.
+
 ## v0.3.2 (2026-12-04)
 
 Proven on bgtest (bnox-bg S076): all twelve of its things deployed from pinned releases with `bnox-deploy`; the manifest guard, a code-only release and a rollback tested; `agenthub-validate` PASS.

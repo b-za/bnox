@@ -1,0 +1,128 @@
+# Evaluation tests for v0.4.0's broker and separate parts (bnox D008).
+# `nix flake check` builds checks.<linux>.broker, which fails naming every
+# expectation that does not hold. Evaluated only: nothing runs.
+{ nixpkgs, bnoxModule, system }:
+let
+  lib = nixpkgs.lib;
+  fx = ../fixtures/broker;
+
+  host =
+    extra:
+    nixpkgs.lib.nixosSystem {
+      inherit system;
+      modules = [
+        bnoxModule
+        {
+          networking.hostName = "broker-test";
+          system.stateVersion = "26.05";
+          fileSystems."/" = { device = "/dev/null"; fsType = "ext4"; };
+          boot.loader.grub.enable = false;
+          bnox.nats.root = "test";
+          bnox.things.shop = { enable = true; source = "${fx}/shop"; components.main = { }; };
+          bnox.things.agentbox = {
+            enable = true;
+            source = "${fx}/agentbox";
+            components.proxy = { };
+            components.sandbox.instances = [ "kiem" ];
+          };
+          bnox.nats.host = {
+            splits.command.echo = { };
+            splits.event.echo = { };
+            offers.echo = {
+              publish = [ "command.{actor}.{org}.host.echo.>" ];
+              subscribe = [ "event.{actor}.{org}.host.echo.>" ];
+            };
+          };
+          bnox.nats.actors = {
+            echo = {
+              type = "host";
+              consume = [ "host-command-echo" ];
+              own.publish = [ "event.*.*.host.echo.>" ];
+            };
+            che.type = "agent";
+            bh.type = "person";
+          };
+          bnox.nats.grants = {
+            che = [
+              { owner = "host"; offer = "echo"; }
+              { owner = "shop"; offer = "buyer"; orgs = [ "bg" "speirs" ]; }
+            ];
+            kiem = [ { owner = "shop"; offer = "buyer"; orgs = [ "bg" ]; } ];
+            old = [ { owner = "host"; offer = "echo"; } ];
+          };
+          bnox.nats.legacy.old = {
+            publish = [ "agenthub.old.event.>" ];
+            subscribe = [ "_INBOX.>" ];
+          };
+        }
+        extra
+      ];
+    };
+
+  good = (host { }).config;
+  bad = (host {
+    bnox.things.rogue = { enable = true; source = "${fx}/rogue"; components.main = { }; };
+    bnox.nats.actors.shop.type = "agent"; # a duplicate across types
+  }).config;
+
+  bnoxErrors = c: map (a: a.message) (builtins.filter (a: !a.assertion && lib.hasPrefix "bnox" a.message) c.assertions);
+  ids = good.bnox.nats.computed.identities;
+  streamNames = map (s: s.name) good.bnox.nats.computed.streams;
+  has = l: x: builtins.elem x l;
+  anyMsg = c: frag: lib.any (m: lib.hasInfix frag m) (bnoxErrors c);
+  svc = good.systemd.services."agentbox-sandbox-kiem".serviceConfig;
+
+  expectations = {
+    "good host: no bnox errors" = bnoxErrors good == [ ];
+    "grant fills actor and org (che, two orgs)" =
+      has ids.che.publish "test.command.che.bg.shop.main.buy" && has ids.che.publish "test.command.che.speirs.shop.main.buy";
+    "grant on the host space (che → echo, no org)" = has ids.che.publish "test.command.che.-.host.echo.>";
+    "every grammar actor has its own inbox" = has ids.shop.subscribe "test.inbox.shop.>" && has ids.kiem.subscribe "test.inbox.kiem.>";
+    "an owner consumes its own streams" = has ids.shop.publish "$JS.API.CONSUMER.MSG.NEXT.shop-command-main.>";
+    "a host actor consumes its declared host stream" = has ids.echo.publish "$JS.ACK.host-command-echo.>";
+    "streams: one per (kind, owner, split)" =
+      lib.all (has streamNames) [ "shop-command-main" "shop-event-main" "shop-event-journal" "host-command-echo" "host-event-deploy" "agentbox-event-tamper" ];
+    "a stream's subjects are its (kind, owner, split)" =
+      (lib.findFirst (s: s.name == "shop-event-journal") null good.bnox.nats.computed.streams).subjects
+      == [ "test.event.*.*.shop.journal" "test.event.*.*.shop.journal.>" ];
+    "ops: platform cells only, never >" = ids.ops.publish == [ "$JS.API.>" ] && !(has ids.ops.subscribe ">");
+    "deploy unit: its events in the host space" = has ids.bnox-deploy-shop.publish "test.event.bnox-deploy-shop.-.host.deploy.shop.>";
+    "legacy identity kept as written, plus its grants" =
+      has ids.old.publish "agenthub.old.event.>" && has ids.old.publish "test.command.old.-.host.echo.>" && ids.old.path == "legacy";
+    "kiem (instance) is an agent actor" = good.bnox.nats.partActors.kiem.type == "agent";
+    "kiem gets only its grant, nothing on tamper" =
+      has ids.kiem.publish "test.command.kiem.bg.shop.main.buy" && !(lib.any (p: lib.hasInfix "tamper" p) ids.kiem.publish);
+    "the proxy (thing) publishes tamper" = has ids.agentbox.publish "test.event.agentbox.*.agentbox.tamper.>";
+    "kiem: its own user and home" = good.users.users ? "agentbox-kiem" && good.users.users."agentbox-kiem".home == "/var/lib/agentbox-kiem";
+    "kiem: its own unit with its hardening" =
+      svc.User == "agentbox-kiem" && svc.MemoryMax == "2048M" && svc.TasksMax == "64" && svc.IPAddressAllow == "localhost" && svc.CapabilityBoundingSet == "";
+    "kiem: its seed slot" = has svc.EnvironmentFile "/var/lib/bnox/secrets/agentbox/nats_seed_kiem";
+    "the proxy reads kiem's sessions through a group" =
+      has good.users.users.agentbox.extraGroups "agentbox-kiem-read"
+      && has good.systemd.tmpfiles.rules "d /var/lib/agentbox-kiem/sessions 0750 agentbox-kiem agentbox-kiem-read -"
+      && has good.systemd.tmpfiles.rules "d /var/lib/agentbox-kiem 0710 agentbox-kiem agentbox-kiem-read -";
+    "the separate part is not also a plain host-install unit" = !(good.systemd.services ? "agentbox-sandbox");
+    "validate: refusal probes for every identity" = lib.all (cs: cs != [ ]) (builtins.attrValues good.bnox.nats.computed.checks);
+    "validate: no accept probe on a stored subject" =
+      !(lib.any (c: c.expect == "accept" && lib.hasPrefix "test.command." c.subject) (lib.concatLists (builtins.attrValues good.bnox.nats.computed.checks)));
+    "validate: an accept probe on a request cell" =
+      lib.any (c: c.expect == "accept" && lib.hasPrefix "test.request.che.bg.shop.price." c.subject) good.bnox.nats.computed.checks.che;
+    "validate: legacy identities get refusal probes only" = lib.all (c: c.expect == "reject") good.bnox.nats.computed.checks.old;
+    "bad host: a cell outside the space is refused" = anyMsg bad "is outside rogue's space";
+    "bad host: an offer without {actor} and {org} is refused" = anyMsg bad "without {actor} and {org}";
+    "bad host: an undeclared split is refused" = anyMsg bad "does not declare under command";
+    "bad host: a duplicate actor name across types is refused" = anyMsg bad "registered by the host and by bnox";
+  };
+
+  failed = builtins.attrNames (lib.filterAttrs (_: ok: !ok) expectations);
+  pkgs = nixpkgs.legacyPackages.${system};
+in
+{
+  inherit expectations failed;
+  check = pkgs.runCommand "bnox-broker-eval" { } (
+    if failed == [ ] then
+      "echo ${toString (builtins.length (builtins.attrNames expectations))} expectations hold > $out"
+    else
+      "echo 'bnox broker eval: failed:' ${lib.escapeShellArgs failed} >&2; exit 1"
+  );
+}

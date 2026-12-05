@@ -73,6 +73,19 @@ fi
 # 4. the images
 if [ -f flake.nix ]; then
   imgs=$(nix eval --raw .#images.x86_64-linux --apply 'x: builtins.concatStringsSep " " (builtins.attrNames x)' 2>/dev/null || true)
+  if [ -z "$imgs" ]; then
+    # no image to check: fine for bnox itself or a thing whose every
+    # component is host-install; a container component needs its image
+    # (found by bnox-agent's release, 2026-12-05)
+    containers=""
+    for f in .bnox/*.nix; do
+      [ -e "$f" ] || continue
+      [ "$(basename "$f")" = thing.nix ] && continue
+      grep -q 'host-install' "$f" || containers="$containers $(basename "$f" .nix)"
+    done
+    [ -z "$containers" ] || die "no images.x86_64-linux output, but container components:$containers"
+    echo "== no images.x86_64-linux output (no container component): no image checked"
+  fi
   for img in $imgs; do
     drv=$(nix eval --raw ".#images.x86_64-linux.$img.drvPath") || die "image $img does not evaluate"
     echo "== image $img: $drv"

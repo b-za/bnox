@@ -1,0 +1,239 @@
+# v0.4.0 — separate parts of a thing (bnox D008, bnox-bg D636).
+#
+# A host-install component marked `separate` in its .bnox file gets:
+#   - its own Unix user <thing>-<part> (or <thing>-<instance>) and home
+#     /var/lib/<user>, 0700 unless another part reads it;
+#   - its own hardening: what the part declares (capabilities, writable
+#     paths under its home, memory and task caps, network localhost|none),
+#     which the host may only tighten (`tighten`);
+#   - its own NATS identity, an actor: <thing>-<part>, or the instance name
+#     for a per-instance part, of the type the manifest declares; its seed
+#     arrives in the slot nats_seed_<actor>.
+# A part reads another part's files only where it declares `reads`
+# ({ part; path; }): the target's home becomes 0710 and the path 0750,
+# group <target>-read, and the reader joins that group. Never writes.
+# A per-instance part runs once per host-listed instance.
+{ lib, config, ... }:
+let
+  hardening = import ./hardening.nix { inherit lib; };
+  root = config.bnox.nats.root;
+
+  enabledThingsList = lib.mapAttrsToList (n: t: t // { name = n; }) (
+    lib.filterAttrs (_: t: t.enable) config.bnox.things
+  );
+
+  minOpt = a: b: if a == null then b else if b == null then a else lib.min a b;
+
+  # every separate part instance
+  instancesOf =
+    thing: compName: comp:
+    let
+      insts = if comp.perInstance then comp.instances else [ null ];
+    in
+    map (
+      i:
+      let
+        user = if i == null then "${thing.name}-${compName}" else "${thing.name}-${i}";
+        actor = if i == null then "${thing.name}-${compName}" else i;
+      in
+      {
+        thing = thing.name;
+        component = compName;
+        instance = i;
+        inherit user actor comp;
+        serviceName = if i == null then "${thing.name}-${compName}" else "${thing.name}-${compName}-${i}";
+        home = "/var/lib/${user}";
+        nats = thing.hardening.network.nats;
+        slots = thing.secrets ++ comp.secrets;
+      }
+    ) insts;
+
+  parts = lib.concatMap (
+    thing:
+    lib.concatLists (
+      lib.mapAttrsToList (instancesOf thing) (
+        lib.filterAttrs (_: c: c.enable && c.separate) thing.components
+      )
+    )
+  ) enabledThingsList;
+
+  partsOf = thing: compName: builtins.filter (p: p.thing == thing && p.component == compName) parts;
+
+  # the users of a reading component: its own instances, or the thing's user
+  readerUsers =
+    thing: compName: comp:
+    if comp.separate then map (p: p.user) (partsOf thing.name compName) else [ thing.name ];
+
+  # (reader user, target part, path) triples
+  readGrants = lib.concatMap (
+    thing:
+    lib.concatLists (
+      lib.mapAttrsToList (
+        compName: comp:
+        lib.concatMap (
+          r:
+          lib.concatMap (
+            target:
+            map (u: {
+              reader = u;
+              inherit target;
+              inherit (r) path;
+            }) (readerUsers thing compName comp)
+          ) (partsOf thing.name r.part)
+        ) comp.reads
+      ) (lib.filterAttrs (_: c: c.enable) thing.components)
+    )
+  ) enabledThingsList;
+
+  readTargets = lib.unique (map (g: g.target.user) readGrants);
+  readGroup = user: "${user}-read";
+
+  errors =
+    lib.concatMap (
+      p:
+      lib.optional (p.comp.runtime != "host-install")
+        "bnox: separate part \"${p.thing}.${p.component}\" must be host-install (container parts: not in v0.4.0)"
+      ++ lib.optional (p.comp.execStart == null) "bnox: separate part \"${p.thing}.${p.component}\" requires execStart"
+    ) parts
+    ++ lib.concatMap (
+      thing:
+      lib.concatLists (
+        lib.mapAttrsToList (
+          compName: comp:
+          lib.optional (comp.instances != [ ] && !comp.perInstance)
+            "bnox: \"${thing.name}.${compName}\" lists instances but is not per-instance"
+          ++ lib.optional (comp.perInstance && !comp.separate)
+            "bnox: \"${thing.name}.${compName}\" is per-instance but not separate"
+          ++ map (
+            r: "bnox: \"${thing.name}.${compName}\" reads \"${r.part}\", which is no separate part of ${thing.name}"
+          ) (builtins.filter (r: !((thing.components.${r.part} or { separate = false; }).separate)) comp.reads)
+          ++ map (r: "bnox: \"${thing.name}.${compName}\" reads path \"${r.path}\": a relative path without \"..\"") (
+            builtins.filter (r: lib.hasPrefix "/" r.path || lib.hasInfix ".." r.path || r.path == "") comp.reads
+          )
+        ) (lib.filterAttrs (_: c: c.enable) thing.components)
+      )
+    ) enabledThingsList;
+
+  service =
+    p:
+    let
+      h = p.comp.partHardening;
+      t = p.comp.tighten;
+      net = if t.network == "none" then "none" else h.network;
+      mem = minOpt h.memoryMaxMiB t.memoryMaxMiB;
+      tasks = minOpt h.tasksMax t.tasksMax;
+      caps = lib.concatStringsSep " " h.capabilities;
+      slotFiles = map (s: "-/var/lib/bnox/secrets/${p.thing}/${s}") p.slots
+        ++ lib.optional p.nats "/var/lib/bnox/secrets/${p.thing}/nats_seed_${p.actor}";
+    in
+    {
+      wantedBy = [ "multi-user.target" ];
+      after = [ "network.target" ] ++ lib.optional p.nats "bnox-nats-keygen.service";
+      serviceConfig = {
+        ExecStart = p.comp.execStart;
+        User = p.user;
+        Group = p.user;
+        WorkingDirectory = p.home;
+        Restart = "on-failure";
+        RestartSec = 5;
+        Environment = [
+          "HOME=${p.home}"
+          "BNOX_THING=${p.thing}"
+          "BNOX_PART=${p.component}"
+        ]
+        ++ lib.optional (p.instance != null) "BNOX_INSTANCE=${p.instance}"
+        ++ lib.optionals p.nats [
+          "NATS_URL=nats://127.0.0.1:4222"
+          "BNOX_NATS_ROOT=${root}"
+          "BNOX_NATS_ACTOR=${p.actor}"
+          "BNOX_NATS_INBOX=${root}.inbox.${p.actor}"
+        ];
+        EnvironmentFile = slotFiles;
+      }
+      // (hardening.bundle {
+        writablePaths = [ p.home ] ++ map (w: "${p.home}/${w}") h.writable;
+        ipAddressAllow = lib.optional (net == "localhost") "localhost";
+      })
+      // {
+        CapabilityBoundingSet = caps;
+        AmbientCapabilities = caps;
+        RestrictAddressFamilies = if net == "none" then "AF_UNIX" else "AF_UNIX AF_INET AF_INET6";
+      }
+      // lib.optionalAttrs (mem != null) { MemoryMax = "${toString mem}M"; }
+      // lib.optionalAttrs (tasks != null) { TasksMax = toString tasks; };
+    };
+
+  slotPairs = lib.concatMap (
+    p:
+    map (s: {
+      slot = "${p.thing}/${s}";
+      inherit (p) thing serviceName;
+    }) (p.slots ++ lib.optional p.nats "nats_seed_${p.actor}")
+  ) parts;
+in
+{
+  config = {
+    assertions = map (m: {
+      assertion = false;
+      message = m;
+    }) errors;
+
+    systemd.services = builtins.listToAttrs (map (p: lib.nameValuePair p.serviceName (service p)) parts);
+
+    users.users = builtins.listToAttrs (
+      map (
+        p:
+        lib.nameValuePair p.user {
+          isSystemUser = true;
+          group = p.user;
+          home = p.home;
+          createHome = true;
+          extraGroups = map (g: readGroup g.target.user) (builtins.filter (g: g.reader == p.user) readGrants);
+        }
+      ) parts
+    )
+    # a non-separate reader is the thing's own user
+    // builtins.listToAttrs (
+      map (
+        u:
+        lib.nameValuePair u {
+          extraGroups = map (g: readGroup g.target.user) (builtins.filter (g: g.reader == u) readGrants);
+        }
+      ) (lib.unique (builtins.filter (u: !(lib.any (p: p.user == u) parts)) (map (g: g.reader) readGrants)))
+    );
+
+    users.groups =
+      builtins.listToAttrs (map (p: lib.nameValuePair p.user { }) parts)
+      // builtins.listToAttrs (map (u: lib.nameValuePair (readGroup u) { }) readTargets);
+
+    systemd.tmpfiles.rules =
+      map (p: "d ${p.home} ${if builtins.elem p.user readTargets then "0710" else "0700"} ${p.user} ${
+        if builtins.elem p.user readTargets then readGroup p.user else p.user
+      } -") parts
+      ++ map (g: "d ${g.target.home}/${g.path} 0750 ${g.target.user} ${readGroup g.target.user} -") readGrants;
+
+    bnox.secrets.fileSlots = lib.mapAttrs (_: pairs: {
+      owner = (builtins.head pairs).thing;
+      group = (builtins.head pairs).thing;
+      restartUnits = lib.unique (map (x: x.serviceName) pairs);
+    }) (lib.groupBy (x: x.slot) slotPairs);
+
+    # each NATS part instance is an actor in the broker's register
+    bnox.nats.partActors = builtins.listToAttrs (
+      map (
+        p:
+        lib.nameValuePair p.actor {
+          type = if p.comp.perInstance then p.comp.actorType else p.comp.actorType;
+          readers = null;
+          owner = p.thing;
+          inherit (p) thing;
+          own = {
+            publish = p.comp.own.publish or [ ];
+            subscribe = p.comp.own.subscribe or [ ];
+          };
+          consume = [ ];
+        }
+      ) (builtins.filter (p: p.nats) parts)
+    );
+  };
+}
