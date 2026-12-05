@@ -6,7 +6,7 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** [[261205080037-Y096|B2 of bnox-bg's J064: bnox v0.4.0, the broker]]
+**Current session:** none
 
 **Latest session:** [[261205080037-Y096|B2 of bnox-bg's J064: bnox v0.4.0, the broker]]
 
@@ -14,16 +14,11 @@
 
 - [[261205120200-J004|J004]] — `open`
 
-**Handover** (from [[261204144947-PH3H|S002]]):
+**Handover** (from [[261205080037-Y096|B2 of bnox-bg's J064: bnox v0.4.0, the broker]]):
 
-**Live now (2026-12-04)**: **v0.3.2** tagged (`3f3b571`), the first root-flake release; bgtest (bnox-bg's `migration`) runs it with all twelve of its things pinned; agenthub still pins `versions/0/3/0`. `versions/0/4/0` is the unfinished broker work (wip, never deployed).
-
-**Next: B2, v0.4.0** (bnox-bg D630 point 6.5; J003 reshaped), worked from bnox-bg's next session:
-1. Start from `versions/0/4/0`'s modules (nats, egress, inbound, things) brought into the root flake on top of v0.3.2's pinned things.
-2. A subject-root setting (bnox-bg sets `agenthub`): no subject on the wire changes.
-3. bnox-bg's explicit per-cell permission lists come in as host-written identities; roles are named groups of explicit cells; an opt-in check refusing wildcards in roles (bnox-bg D630 points 2–3).
-4. Outbound and inbound defaults mapped to bnox-bg's current settings, so nothing changes on bgtest.
-5. Prove on bgtest (`agenthub-validate`, and `bnox-validate`), then tag v0.4.0 (`bnox-release`).
+Worked from bnox-bg (its session S077 holds the full handover).
+1. [[261205120200-J004|J004]], v0.5.0 per [[261205120100-7QXN|D009]]: rootless podman for one bgtest thing first; then per-actor outbound (a proxy per actor, nftables per user, the lockdown on), separate container parts, inbound routes; prove on bgtest, `v0.5.0-rc.N`, then `v0.5.0`.
+2. Send bnox-agent v0.5.0's manifest keys.
 
 ## Orientation
 
