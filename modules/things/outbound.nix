@@ -90,6 +90,9 @@ let
       units = map (c: "${thing.name}-${c}") hostInstall;
       containers = lib.optionals rootless (map (c: "${thing.name}-${c}") containers);
       rootfulContainers = lib.optionals (!rootless) containers;
+      loopback = null;
+      nats = thing.hardening.network.nats;
+      network = "localhost";
     }
   ) enabledThingsList;
 
@@ -111,6 +114,10 @@ let
             units = lib.optional (comp.runtime == "host-install") (if i == null then "${thing.name}-${compName}" else "${thing.name}-${compName}-${i}");
             containers = lib.optional (comp.runtime == "container") (if i == null then "${thing.name}-${compName}" else "${thing.name}-${compName}-${i}");
             rootfulContainers = [ ];
+            # v0.5.1 (D010 point 1): the loopback ports it reaches (null = all)
+            loopback = comp.partHardening.loopback;
+            nats = thing.hardening.network.nats;
+            network = comp.partHardening.network; # as declared (a host tightening to none is no error)
           }
         ) (if comp.perInstance then comp.instances else [ null ])
       ) (lib.filterAttrs (_: c: c.enable && c.separate) thing.components)
@@ -190,6 +197,30 @@ let
     no_proxy = "localhost,127.0.0.1,10.0.2.2";
   };
 
+  # v0.5.1 (D010 point 1): parts with a loopback list reach only those
+  # ports (and their own proxy) on loopback
+  natsPort = 4222;
+  loopbackLimited = map (
+    a:
+    {
+      inherit (a) actor user;
+      ports = lib.unique (
+        map (p: if p == "nats" then natsPort else p) a.loopback
+        ++ lib.optional (a.granted != [ ]) (portOf a)
+      );
+    }
+  ) (builtins.filter (a: a.loopback != null) allActors);
+
+  loopbackLines = lib.optionalString (loopbackLimited != [ ]) (
+    "    oifname \"lo\" ct state established,related accept\n"
+    + lib.concatMapStrings (
+      l:
+      lib.optionalString (l.ports != [ ])
+        "    oifname \"lo\" meta skuid \"${l.user}\" tcp dport { ${lib.concatMapStringsSep ", " toString (lib.sort (x: y: x < y) l.ports)} } accept\n"
+      + "    oifname \"lo\" meta skuid \"${l.user}\" drop\n"
+    ) loopbackLimited
+  );
+
   # ── nftables ────────────────────────────────────────────────────────────
   q = s: "\"${s}\"";
   allowLine =
@@ -209,6 +240,8 @@ let
         # an actor's proxy serves only that actor's user
     ${lib.concatMapStrings (a: "    oifname \"lo\" tcp dport ${toString (portOf a)} meta skuid != ${q a.user} drop\n") sortedProxied}
     ${lib.concatMapStrings (l: "    ${l}\n") cfg.extraRules}
+        # parts with a loopback list: only those ports on loopback
+    ${loopbackLines}
         oifname "lo" accept
         ct state established,related accept
         meta skuid 0 accept
@@ -272,7 +305,7 @@ in
         rulesText = rulesText;
         actors = map (a: { inherit (a) actor user units containers; granted = map (d: if d.any then "any" else "${d.host}:${toString d.port}") a.granted; inherit (a) dropped; }) allActors;
         ports = builtins.listToAttrs (map (a: lib.nameValuePair a.actor (portOf a)) sortedProxied);
-        inherit confinedUsers;
+        inherit confinedUsers loopbackLimited;
       };
       description = "What bnox computed (for tests and validate).";
     };
@@ -297,13 +330,19 @@ in
         ++ map (n: {
           assertion = lib.any (a: a.actor == n) allActors;
           message = "bnox.outbound.grants.${n}: no thing or separate part is that actor";
-        }) (builtins.attrNames grants);
+        }) (builtins.attrNames grants)
+        ++ map (a: {
+          assertion = !(a.loopback != null && a.network == "none");
+          message = "bnox: ${a.actor} lists loopback ports but has network \"none\"";
+        }) allActors;
 
       warnings =
         lib.concatMap (
           a:
           lib.optional (a.dropped != [ ])
             "bnox: ${a.actor} asks for outbound the host does not grant: ${lib.concatStringsSep " " a.dropped}"
+          ++ lib.optional (a.loopback != null && a.nats && a.network != "none" && !(builtins.elem "nats" a.loopback))
+            "bnox: ${a.actor} has a NATS identity but its loopback list does not name \"nats\""
           ++ lib.optional (a.granted != [ ] && a.rootfulContainers != [ ])
             "bnox: ${a.actor}'s rootful containers (${lib.concatStringsSep " " a.rootfulContainers}) reach the network as root: its grant does not bind them until the thing is rootless"
         ) allActors;

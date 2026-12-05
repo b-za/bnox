@@ -35,6 +35,7 @@ let
         memoryMaxMiB = null;
         tasksMax = null;
         partEnv = { };
+        imageUid = null;
       }
     ) (lib.filterAttrs (_: comp: isContainer comp && !comp.separate) thing.components)
   ) enabledThingsList;
@@ -73,6 +74,8 @@ let
             network = if t.network == "none" then "none" else h.network;
             memoryMaxMiB = minOpt h.memoryMaxMiB t.memoryMaxMiB;
             tasksMax = minOpt h.tasksMax t.tasksMax;
+            # v0.5.1 (D010 point 2): the image's user becomes the part's user
+            inherit (h) imageUid;
             partEnv =
               {
                 BNOX_THING = thing.name;
@@ -149,6 +152,20 @@ let
     events_logger = "file"
   '';
 
+  # v0.5.1 (D010): the user's image storage lives outside its home. With
+  # keep-id the container's root is not the home's owner, and a home a part
+  # reads is 0710 in a group the user namespace does not map, so the runtime
+  # could not reach a root filesystem under it (bnox-bg G168).
+  storageDir = user: "/var/lib/bnox/rootless/${user}";
+  storageConf =
+    user:
+    pkgs.writeText "bnox-rootless-storage-${user}.conf" ''
+      [storage]
+      driver = "overlay"
+      graphroot = "${storageDir user}/storage"
+      runroot = "${runtimeDir user}/containers"
+    '';
+
   # a NATS container reaches the host through slirp's loopback; a part with
   # network "none" has no network at all
   networkOptions =
@@ -168,7 +185,12 @@ let
           environment =
             lib.optionalAttrs (comp.nats && comp.network != "none") { NATS_URL = "nats://10.0.2.2:4222"; }
             // comp.partEnv;
-          extraOptions = networkOptions comp;
+          extraOptions =
+            networkOptions comp
+            # v0.5.1 (D010 point 2): the image's uid inside is the part's
+            # user outside; the process stays non-root in the container
+            ++ lib.optional (comp.imageUid != null)
+              "--userns=keep-id:uid=${toString comp.imageUid},gid=${toString comp.imageUid}";
           ports = lib.optional (comp.ingressPort != null) "127.0.0.1:${toString comp.ingressPort}:${toString comp.ingressPort}";
         }
         // lib.optionalAttrs comp.part {
@@ -198,6 +220,7 @@ let
             environment = {
               XDG_RUNTIME_DIR = runtimeDir comp.user;
               CONTAINERS_CONF_OVERRIDE = "${rootlessConf}";
+              CONTAINERS_STORAGE_CONF = "${storageConf comp.user}";
             };
             after = lib.optional comp.part "bnox-nats-keygen.service";
             preStart = "${loadImage comp}";
@@ -270,9 +293,11 @@ in
     [
       "d /run/bnox/rootless 0755 root root -"
       "d /var/lib/bnox/images 0755 root root -"
+      "d /var/lib/bnox/rootless 0755 root root -"
     ]
     ++ lib.concatMap (u: [
       "d ${runtimeDir u} 0700 ${u} ${u} -"
+      "d ${storageDir u} 0700 ${u} ${u} -"
       "d ${homeOf u}/.cache 0700 ${u} ${u} -"
     ]) rootlessUsers
   );

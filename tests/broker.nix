@@ -99,7 +99,7 @@ let
     "kiem: its seed slot" = has svc.EnvironmentFile "/var/lib/bnox/secrets/agentbox/nats_seed_kiem";
     "the proxy reads kiem's sessions through a group" =
       has good.users.users.agentbox.extraGroups "agentbox-kiem-read"
-      && has good.systemd.tmpfiles.rules "d /var/lib/agentbox-kiem/sessions 0750 agentbox-kiem agentbox-kiem-read -"
+      && has good.systemd.tmpfiles.rules "d /var/lib/agentbox-kiem/sessions 2750 agentbox-kiem agentbox-kiem-read -"
       && has good.systemd.tmpfiles.rules "d /var/lib/agentbox-kiem 0710 agentbox-kiem agentbox-kiem-read -";
     "the separate part is not also a plain host-install unit" = !(good.systemd.services ? "agentbox-sandbox");
     "validate: refusal probes for every identity" = lib.all (cs: cs != [ ]) (builtins.attrValues good.bnox.nats.computed.checks);

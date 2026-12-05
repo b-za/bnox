@@ -6,13 +6,13 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** none
+**Current session:** [[261205120455-S6UC|bnox-bg J064: bnox v0.5.1, a container part's sandbox]]
 
-**Latest session:** [[261205092743-X2DD|bnox-bg J064: bnox v0.5.0, outbound and inbound per actor]]
+**Latest session:** [[261205120455-S6UC|bnox-bg J064: bnox v0.5.1, a container part's sandbox]]
 
 **Open jobs:**
 
-- none
+- [[261205120455-2CEM|J005]] — `in-progress`
 
 **Handover** (from [[261205092743-X2DD|bnox-bg J064: bnox v0.5.0, outbound and inbound per actor]]):
 

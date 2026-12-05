@@ -33,7 +33,14 @@ let
             components.main = { };
             components.worker = { instances = [ "alice" "bob" ]; tighten.network = "none"; };
           };
+          bnox.things.cell = {
+            enable = true;
+            source = "${fx}/traffic/cell";
+            components.front = { };
+            components.sbx = { instances = [ "zed" ]; };
+          };
           bnox.outbound.grants = {
+            zed = [ "anthropic.com" ];
             alice = [ "anthropic.com" ];
             box = [ "example.com" ]; # covers api., not smtp.:465
             egress_probe = [ "github.com" ];
@@ -53,6 +60,8 @@ let
   good = (host { }).config;
   bad = (host {
     bnox.outbound.grants.nobody = [ "x.com" ];
+    bnox.things.cell.components.sbx.partHardening.loopback = [ 18300 ];
+    bnox.things.pod.components.worker.partHardening = { network = "none"; loopback = [ 1 ]; };
     bnox.inbound.grants = [
       { thing = "box"; component = "main"; host = "wide.test"; level = "tailnet"; }
       { thing = "egress_probe"; component = "main"; routes = [ "/nope" ]; host = "nope.test"; level = "local"; }
@@ -66,6 +75,7 @@ let
   bnoxErrors = c: map (a: a.message) (builtins.filter (a: !a.assertion && lib.hasPrefix "bnox" a.message) c.assertions);
   anyMsg = c: frag: lib.any (m: lib.hasInfix frag m) (bnoxErrors c);
   warns = frag: lib.any (w: lib.hasInfix frag w) good.warnings;
+  badWarns = frag: lib.any (w: lib.hasInfix frag w) bad.warnings;
   has = l: x: builtins.elem x l;
   out = good.bnox.egress.computed;
   actor = n: lib.findFirst (a: a.actor == n) null out.actors;
@@ -80,6 +90,9 @@ let
   alice = good.virtualisation.oci-containers.containers."pod-worker-alice";
   aliceSvc = good.systemd.services."podman-pod-worker-alice";
   units = good.bnox.containers.computed;
+
+  zed = good.virtualisation.oci-containers.containers."cell-sbx-zed";
+  zedPort = toString out.ports.zed;
 
   expectations = {
     "good host: no bnox errors" = bnoxErrors good == [ ];
@@ -103,7 +116,7 @@ let
     "a part is its own actor (kiem), host any + part's list" = has (actor "kiem").granted "api.anthropic.com:443";
     "each proxied actor has its own proxy user and unit" =
       good.users.users ? "bnox-out-box" && good.systemd.services ? "bnox-out-box" && good.systemd.services ? "bnox-out-kiem";
-    "ports: in actor order from the base" = out.ports == { alice = 18100; box = 18101; egress_probe = 18102; kiem = 18103; };
+    "ports: in actor order from the base" = out.ports == { alice = 18100; box = 18101; egress_probe = 18102; kiem = 18103; zed = 18104; };
     "a host-install unit learns its proxy" = probe.environment.HTTPS_PROXY == "http://127.0.0.1:18102";
     "a part's unit learns its proxy" = kiem.environment.HTTPS_PROXY == "http://127.0.0.1:18103";
     "a rootless container reaches its proxy through slirp" = boxCtr.environment.HTTPS_PROXY == "http://10.0.2.2:18101";
@@ -135,6 +148,24 @@ let
     "build: every unit of a component is restarted, instances included" =
       map (u: u.serviceName) (builtins.filter (u: u.thing == "pod" && u.component == "worker") units) == [ "podman-pod-worker-alice" "podman-pod-worker-bob" ];
     "build: a part's component counts as rootless" = lib.all (u: u.rootless) (builtins.filter (u: u.part) units);
+    # a container part's sandbox (D010)
+    "loopback: a listed part reaches only its ports, NATS and its own proxy" =
+      lib.hasInfix "oifname \"lo\" meta skuid \"cell-zed\" tcp dport { 4222, ${zedPort}, 18300 } accept\n" rules
+      && lib.hasInfix "oifname \"lo\" meta skuid \"cell-zed\" drop\n" rules;
+    "loopback: the list comes before the loopback accept, replies pass" =
+      let
+        before = builtins.head (lib.splitString "    oifname \"lo\" accept" rules);
+      in
+      lib.hasInfix "skuid \"cell-zed\" drop" before && lib.hasInfix "oifname \"lo\" ct state established,related accept" before;
+    "loopback: an unlisted part keeps every loopback port" = !(lib.hasInfix "oifname \"lo\" meta skuid \"pod-alice\"" rules);
+    "loopback: computed for validate" = (lib.findFirst (l: l.actor == "zed") null out.loopbackLimited).ports != [ ];
+    "loopback: NATS left out is warned" = badWarns "zed has a NATS identity but its loopback list does not name \"nats\"";
+    "loopback: refused with network none" = anyMsg bad "alice lists loopback ports but has network \"none\"";
+    "imageUid: the image's user is the part's user (keep-id)" = has zed.extraOptions "--userns=keep-id:uid=1000,gid=1000";
+    "imageUid: none, no keep-id" = !(lib.any (o: lib.hasPrefix "--userns" o) alice.extraOptions);
+    "rootless: image storage outside the home (G168)" =
+      aliceSvc.environment ? CONTAINERS_STORAGE_CONF && has good.systemd.tmpfiles.rules "d /var/lib/bnox/rootless/pod-alice 0700 pod-alice pod-alice -";
+    "reads: the path is setgid in the reading group" = has good.systemd.tmpfiles.rules "d /var/lib/cell-zed/sessions 2750 cell-zed cell-zed-read -";
     # inbound routes (D009 point 5)
     "inbound: one Caddy site per granted hostname" = lib.all (h: good.services.caddy.virtualHosts ? ${h}) [ "local.test" "pub.test" "box.test" ];
     "inbound: a route proxies to the component's loopback port" = lib.hasInfix "reverse_proxy 127.0.0.1:18190" (vhost "local.test");

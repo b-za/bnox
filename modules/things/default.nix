@@ -94,6 +94,20 @@ let
               memoryMaxMiB = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; };
               tasksMax = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; };
               network = lib.mkOption { type = lib.types.enum [ "localhost" "none" ]; default = "localhost"; };
+              # v0.5.1 (D010 point 1): the loopback ports the part reaches
+              # ("nats" for the broker); null = every loopback port (v0.5.0)
+              loopback = lib.mkOption {
+                type = lib.types.nullOr (lib.types.listOf (lib.types.either lib.types.port (lib.types.enum [ "nats" ])));
+                default = null;
+                description = "Loopback ports the part reaches (numbers, \"nats\"); null = every loopback port.";
+              };
+              # v0.5.1 (D010 point 2): a container part's image user, mapped
+              # to the part's user (--userns=keep-id:uid=,gid=)
+              imageUid = lib.mkOption {
+                type = lib.types.nullOr lib.types.ints.unsigned;
+                default = null;
+                description = "Container parts: the uid the image runs as; it becomes the part's user on the host. null = container root is the part's user.";
+              };
             };
           };
           default = { };

@@ -125,6 +125,8 @@ and on the part that reads another's files (never writes):
 reads = [ { part = "sandbox"; path = "sessions"; } ];
 ```
 
+The target's home becomes 0710 and the path `2750` (setgid since v0.5.1), group `<target>-read`; the reader joins it. The writer's umask must leave group read. A part may also narrow its loopback reach (`hardening.loopback`, v0.5.1): [traffic.md](./traffic.md).
+
 The host lists instances and may only tighten:
 
 ```nix

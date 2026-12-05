@@ -2,6 +2,17 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
+## v0.5.1 (unreleased)
+
+A container part's sandbox (bnox D010; bza's ruling in bnox-agent 4A5G, approved in bnox-bg S079). Based on v0.5.0. See `manual/traffic.md`.
+
+- **`hardening.loopback`**: a separate part's list of loopback ports (`"nats"` for the broker); its user reaches only those (and its own proxy) on loopback, per user in `bnox_egress`. Default null: every loopback port, as v0.5.0.
+- **`hardening.imageUid`**: a container part's image user mapped to the part's user (`--userns=keep-id:uid=<n>,gid=<n>`).
+- **`reads` paths setgid** (`2750`): what the target writes lands in the reading group.
+- **Rootless image storage outside the home**, `/var/lib/bnox/rootless/<user>/storage` (bnox-bg G168): needed for keep-id under a home a part reads; every rootless user moves (images reload at the next start).
+- Fixture `fixtures/sandbox-probe`: a front reading a per-instance container part's sessions; the part on a loopback list as image uid 1000.
+- Evaluation tests: `tests/traffic.nix` (fixture `traffic/cell`).
+
 ## v0.5.0 (2026-12-05)
 
 Proven on bgtest (bnox-bg S078) as v0.5.0-rc.1, the same system derivation as the one proved step by step: bnox_id rootless (start, restarts, redeploy, reboot), the other twelve things rootful and unchanged; bnox's egress table and lockdown in place of agenthub's; the probe's outbound through its own proxy (granted domains reached, others refused, its user, bnox_id and bh blocked direct); inbound local and public routes, sources refused; `agenthub-validate` PASS and `bnox-validate` 14,457 checks passed, before and after a reboot. Separate container parts and the tailnet level are proved by evaluation only.

@@ -11,8 +11,9 @@
 #     for a per-instance part, of the type the manifest declares; its seed
 #     arrives in the slot nats_seed_<actor>.
 # A part reads another part's files only where it declares `reads`
-# ({ part; path; }): the target's home becomes 0710 and the path 0750,
-# group <target>-read, and the reader joins that group. Never writes.
+# ({ part; path; }): the target's home becomes 0710 and the path 2750
+# (setgid since v0.5.1, D010), group <target>-read, and the reader joins
+# that group. Never writes.
 # A per-instance part runs once per host-listed instance.
 { lib, config, ... }:
 let
@@ -99,6 +100,8 @@ let
         "bnox: separate part \"${p.thing}.${p.component}\" requires execStart"
       ++ lib.optional (p.comp.runtime == "container" && p.comp.partHardening.capabilities != [ ])
         "bnox: separate container part \"${p.thing}.${p.component}\" asks for capabilities (container parts get none)"
+      ++ lib.optional (p.comp.runtime == "host-install" && p.comp.partHardening.imageUid != null)
+        "bnox: separate part \"${p.thing}.${p.component}\" names imageUid but is no container"
     ) parts
     ++ lib.concatMap (
       thing:
@@ -218,7 +221,9 @@ in
       map (p: "d ${p.home} ${if builtins.elem p.user readTargets then "0710" else "0700"} ${p.user} ${
         if builtins.elem p.user readTargets then readGroup p.user else p.user
       } -") parts
-      ++ map (g: "d ${g.target.home}/${g.path} 0750 ${g.target.user} ${readGroup g.target.user} -") readGrants;
+      # v0.5.1 (D010 point 3): setgid, so what the target writes there lands
+      # in the reading group (the writer's umask leaves group read)
+      ++ map (g: "d ${g.target.home}/${g.path} 2750 ${g.target.user} ${readGroup g.target.user} -") readGrants;
 
     bnox.secrets.fileSlots = lib.mapAttrs (_: pairs: {
       owner = (builtins.head pairs).thing;
