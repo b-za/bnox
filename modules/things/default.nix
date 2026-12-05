@@ -47,6 +47,16 @@ let
           type = lib.types.nullOr lib.types.str;
           default = null;
         };
+        # v0.5.0 (D009 point 5): the routes the component serves (path
+        # prefixes) and the most exposure it accepts (modules/things/inbound.nix)
+        routes = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+        };
+        exposure = lib.mkOption {
+          type = lib.types.enum [ "local" "tailnet" "public" ];
+          default = "local";
+        };
         # v0.5.0 (D009 point 1): a separate part's own outbound, as it
         # declares it (modules/things/outbound.nix)
         outbound = lib.mkOption {
@@ -279,6 +289,7 @@ in
     ./pins.nix
     ./parts.nix
     ./outbound.nix
+    ./inbound.nix
     ./shapes/default.nix
     ./runtimes/default.nix
     loader.topLevel

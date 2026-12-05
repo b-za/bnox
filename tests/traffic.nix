@@ -19,7 +19,7 @@ let
           boot.loader.grub.enable = false;
           bnox.nats.root = "test";
           bnox.things.box = { enable = true; source = "${fx}/traffic/box"; components.main = { }; };
-          bnox.things.oldbox = { enable = true; source = "${fx}/traffic/box"; components.main = { }; rootless = false; };
+          bnox.things.oldbox = { enable = true; source = "${fx}/traffic/box"; components.main.ingressPort = 18201; rootless = false; };
           bnox.things.egress_probe = { enable = true; source = "${fx}/egress-probe"; components.main = { }; };
           bnox.things.agentbox = {
             enable = true;
@@ -39,6 +39,11 @@ let
             egress_probe = [ "github.com" ];
             kiem = [ "any" ];
           };
+          bnox.inbound.grants = [
+            { thing = "egress_probe"; component = "main"; routes = [ "/" ]; host = "local.test"; level = "local"; }
+            { thing = "egress_probe"; component = "main"; routes = [ "/probe" ]; host = "pub.test"; level = "public"; sources = [ "192.0.2.0/24" ]; }
+            { thing = "box"; component = "main"; host = "box.test"; level = "local"; }
+          ];
           bnox.egress.allow = [ { user = "caddy"; ports = [ 443 ]; } { group = "nixbld"; ports = [ 443 ]; } ];
         }
         extra
@@ -46,7 +51,17 @@ let
     };
 
   good = (host { }).config;
-  bad = (host { bnox.outbound.grants.nobody = [ "x.com" ]; }).config;
+  bad = (host {
+    bnox.outbound.grants.nobody = [ "x.com" ];
+    bnox.inbound.grants = [
+      { thing = "box"; component = "main"; host = "wide.test"; level = "tailnet"; }
+      { thing = "egress_probe"; component = "main"; routes = [ "/nope" ]; host = "nope.test"; level = "local"; }
+      { thing = "pod"; component = "main"; host = "pod.test"; level = "local"; }
+      { thing = "egress_probe"; component = "main"; routes = [ "/" ]; host = "local.test"; level = "local"; }
+    ];
+  }).config;
+  site = h: good.bnox.inbound.computed.${h};
+  vhost = h: good.services.caddy.virtualHosts.${h}.extraConfig;
 
   bnoxErrors = c: map (a: a.message) (builtins.filter (a: !a.assertion && lib.hasPrefix "bnox" a.message) c.assertions);
   anyMsg = c: frag: lib.any (m: lib.hasInfix frag m) (bnoxErrors c);
@@ -120,6 +135,21 @@ let
     "build: every unit of a component is restarted, instances included" =
       map (u: u.serviceName) (builtins.filter (u: u.thing == "pod" && u.component == "worker") units) == [ "podman-pod-worker-alice" "podman-pod-worker-bob" ];
     "build: a part's component counts as rootless" = lib.all (u: u.rootless) (builtins.filter (u: u.part) units);
+    # inbound routes (D009 point 5)
+    "inbound: one Caddy site per granted hostname" = lib.all (h: good.services.caddy.virtualHosts ? ${h}) [ "local.test" "pub.test" "box.test" ];
+    "inbound: a route proxies to the component's loopback port" = lib.hasInfix "reverse_proxy 127.0.0.1:18190" (vhost "local.test");
+    "inbound: local admits loopback only" = lib.hasInfix "not remote_ip 127.0.0.1/8 ::1\n" (vhost "local.test");
+    "inbound: public has no level guard" = !(lib.hasInfix "_level" (vhost "pub.test"));
+    "inbound: sources narrow a route" = lib.hasInfix "not remote_ip 192.0.2.0/24" (vhost "pub.test");
+    "inbound: a prefix route matches itself and below" = lib.hasInfix "path /probe /probe/*" (vhost "pub.test");
+    "inbound: a path no route serves answers 404" = lib.hasInfix "respond 404" (vhost "pub.test") && !(lib.hasInfix "respond 404" (vhost "local.test"));
+    "inbound: ACME for a public hostname, Caddy's own otherwise" = (site "pub.test").tls == "acme" && (site "local.test").tls == "internal" && lib.hasPrefix "tls internal" (vhost "local.test");
+    "inbound: null routes means every declared route" = lib.hasInfix "reverse_proxy 127.0.0.1:18200" (vhost "box.test");
+    "inbound: a public route opens 80 and 443" = has good.networking.firewall.allowedTCPPorts 443;
+    "bad host: more exposure than the component accepts is refused" = anyMsg bad "box.main accepts at most local, the host grants tailnet";
+    "bad host: an undeclared route is refused" = anyMsg bad "egress_probe.main does not declare the route /nope";
+    "bad host: a component with no routes is refused" = anyMsg bad "pod.main declares no routes";
+    "bad host: a (host, route) granted twice is refused" = anyMsg bad "local.test/ is granted twice";
     "bad host: a grant for no actor is refused" = anyMsg bad "bnox.outbound.grants.nobody: no thing or separate part is that actor";
   };
 

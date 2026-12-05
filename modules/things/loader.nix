@@ -52,6 +52,8 @@ let
         reads = lib.mkDefault (comp.reads or [ ]);
         own = lib.mkDefault (comp.own or { });
         outbound = lib.mkDefault (comp.outbound or [ ]);
+        routes = lib.mkDefault (comp.routes or [ ]);
+        exposure = lib.mkDefault (comp.exposure or "local");
       };
     };
 
