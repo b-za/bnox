@@ -6,13 +6,13 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** none
+**Current session:** [[261205080037-Y096|B2 of bnox-bg's J064: bnox v0.4.0, the broker]]
 
-**Latest session:** [[261204144947-PH3H|S002]]
+**Latest session:** [[261205080037-Y096|B2 of bnox-bg's J064: bnox v0.4.0, the broker]]
 
 **Open jobs:**
 
-- [[261111224903-J003|Migrate bnox-bg (agenthub) to bnox 0/4/0, deploy, freeze 0/4/0]] — `open`
+- [[261111224903-J003|Migrate bnox-bg (agenthub) to bnox 0/4/0, deploy, freeze 0/4/0]] — `in-progress`
 
 **Handover** (from [[261204144947-PH3H|S002]]):
 
