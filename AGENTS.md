@@ -12,7 +12,7 @@
 
 **Open jobs:**
 
-- [[261205120455-2CEM|J005]] — `in-progress`
+- none
 
 **Handover** (from [[261205092743-X2DD|bnox-bg J064: bnox v0.5.0, outbound and inbound per actor]]):
 
