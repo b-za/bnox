@@ -2,6 +2,19 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
+## v0.5.0 (candidate)
+
+Traffic (bnox D009; bnox-bg D639). Based on v0.4.0. See `manual/traffic.md`.
+
+- **Rootless containers**: a thing's containers run as the thing's own user (`bnox.things.<name>.rootless`, default on; a host turns it off for a thing whose host config still assumes root). Slots as systemd credentials; image links built by root, loaded by the user; no private mount namespace for rootless units (bnox-bg G167).
+- **Separate container parts**: a `separate` component may be a container; each instance its own user, rootless, actor, seed slot and home.
+- **Outbound per actor**: `outbound` in the manifest (thing or part), the host's ceiling `bnox.outbound.grants.<actor>`, the overlap; a tinyproxy per actor (`bnox-out-<actor>`) and `HTTPS_PROXY` into its units; nftables table `bnox_egress`.
+- **The lockdown**, on by default: everyone but root and `bnox.egress.allow` sends nothing off the host (DNS, DHCP, NTP excepted).
+- **Inbound routes**: `routes` and `exposure` on a component; the host's `bnox.inbound.grants` (hostname, level `local`/`tailnet`/`public`, sources, tls); one Caddy site per hostname.
+- Build services: one helper for pinned and unpinned builds (rootless per component; every unit of a component restarted, a unit's start limit cleared first).
+- **Evaluation tests**: `tests/traffic.nix` beside `tests/broker.nix`.
+- Fixture `fixtures/egress-probe`: a thing with outbound asks and a loopback responder, for proving a host.
+
 ## v0.4.0 (2026-12-05)
 
 Proven on bgtest (bnox-bg S077) as v0.4.0-rc.1: bnox's keygen and auth took over with every seed kept; the twelve things on the legacy path, unchanged; the echo canary and the deploy events on the grammar in the host space; `agenthub-validate` PASS and `bnox-validate` 14,007 checks passed, before and after a reboot.

@@ -7,6 +7,7 @@ Consumer documentation for bnox versions 0.2.x. Start with [getting-started.md](
 | [getting-started.md](./getting-started.md) | Create a host repo, pin a bnox version, add a host, install it |
 | [host-config.md](./host-config.md) | The per-host divergence file: profiles, hardware, things, firewall |
 | [things.md](./things.md) | Hosting a "thing": shapes, runtimes, the `.bnox/` convention, fixtures |
+| [traffic.md](./traffic.md) | Rootless containers, separate container parts, outbound per actor, the lockdown, inbound routes (v0.5.0) |
 | [secrets.md](./secrets.md) | The two secret layers: agenix (infra) and the file backend (things) |
 | [deployment.md](./deployment.md) | How thing updates flow: webhook → NATS → sync/build → restart |
 | [versioning.md](./versioning.md) | The `versions/<maj>/<min>/<patch>/` model, manifests, freeze rules |
