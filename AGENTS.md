@@ -12,7 +12,7 @@
 
 **Open jobs:**
 
-- [[261111224903-J003|Migrate bnox-bg (agenthub) to bnox 0/4/0, deploy, freeze 0/4/0]] — `in-progress`
+- none
 
 **Handover** (from [[261204144947-PH3H|S002]]):
 
