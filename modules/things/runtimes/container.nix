@@ -223,6 +223,10 @@ let
               CONTAINERS_STORAGE_CONF = "${storageConf comp.user}";
             };
             after = lib.optional comp.part "bnox-nats-keygen.service";
+            # v0.5.1: before its first build the unit is skipped, not failed
+            # (a failing start loop also dragged linger-users into its start
+            # limit); the build restarts it once the link exists
+            unitConfig.ConditionPathExists = "${linkDir comp.thing}/${comp.component}.current";
             preStart = "${loadImage comp}";
             serviceConfig =
               hardening.rootlessRunnerBundle { inherit ipAddressAllow; }

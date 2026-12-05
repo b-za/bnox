@@ -2,6 +2,10 @@
 let
   images = import ./images.nix { inherit lib pkgs config; };
   natsCli = pkgs.natscli;
+  # v0.5.1: the unpinned pipeline publishes as the thing's deploy identity
+  # (since v0.4.0 the broker refuses an unauthenticated publish); the seed
+  # is root's, readable by the thing's group, as the sync unit runs as it
+  natsSeed = name: "/var/lib/bnox/nats/bnox-deploy-${name}.seed";
 
   pythonWithNats = pkgs.python3.withPackages (ps: [ ps.nats-py ]);
 
@@ -115,7 +119,7 @@ let
         script = ''
           set -uo pipefail
           fail() {
-            ${natsCli}/bin/nats pub "host.deploy.${name}.failed" "{\"thing\":\"${name}\",\"reason\":\"$1\"}" >/dev/null 2>&1 || true
+            NATS_NKEY=${natsSeed name} ${natsCli}/bin/nats pub "host.deploy.${name}.failed" "{\"thing\":\"${name}\",\"reason\":\"$1\"}" >/dev/null 2>&1 || true
             exit 1
           }
           if ! ${pkgs.git}/bin/git -C /srv/${name} fetch origin; then
@@ -125,7 +129,7 @@ let
             fail "git reset failed"
           fi
           sha=$(${pkgs.git}/bin/git -C /srv/${name} rev-parse HEAD) || fail "rev-parse failed"
-          ${natsCli}/bin/nats pub "host.deploy.${name}.synced" "{\"thing\":\"${name}\",\"sha\":\"$sha\"}" >/dev/null 2>&1 || fail "nats publish failed"
+          NATS_NKEY=${natsSeed name} ${natsCli}/bin/nats pub "host.deploy.${name}.synced" "{\"thing\":\"${name}\",\"sha\":\"$sha\"}" >/dev/null 2>&1 || fail "nats publish failed"
         '';
       }
     ) unpinnedThingsList
@@ -184,7 +188,7 @@ let
         script = ''
           set -uo pipefail
           fail() {
-            ${natsCli}/bin/nats pub "host.deploy.${name}.failed" "{\"thing\":\"${name}\",\"reason\":\"$1\"}" >/dev/null 2>&1 || true
+            NATS_NKEY=${natsSeed name} ${natsCli}/bin/nats pub "host.deploy.${name}.failed" "{\"thing\":\"${name}\",\"reason\":\"$1\"}" >/dev/null 2>&1 || true
             exit 1
           }
           sha=$(${pkgs.git}/bin/git -c safe.directory=/srv/${name} -C /srv/${name} rev-parse HEAD) || fail "rev-parse failed"
@@ -192,7 +196,7 @@ let
           mkdir -p "$imgdir" || fail "mkdir images failed"
           ${driftCheck}
           ${buildLoop}
-          ${natsCli}/bin/nats pub "host.deploy.${name}.built" "{\"thing\":\"${name}\",\"sha\":\"$sha\"}" >/dev/null 2>&1 || fail "nats publish built failed"
+          NATS_NKEY=${natsSeed name} ${natsCli}/bin/nats pub "host.deploy.${name}.built" "{\"thing\":\"${name}\",\"sha\":\"$sha\"}" >/dev/null 2>&1 || fail "nats publish built failed"
           ${lib.optionalString (rootfulRefs != [ ]) ''
           tarpath="$imgdir/$sha.tar"
           # G25: podman save cannot overwrite an existing archive (same-sha rebuild);
@@ -201,7 +205,7 @@ let
           ${pkgs.podman}/bin/podman save -o "$tarpath" ${lib.concatStringsSep " " rootfulRefs} || fail "podman save failed"
           ''}
           ${restartLoop}
-          ${natsCli}/bin/nats pub "host.deploy.${name}.deployed" "{\"thing\":\"${name}\",\"sha\":\"$sha\"}" >/dev/null 2>&1 || true
+          NATS_NKEY=${natsSeed name} ${natsCli}/bin/nats pub "host.deploy.${name}.deployed" "{\"thing\":\"${name}\",\"sha\":\"$sha\"}" >/dev/null 2>&1 || true
         '';
       }
     ) thingsWithBuildableComps

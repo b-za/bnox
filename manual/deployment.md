@@ -25,7 +25,8 @@ git push (thing repo)
    → webhook (GitHub/Forgejo → Caddy vhost → bnox-webhook-receiver, HMAC-verified per thing)
    → NATS  host.deploy.<thing>.changed
    → bnox-deploy-dispatcher  (the ONLY subscriber; a global router)
-   → <thing>-sync.service    (oneshot, runs as the thing's user: git fetch + reset, publishes .synced)
+   → <thing>-sync.service    (oneshot, runs as the thing's user: git fetch + reset, publishes .synced;
+                              since v0.5.1 every publish is as the thing's deploy identity, bnox-deploy-<thing>)
    → <thing>-build.service   (oneshot, root: nix build → podman load → retag :current, publishes .built)
    → systemctl restart podman-<thing>-<component>
    → host.deploy.<thing>.deployed

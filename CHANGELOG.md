@@ -4,12 +4,15 @@ Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fi
 
 ## v0.5.1 (unreleased)
 
-A container part's sandbox (bnox D010; bza's ruling in bnox-agent 4A5G, approved in bnox-bg S079). Based on v0.5.0. See `manual/traffic.md`.
+A container part's sandbox and per-name things (bnox D010, D011; bza's ruling in bnox-agent 4A5G, approved in bnox-bg S079). Based on v0.5.0. See `manual/traffic.md`.
 
 - **`hardening.loopback`**: a separate part's list of loopback ports (`"nats"` for the broker); its user reaches only those (and its own proxy) on loopback, per user in `bnox_egress`. Default null: every loopback port, as v0.5.0.
 - **`hardening.imageUid`**: a container part's image user mapped to the part's user (`--userns=keep-id:uid=<n>,gid=<n>`).
 - **`reads` paths setgid** (`2750`): what the target writes lands in the reading group.
 - **Rootless image storage outside the home**, `/var/lib/bnox/rootless/<user>/storage` (bnox-bg G168): needed for keep-id under a home a part reads; every rootless user moves (images reload at the next start).
+- **`{thing}` placeholder** (bnox D011, bnox-bg D641): in a manifest's `space` and a part's `own`, the host's name for the thing; one repo and tag pinned under several names, each its own owner (kiem: each persona its own thing).
+- **Fix**: the unpinned pipeline's publishes use the thing's deploy identity (refused unauthenticated since v0.4.0).
+- **Fix**: a rootless container unit is skipped, not failed, before its first image (it had looped and dragged `linger-users` into its start limit).
 - Fixture `fixtures/sandbox-probe`: a front reading a per-instance container part's sessions; the part on a loopback list as image uid 1000.
 - Evaluation tests: `tests/traffic.nix` (fixture `traffic/cell`).
 

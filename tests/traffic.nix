@@ -163,6 +163,8 @@ let
     "loopback: refused with network none" = anyMsg bad "alice lists loopback ports but has network \"none\"";
     "imageUid: the image's user is the part's user (keep-id)" = has zed.extraOptions "--userns=keep-id:uid=1000,gid=1000";
     "imageUid: none, no keep-id" = !(lib.any (o: lib.hasPrefix "--userns" o) alice.extraOptions);
+    "rootless: skipped, not failed, before its first build" =
+      box.unitConfig.ConditionPathExists == "/var/lib/bnox/images/box/main.current";
     "rootless: image storage outside the home (G168)" =
       aliceSvc.environment ? CONTAINERS_STORAGE_CONF && has good.systemd.tmpfiles.rules "d /var/lib/bnox/rootless/pod-alice 0700 pod-alice pod-alice -";
     "reads: the path is setgid in the reading group" = has good.systemd.tmpfiles.rules "d /var/lib/cell-zed/sessions 2750 cell-zed cell-zed-read -";

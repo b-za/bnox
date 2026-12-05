@@ -60,6 +60,20 @@ and (for stored kinds) a split it declares; anything else fails evaluation.
 bnox adds the rest itself: the JetStream cells to consume the thing's own
 streams, its inbox, reading the contracts bucket.
 
+**`{thing}`** (v0.5.1, bnox D011): in `space` and in a part's `own`,
+`{thing}` is the host's name for the thing. One repo and tag can then be
+pinned under several names, each its own owner, streams and actors (kiem:
+each persona its own thing):
+
+```nix
+own.publish = [ "event.{thing}.*.{thing}.main.>" ];
+offers.watch.subscribe = [ "event.{actor}.{org}.{thing}.main.>" ];
+```
+
+In the pins file each name is its own entry with the same `url`, `tag` and
+`rev`; each gets its own `/srv/<name>`, build and units (Nix builds the
+image once). Keep names short: users are capped at 32 characters.
+
 ## The host
 
 ```nix

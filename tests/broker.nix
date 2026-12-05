@@ -25,6 +25,8 @@ let
             components.proxy = { };
             components.sandbox.instances = [ "kiem" ];
           };
+          bnox.things.p_kiem = { enable = true; source = "${fx}/persona"; components.main = { }; components.sandbox = { }; };
+          bnox.things.p_zed = { enable = true; source = "${fx}/persona"; components.main = { }; components.sandbox = { }; };
           bnox.nats.host = {
             splits.command.echo = { };
             splits.event.echo = { };
@@ -80,6 +82,12 @@ let
     "every grammar actor has its own inbox" = has ids.shop.subscribe "test.inbox.shop.>" && has ids.kiem.subscribe "test.inbox.kiem.>";
     "an owner consumes its own streams" = has ids.shop.publish "$JS.API.CONSUMER.MSG.NEXT.shop-command-main.>";
     "a host actor consumes its declared host stream" = has ids.echo.publish "$JS.ACK.host-command-echo.>";
+    "{thing}: one repo under two names, each its own owner and stream" =
+      has streamNames "p_kiem-event-main" && has streamNames "p_zed-event-main";
+    "{thing}: a thing's own cells name itself" =
+      has ids.p_kiem.publish "test.event.p_kiem.*.p_kiem.main.>" && !(has ids.p_kiem.publish "test.event.p_zed.*.p_zed.main.>");
+    "{thing}: a part's own cells name its thing" =
+      has ids."p_zed-sandbox".publish "test.event.p_zed-sandbox.*.p_zed.main.>";
     "streams: one per (kind, owner, split)" =
       lib.all (has streamNames) [ "shop-command-main" "shop-event-main" "shop-event-journal" "host-command-echo" "host-event-deploy" "agentbox-event-tamper" ];
     "a stream's subjects are its (kind, owner, split)" =

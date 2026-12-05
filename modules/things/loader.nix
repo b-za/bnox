@@ -5,6 +5,20 @@ let
     let p = "${source}/.bnox/thing.nix";
     in if builtins.pathExists p then import p else { };
 
+  # v0.5.1 (bnox D011): "{thing}" in a manifest's cells is the host's name
+  # for the thing, so one repo and tag can run under several names (each
+  # its own owner on the grammar)
+  expandThing =
+    thingName: v:
+    if builtins.isString v then
+      builtins.replaceStrings [ "{thing}" ] [ thingName ] v
+    else if builtins.isList v then
+      map (expandThing thingName) v
+    else if builtins.isAttrs v then
+      lib.mapAttrs (_: expandThing thingName) v
+    else
+      v;
+
   thingSubmodule =
     { name, config, ... }:
     let
@@ -19,14 +33,14 @@ let
         branch = lib.mkDefault (manifest.branch or "main");
         hardening.network.nats = lib.mkDefault (manifest.nats or false);
         # v0.4.0 (bnox D008): the thing's space on the broker's grammar
-        space = lib.mkDefault (manifest.space or null);
+        space = lib.mkDefault (expandThing name (manifest.space or null));
         # v0.5.0 (bnox D009): the thing's outbound destinations
         outbound = lib.mkDefault (manifest.outbound or [ ]);
       };
     };
 
   componentSubmodule =
-    { name, thingSource, thingEnable, ... }:
+    { name, thingSource, thingEnable, thingName, ... }:
     let
       manifest = if thingEnable then readManifest thingSource else { };
       manifestComponents = manifest.components or [ ];
@@ -50,7 +64,7 @@ let
         actorType = lib.mkDefault (comp.actorType or "thing");
         partHardening = lib.mkDefault (comp.hardening or { });
         reads = lib.mkDefault (comp.reads or [ ]);
-        own = lib.mkDefault (comp.own or { });
+        own = lib.mkDefault (expandThing thingName (comp.own or { }));
         outbound = lib.mkDefault (comp.outbound or [ ]);
         routes = lib.mkDefault (comp.routes or [ ]);
         exposure = lib.mkDefault (comp.exposure or "local");
