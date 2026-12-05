@@ -2,7 +2,9 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
-## v0.4.0 (unreleased; candidates v0.4.0-rc.N on bgtest)
+## v0.4.0 (2026-12-05)
+
+Proven on bgtest (bnox-bg S077) as v0.4.0-rc.1: bnox's keygen and auth took over with every seed kept; the twelve things on the legacy path, unchanged; the echo canary and the deploy events on the grammar in the host space; `agenthub-validate` PASS and `bnox-validate` 14,007 checks passed, before and after a reboot.
 
 The broker (bnox D008; bnox-bg D634–D638). Based on v0.3.2, with `versions/0/4/0`'s NATS identity work reshaped. See `manual/broker.md`.
 
