@@ -93,7 +93,7 @@ let
     }
   ) enabledThingsList;
 
-  # separate parts (host-install today): one actor per instance
+  # separate parts (host-install or container): one actor per instance
   partActors = lib.concatMap (
     thing:
     lib.concatLists (
@@ -108,8 +108,8 @@ let
             actor = if i == null then "${thing.name}-${compName}" else i;
             inherit user;
             wanted = comp.outbound;
-            units = [ (if i == null then "${thing.name}-${compName}" else "${thing.name}-${compName}-${i}") ];
-            containers = [ ];
+            units = lib.optional (comp.runtime == "host-install") (if i == null then "${thing.name}-${compName}" else "${thing.name}-${compName}-${i}");
+            containers = lib.optional (comp.runtime == "container") (if i == null then "${thing.name}-${compName}" else "${thing.name}-${compName}-${i}");
             rootfulContainers = [ ];
           }
         ) (if comp.perInstance then comp.instances else [ null ])

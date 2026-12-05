@@ -1,14 +1,21 @@
 { lib, config, pkgs, ... }:
 let
   hardening = import ../hardening.nix { inherit lib; };
+  root = config.bnox.nats.root;
 
   enabledThingsList = lib.mapAttrsToList (
     thingName: thing: thing // { name = thingName; }
   ) (lib.filterAttrs (_: thing: thing.enable) config.bnox.things);
 
   containerBackend = config.virtualisation.oci-containers.backend;
+  isPodman = containerBackend == "podman";
 
-  containerComponents = lib.concatMap (
+  isContainer = comp: comp.enable && comp.runtime == "container" && comp.shape != "static-site";
+
+  minOpt = a: b: if a == null then b else if b == null then a else lib.min a b;
+
+  # the thing's own containers: run as the thing's user (rootless) or root
+  thingContainers = lib.concatMap (
     thing:
     lib.mapAttrsToList (
       compName: comp: {
@@ -17,14 +24,74 @@ let
         containerName = "${thing.name}-${compName}";
         serviceName = "${containerBackend}-${thing.name}-${compName}";
         user = thing.name;
+        home = "/var/lib/${thing.name}";
+        part = false;
         inherit (comp) ingressPort;
         allSlots = thing.secrets ++ comp.secrets ++ lib.optional thing.hardening.network.nats "nats_seed";
         outboundHTTPS = thing.hardening.network.outboundHTTPS;
         nats = thing.hardening.network.nats;
-        rootless = thing.rootless && containerBackend == "podman";
+        rootless = thing.rootless && isPodman;
+        network = "localhost";
+        memoryMaxMiB = null;
+        tasksMax = null;
+        partEnv = { };
       }
-    ) (lib.filterAttrs (_: comp: comp.enable && comp.runtime == "container" && comp.shape != "static-site") thing.components)
+    ) (lib.filterAttrs (_: comp: isContainer comp && !comp.separate) thing.components)
   ) enabledThingsList;
+
+  # v0.5.0 (D009, bnox-bg D636/D639): separate container parts — each
+  # instance its own user (as host-install parts, modules/things/parts.nix),
+  # always rootless, its own actor and seed slot, its home mounted at the
+  # same path, the part's declared hardening (network, memory, tasks)
+  partContainers = lib.concatMap (
+    thing:
+    lib.concatLists (
+      lib.mapAttrsToList (
+        compName: comp:
+        map (
+          i:
+          let
+            user = if i == null then "${thing.name}-${compName}" else "${thing.name}-${i}";
+            actor = if i == null then "${thing.name}-${compName}" else i;
+            containerName = if i == null then "${thing.name}-${compName}" else "${thing.name}-${compName}-${i}";
+            h = comp.partHardening;
+            t = comp.tighten;
+            nats = thing.hardening.network.nats;
+          in
+          {
+            thing = thing.name;
+            component = compName;
+            inherit containerName user;
+            serviceName = "${containerBackend}-${containerName}";
+            home = "/var/lib/${user}";
+            part = true;
+            inherit (comp) ingressPort;
+            allSlots = thing.secrets ++ comp.secrets ++ lib.optional nats "nats_seed_${actor}";
+            outboundHTTPS = false;
+            inherit nats;
+            rootless = true;
+            network = if t.network == "none" then "none" else h.network;
+            memoryMaxMiB = minOpt h.memoryMaxMiB t.memoryMaxMiB;
+            tasksMax = minOpt h.tasksMax t.tasksMax;
+            partEnv =
+              {
+                BNOX_THING = thing.name;
+                BNOX_PART = compName;
+                BNOX_HOME = "/var/lib/${user}";
+              }
+              // lib.optionalAttrs (i != null) { BNOX_INSTANCE = i; }
+              // lib.optionalAttrs nats {
+                BNOX_NATS_ROOT = root;
+                BNOX_NATS_ACTOR = actor;
+                BNOX_NATS_INBOX = "${root}.inbox.${actor}";
+              };
+          }
+        ) (if comp.perInstance then comp.instances else [ null ])
+      ) (lib.filterAttrs (_: comp: isContainer comp && comp.separate) thing.components)
+    )
+  ) enabledThingsList;
+
+  containerComponents = thingContainers ++ partContainers;
 
   slotPath = comp: slot: "/var/lib/bnox/secrets/${comp.thing}/${slot}";
 
@@ -34,16 +101,19 @@ let
   # own copy under /run/credentials/<unit>.
   credPath = comp: slot: "/run/credentials/${comp.serviceName}.service/${slot}";
 
-  # rootless: the image lives in the thing's own storage. The build service
-  # (root) leaves a gc-rooted link to the built image, images/<comp>.current;
-  # the container unit, as the thing's user, loads it when that build is not
-  # loaded yet, tags it :current and drops its older loads.
+  # rootless: the image lives in the user's own storage. The build service
+  # (root) leaves a gc-rooted link to the built image,
+  # /var/lib/bnox/images/<thing>/<comp>.current (readable by the thing's
+  # parts too); the container unit, as its user, loads it when that build is
+  # not loaded yet, tags it :current and drops its older loads.
+  linkDir = thing: "/var/lib/bnox/images/${thing}";
+
   loadImage =
     comp:
     pkgs.writeShellScript "bnox-load-${comp.containerName}" ''
       set -euo pipefail
       PATH=${lib.makeBinPath [ config.virtualisation.podman.package pkgs.coreutils pkgs.gawk ]}:$PATH
-      link=/var/lib/${comp.thing}/images/${comp.component}.current
+      link=${linkDir comp.thing}/${comp.component}.current
       ref=localhost/${comp.containerName}
       img=$(readlink -f "$link" 2>/dev/null || true)
       if [ -z "$img" ] || [ ! -e "$img" ]; then
@@ -67,16 +137,26 @@ let
       done
     '';
 
-  # rootless: podman's runtime dir is per thing and outlives the unit (the
+  # rootless: podman's runtime dir is per user and outlives the unit (the
   # user namespace's pause process is found there again on the next start;
-  # /run/user/<uid>'s uid is not known at evaluation). cgroupfs keeps conmon, slirp4netns and the container in the
-  # unit's delegated cgroup, under its IP rules, as rootful podman is.
-  runtimeDir = thing: "/run/bnox/rootless/${thing}";
+  # /run/user/<uid>'s uid is not known at evaluation). cgroupfs keeps conmon,
+  # slirp4netns and the container in the unit's delegated cgroup, under its
+  # IP rules, as rootful podman is.
+  runtimeDir = user: "/run/bnox/rootless/${user}";
   rootlessConf = pkgs.writeText "bnox-rootless-containers.conf" ''
     [engine]
     cgroup_manager = "cgroupfs"
     events_logger = "file"
   '';
+
+  # a NATS container reaches the host through slirp's loopback; a part with
+  # network "none" has no network at all
+  networkOptions =
+    comp:
+    if comp.network == "none" then
+      [ "--network=none" ]
+    else
+      lib.optional (comp.nats || comp.part) "--network=slirp4netns:allow_host_loopback=true";
 
   containers = builtins.listToAttrs (
     map (
@@ -85,9 +165,14 @@ let
         {
           image = "${comp.containerName}:current";
           environmentFiles = map (slot: (if comp.rootless then credPath else slotPath) comp slot) comp.allSlots;
-          environment = lib.optionalAttrs comp.nats { NATS_URL = "nats://10.0.2.2:4222"; };
-          extraOptions = lib.optional comp.nats "--network=slirp4netns:allow_host_loopback=true";
+          environment =
+            lib.optionalAttrs (comp.nats && comp.network != "none") { NATS_URL = "nats://10.0.2.2:4222"; }
+            // comp.partEnv;
+          extraOptions = networkOptions comp;
           ports = lib.optional (comp.ingressPort != null) "127.0.0.1:${toString comp.ingressPort}:${toString comp.ingressPort}";
+        }
+        // lib.optionalAttrs comp.part {
+          volumes = [ "${comp.home}:${comp.home}" ];
         }
         // lib.optionalAttrs comp.rootless {
           podman.user = comp.user;
@@ -102,7 +187,7 @@ let
       let
         ipAddressAllow =
           lib.optional comp.outboundHTTPS "any"
-          ++ lib.optionals comp.nats [
+          ++ lib.optionals ((comp.nats || comp.part) && comp.network != "none") [
             "10.0.2.2"
             "127.0.0.1"
           ];
@@ -111,15 +196,18 @@ let
         if comp.rootless then
           {
             environment = {
-              XDG_RUNTIME_DIR = runtimeDir comp.thing;
+              XDG_RUNTIME_DIR = runtimeDir comp.user;
               CONTAINERS_CONF_OVERRIDE = "${rootlessConf}";
             };
+            after = lib.optional comp.part "bnox-nats-keygen.service";
             preStart = "${loadImage comp}";
-            serviceConfig = hardening.rootlessRunnerBundle {
-              inherit ipAddressAllow;
-            } // {
-              LoadCredential = map (slot: "${slot}:${slotPath comp slot}") comp.allSlots;
-            };
+            serviceConfig =
+              hardening.rootlessRunnerBundle { inherit ipAddressAllow; }
+              // {
+                LoadCredential = map (slot: "${slot}:${slotPath comp slot}") comp.allSlots;
+              }
+              // lib.optionalAttrs (comp.memoryMaxMiB != null) { MemoryMax = "${toString comp.memoryMaxMiB}M"; }
+              // lib.optionalAttrs (comp.tasksMax != null) { TasksMax = toString comp.tasksMax; };
           }
         else
           {
@@ -149,28 +237,52 @@ let
     }
   ) slotGroups;
 
-  natsContainerThings = lib.any (
-    comp: comp.nats
-  ) containerComponents;
+  natsContainerThings = lib.any (comp: comp.nats || comp.part) containerComponents;
+
+  rootlessUsers = lib.unique (map (c: c.user) (builtins.filter (c: c.rootless) containerComponents));
+  homeOf = user: (lib.findFirst (c: c.user == user) null containerComponents).home;
 in
 {
+  options.bnox.containers.computed = lib.mkOption {
+    type = lib.types.anything;
+    internal = true;
+    readOnly = true;
+    default = map (c: { inherit (c) thing component containerName serviceName user rootless part; }) containerComponents;
+    description = "Every container unit bnox runs (for the build services, outbound and tests).";
+  };
+
   config.virtualisation.oci-containers.containers = containers;
 
   config.systemd.services = serviceHardening;
 
   config.bnox.secrets.fileSlots = fileSlots;
 
-  # rootless: the runtime dir, and the thing's cache owned by the thing
-  # (podman keeps its blob cache there; a root build must not own it)
-  config.systemd.tmpfiles.rules = lib.unique (
-    lib.concatMap (comp: [
-      "d /run/bnox/rootless 0755 root root -"
-      "d ${runtimeDir comp.thing} 0700 ${comp.user} ${comp.user} -"
-      "d /var/lib/${comp.thing}/.cache 0700 ${comp.user} ${comp.user} -"
-    ]) (builtins.filter (comp: comp.rootless) containerComponents)
+  # rootless: each user lingers (its user manager, the pause process's scope)
+  # and has subordinate ids for its user namespace
+  config.users.users = builtins.listToAttrs (
+    map (u: lib.nameValuePair u { linger = true; autoSubUidGidRange = true; }) rootlessUsers
   );
 
+  # rootless: the runtime dir, and the user's cache owned by the user
+  # (podman keeps its blob cache there; a root build must not own it); the
+  # image links' folder
+  config.systemd.tmpfiles.rules = lib.optionals (rootlessUsers != [ ]) (
+    [
+      "d /run/bnox/rootless 0755 root root -"
+      "d /var/lib/bnox/images 0755 root root -"
+    ]
+    ++ lib.concatMap (u: [
+      "d ${runtimeDir u} 0700 ${u} ${u} -"
+      "d ${homeOf u}/.cache 0700 ${u} ${u} -"
+    ]) rootlessUsers
+  );
+
+  config.assertions = map (c: {
+    assertion = isPodman;
+    message = "bnox: the separate container part \"${c.containerName}\" needs the podman backend (it runs rootless)";
+  }) partContainers;
+
   config.virtualisation.podman.extraPackages = lib.mkIf (
-    containerBackend == "podman" && natsContainerThings
+    isPodman && natsContainerThings
   ) [ pkgs.slirp4netns ];
 }

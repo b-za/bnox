@@ -27,7 +27,14 @@ let
             components.proxy = { };
             components.sandbox = { instances = [ "kiem" ]; outbound = [ "api.anthropic.com" ]; };
           };
+          bnox.things.pod = {
+            enable = true;
+            source = "${fx}/traffic/pod";
+            components.main = { };
+            components.worker = { instances = [ "alice" "bob" ]; tighten.network = "none"; };
+          };
           bnox.outbound.grants = {
+            alice = [ "anthropic.com" ];
             box = [ "example.com" ]; # covers api., not smtp.:465
             egress_probe = [ "github.com" ];
             kiem = [ "any" ];
@@ -55,6 +62,10 @@ let
   probe = good.systemd.services."egress_probe-main";
   kiem = good.systemd.services."agentbox-sandbox-kiem";
 
+  alice = good.virtualisation.oci-containers.containers."pod-worker-alice";
+  aliceSvc = good.systemd.services."podman-pod-worker-alice";
+  units = good.bnox.containers.computed;
+
   expectations = {
     "good host: no bnox errors" = bnoxErrors good == [ ];
     # rootless containers (D009 point 2)
@@ -77,12 +88,12 @@ let
     "a part is its own actor (kiem), host any + part's list" = has (actor "kiem").granted "api.anthropic.com:443";
     "each proxied actor has its own proxy user and unit" =
       good.users.users ? "bnox-out-box" && good.systemd.services ? "bnox-out-box" && good.systemd.services ? "bnox-out-kiem";
-    "ports: in actor order from the base" = out.ports == { box = 18100; egress_probe = 18101; kiem = 18102; };
-    "a host-install unit learns its proxy" = probe.environment.HTTPS_PROXY == "http://127.0.0.1:18101";
-    "a part's unit learns its proxy" = kiem.environment.HTTPS_PROXY == "http://127.0.0.1:18102";
-    "a rootless container reaches its proxy through slirp" = boxCtr.environment.HTTPS_PROXY == "http://10.0.2.2:18100";
+    "ports: in actor order from the base" = out.ports == { alice = 18100; box = 18101; egress_probe = 18102; kiem = 18103; };
+    "a host-install unit learns its proxy" = probe.environment.HTTPS_PROXY == "http://127.0.0.1:18102";
+    "a part's unit learns its proxy" = kiem.environment.HTTPS_PROXY == "http://127.0.0.1:18103";
+    "a rootless container reaches its proxy through slirp" = boxCtr.environment.HTTPS_PROXY == "http://10.0.2.2:18101";
     "rootful thing gets no proxy" = !(oldCtr.environment ? HTTPS_PROXY);
-    "nft: a proxy port serves only its actor's user" = lib.hasInfix "tcp dport 18100 meta skuid != \"box\" drop" rules;
+    "nft: a proxy port serves only its actor's user" = lib.hasInfix "tcp dport 18101 meta skuid != \"box\" drop" rules;
     "nft: a proxy user reaches its granted ports" = lib.hasInfix "meta skuid \"bnox-out-box\" tcp dport { 443 } accept" rules;
     "nft: actors' users send nothing off the host" =
       lib.all (u: lib.hasInfix "meta skuid \"${u}\" drop" rules) [ "box" "egress_probe" "agentbox-kiem" "agentbox" ];
@@ -90,6 +101,25 @@ let
     "nft: the host's list, then the lockdown" =
       lib.hasInfix "meta skgid \"nixbld\" meta l4proto { tcp, udp } th dport { 443 } accept" rules && lib.hasInfix "\ndrop\n" rules;
     "nft: root is never confined" = lib.hasInfix "meta skuid 0 accept" rules;
+    # separate container parts (D009, bnox-bg D636/D639)
+    "container part: one container per instance" =
+      good.virtualisation.oci-containers.containers ? "pod-worker-alice" && good.virtualisation.oci-containers.containers ? "pod-worker-bob";
+    "container part: not also the thing's own container" = !(good.virtualisation.oci-containers.containers ? "pod-worker");
+    "container part: rootless as the instance's own user" = alice.podman.user == "pod-alice" && aliceSvc.serviceConfig.User == "pod-alice";
+    "container part: its user lingers, with subordinate ids and a home" =
+      good.users.users."pod-alice".linger && good.users.users."pod-alice".autoSubUidGidRange && good.users.users."pod-alice".home == "/var/lib/pod-alice";
+    "container part: its home mounted at the same path" = has alice.volumes "/var/lib/pod-alice:/var/lib/pod-alice";
+    "container part: told who it is" = alice.environment.BNOX_INSTANCE == "alice" && alice.environment.BNOX_PART == "worker";
+    "container part: the thing's slots as credentials" = has aliceSvc.serviceConfig.LoadCredential "token:/var/lib/bnox/secrets/pod/token";
+    "container part: its declared memory and task caps" = aliceSvc.serviceConfig.MemoryMax == "1024M" && aliceSvc.serviceConfig.TasksMax == "128";
+    "container part: the host may tighten network to none" = has alice.extraOptions "--network=none";
+    "container part: its own runtime dir" = aliceSvc.environment.XDG_RUNTIME_DIR == "/run/bnox/rootless/pod-alice";
+    "container part: an actor of its own for outbound" = has (actor "alice").granted "api.anthropic.com:443" && alice.environment.HTTPS_PROXY == "http://10.0.2.2:${toString out.ports.alice}";
+    "container part: confined to loopback" = lib.hasInfix "meta skuid \"pod-alice\" drop" rules;
+    "container part: unasked actors get no proxy" = !(good.systemd.services ? "bnox-out-bob");
+    "build: every unit of a component is restarted, instances included" =
+      map (u: u.serviceName) (builtins.filter (u: u.thing == "pod" && u.component == "worker") units) == [ "podman-pod-worker-alice" "podman-pod-worker-bob" ];
+    "build: a part's component counts as rootless" = lib.all (u: u.rootless) (builtins.filter (u: u.part) units);
     "bad host: a grant for no actor is refused" = anyMsg bad "bnox.outbound.grants.nobody: no thing or separate part is that actor";
   };
 

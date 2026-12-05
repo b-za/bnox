@@ -19,6 +19,7 @@
 let
   cfg = config.bnox.pins;
   natsCli = pkgs.natscli;
+  images = import ./images.nix { inherit lib pkgs config; };
   natsRoot = config.bnox.nats.root;
   natsSeed = name: "/var/lib/bnox/nats/bnox-deploy-${name}.seed";
   system = pkgs.stdenv.hostPlatform.system;
@@ -52,30 +53,14 @@ let
       name = thing.name;
       dirPrefix = if thing.pin.dir == "." then "" else "${thing.pin.dir}/";
       manifestDir = "${thing.source}/.bnox";
-      rootless = thing.rootless && config.virtualisation.oci-containers.backend == "podman";
-      # v0.5.0 rootless (D009 point 2): the image is not loaded here but kept
-      # as a gc-rooted link, images/<comp>.current; the container unit loads
-      # it into the thing's own storage, as the thing's user
-      buildLoop = if rootless then lib.concatMapStringsSep "\n" (comp: ''
-        ${pkgs.nix}/bin/nix build --out-link "$imgdir/${comp}-$rev" \
-          "git+file:///srv/${name}?ref=refs/tags/$tag&rev=$rev#images.${system}.${comp}" \
-          || fail "nix build ${comp} failed"
-        ln -sfn "${comp}-$rev" "$imgdir/${comp}.current" || fail "link ${comp} failed"
-      '') thing.compNames else lib.concatMapStringsSep "\n" (comp: ''
-        imgpath=$(${pkgs.nix}/bin/nix build --no-link --print-out-paths \
-          "git+file:///srv/${name}?ref=refs/tags/$tag&rev=$rev#images.${system}.${comp}") \
-          || fail "nix build ${comp} failed"
-        if [ -x "$imgpath" ]; then
-          loaded=$("$imgpath" | ${pkgs.podman}/bin/podman load 2>/dev/null | awk '/Loaded image/ {print $3}') || fail "podman load ${comp} failed"
-        else
-          loaded=$(${pkgs.podman}/bin/podman load < "$imgpath" 2>/dev/null | awk '/Loaded image/ {print $3}') || fail "podman load ${comp} failed"
-        fi
-        ${pkgs.podman}/bin/podman tag "$loaded" "${name}-${comp}:current" || fail "podman tag ${comp} failed"
-      '') thing.compNames;
-      restartLoop = lib.concatMapStringsSep "\n" (comp: ''
-        systemctl restart "podman-${name}-${comp}" || fail "restart podman-${name}-${comp} failed"
-      '') thing.compNames;
-      imageRefs = lib.concatMapStringsSep " " (comp: "${name}-${comp}:current") thing.compNames;
+      buildLoop = images.buildLoop {
+        inherit name;
+        comps = thing.compNames;
+        ref = comp: "git+file:///srv/${name}?ref=refs/tags/$tag&rev=$rev#images.${system}.${comp}";
+        rev = "$rev";
+      };
+      restartLoop = images.restartLoop name thing.compNames;
+      rootfulRefs = images.rootfulRefs name thing.compNames;
     in
     lib.nameValuePair "${name}-build" {
       description = "bnox: build and restart the pinned thing ${name}";
@@ -91,9 +76,7 @@ let
         pkgs.diffutils
         pkgs.gnutar
       ];
-      # v0.5.0 rootless: the build's cache stays out of the thing's own
-        # ~/.cache, which the thing's podman uses
-        environment.XDG_CACHE_HOME = if thing.rootless && config.virtualisation.oci-containers.backend == "podman" then "/var/lib/${name}/images/.cache" else "/var/lib/${name}/.cache";
+      environment.XDG_CACHE_HOME = images.cacheDir name thing.compNames;
       serviceConfig = {
         Type = "oneshot";
         User = "root";
@@ -102,7 +85,7 @@ let
         PrivateTmp = true;
         ProtectSystem = "strict";
         ProtectHome = "read-only";
-        ReadWritePaths = "/srv/${name} /var/lib/${name} ${stateDir} /var/lib/containers /nix/var/nix /nix/var/log/nix /run/lock /run/libpod /run/containers /var/cache/containers";
+        ReadWritePaths = "/srv/${name} /var/lib/${name} -/var/lib/bnox/images ${stateDir} /var/lib/containers /nix/var/nix /nix/var/log/nix /run/lock /run/libpod /run/containers /var/cache/containers";
         IPAddressDeny = "any";
         IPAddressAllow = "127.0.0.0/8 ::1";
       };
@@ -138,13 +121,12 @@ let
         ev synced "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true
         imgdir=/var/lib/${name}/images
         mkdir -p "$imgdir" || fail "mkdir images failed"
-        chmod 0755 "$imgdir" || fail "chmod images failed"
         ${buildLoop}
         ev built "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true
-        ${lib.optionalString (!rootless) ''
+        ${lib.optionalString (rootfulRefs != [ ]) ''
         tarpath="$imgdir/$rev.tar"
         rm -f "$tarpath"
-        ${pkgs.podman}/bin/podman save -o "$tarpath" ${imageRefs} || fail "podman save failed"
+        ${pkgs.podman}/bin/podman save -o "$tarpath" ${lib.concatStringsSep " " rootfulRefs} || fail "podman save failed"
         ''}
         ${restartLoop}
         echo "$tag $rev" > ${stateDir}/deployed/${name}

@@ -6,6 +6,8 @@ let
 
   imagesDirs = lib.concatStringsSep " " (
     map (thing: "/var/lib/${thing.name}/images") enabledThingsList
+    # v0.5.0: rootless components' image links
+    ++ map (thing: "/var/lib/bnox/images/${thing.name}") enabledThingsList
   );
 
   hasThings = enabledThingsList != [ ];
@@ -26,7 +28,7 @@ in
           PrivateTmp = true;
           ProtectSystem = "strict";
           ProtectHome = true;
-          ReadWritePaths = imagesDirs;
+          ReadWritePaths = map (d: "-" + d) (lib.splitString " " imagesDirs);
         };
         script = ''
           for imgdir in ${imagesDirs}; do

@@ -1,6 +1,7 @@
 # v0.4.0 — separate parts of a thing (bnox D008, bnox-bg D636).
 #
-# A host-install component marked `separate` in its .bnox file gets:
+# A component marked `separate` in its .bnox file (host-install; since
+# v0.5.0 also container, run rootless as the part's user) gets:
 #   - its own Unix user <thing>-<part> (or <thing>-<instance>) and home
 #     /var/lib/<user>, 0700 unless another part reads it;
 #   - its own hardening: what the part declares (capabilities, writable
@@ -91,9 +92,13 @@ let
   errors =
     lib.concatMap (
       p:
-      lib.optional (p.comp.runtime != "host-install")
-        "bnox: separate part \"${p.thing}.${p.component}\" must be host-install (container parts: not in v0.4.0)"
-      ++ lib.optional (p.comp.execStart == null) "bnox: separate part \"${p.thing}.${p.component}\" requires execStart"
+      # v0.5.0 (D009): container parts run rootless as their own user
+      # (modules/things/runtimes/container.nix); a container part's
+      # capabilities would mean nothing, so it may not ask for any
+      lib.optional (p.comp.runtime == "host-install" && p.comp.execStart == null)
+        "bnox: separate part \"${p.thing}.${p.component}\" requires execStart"
+      ++ lib.optional (p.comp.runtime == "container" && p.comp.partHardening.capabilities != [ ])
+        "bnox: separate container part \"${p.thing}.${p.component}\" asks for capabilities (container parts get none)"
     ) parts
     ++ lib.concatMap (
       thing:
@@ -169,7 +174,10 @@ let
       slot = "${p.thing}/${s}";
       inherit (p) thing serviceName;
     }) (p.slots ++ lib.optional p.nats "nats_seed_${p.actor}")
-  ) parts;
+  ) hostParts;
+
+  # container parts' units and slots: modules/things/runtimes/container.nix
+  hostParts = builtins.filter (p: p.comp.runtime == "host-install") parts;
 in
 {
   config = {
@@ -178,7 +186,7 @@ in
       message = m;
     }) errors;
 
-    systemd.services = builtins.listToAttrs (map (p: lib.nameValuePair p.serviceName (service p)) parts);
+    systemd.services = builtins.listToAttrs (map (p: lib.nameValuePair p.serviceName (service p)) hostParts);
 
     users.users = builtins.listToAttrs (
       map (

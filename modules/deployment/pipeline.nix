@@ -1,5 +1,6 @@
 { lib, config, pkgs, ... }:
 let
+  images = import ./images.nix { inherit lib pkgs config; };
   natsCli = pkgs.natscli;
 
   pythonWithNats = pkgs.python3.withPackages (ps: [ ps.nats-py ]);
@@ -136,28 +137,12 @@ let
       let
         name = thing.name;
         comps = thing.compNames;
-        imageRefs = lib.concatMapStringsSep " " (comp: "${name}-${comp}:current") comps;
-        rootless = thing.rootless && config.virtualisation.oci-containers.backend == "podman";
-        # v0.5.0 rootless (D009 point 2): a gc-rooted link the container unit
-        # loads as the thing's user (as in pinned.nix)
-        buildLoop = if rootless then lib.concatMapStringsSep "\n" (
-          comp:
-          ''
-            ${pkgs.nix}/bin/nix build --out-link "$imgdir/${comp}-$sha" "/srv/${name}#images.${pkgs.stdenv.hostPlatform.system}.${comp}" || fail "nix build ${comp} failed"
-            ln -sfn "${comp}-$sha" "$imgdir/${comp}.current" || fail "link ${comp} failed"
-          ''
-        ) comps else lib.concatMapStringsSep "\n" (
-          comp:
-          ''
-            imgpath=$(${pkgs.nix}/bin/nix build --no-link --print-out-paths "/srv/${name}#images.${pkgs.stdenv.hostPlatform.system}.${comp}") || fail "nix build ${comp} failed"
-            if [ -x "$imgpath" ]; then
-              loaded=$("$imgpath" | ${pkgs.podman}/bin/podman load 2>/dev/null | awk '/Loaded image/ {print $3}') || fail "podman load ${comp} failed"
-            else
-              loaded=$(${pkgs.podman}/bin/podman load < "$imgpath" 2>/dev/null | awk '/Loaded image/ {print $3}') || fail "podman load ${comp} failed"
-            fi
-            ${pkgs.podman}/bin/podman tag "$loaded" "${name}-${comp}:current" || fail "podman tag ${comp} failed"
-          ''
-        ) comps;
+        buildLoop = images.buildLoop {
+          inherit name comps;
+          ref = comp: "/srv/${name}#images.${pkgs.stdenv.hostPlatform.system}.${comp}";
+          rev = "$sha";
+        };
+        rootfulRefs = images.rootfulRefs name comps;
         # D-017 §1: the manifest is evaluated from `source` (a locked flake
         # input); the code is built from /srv/<name>. Warn when they disagree —
         # the host repo's lock needs bumping and a rebuild for .bnox/ changes.
@@ -167,12 +152,7 @@ let
             echo "bnox: WARNING ${name}: /srv/${name}/.bnox differs from the evaluated manifest (${manifestDir}); bump the host repo's lock for this thing and rebuild" >&2
           fi
         '';
-        restartLoop = lib.concatMapStringsSep "\n" (
-          comp:
-          ''
-            systemctl restart "podman-${name}-${comp}" || fail "restart podman-${name}-${comp} failed"
-          ''
-        ) comps;
+        restartLoop = images.restartLoop name comps;
       in
       lib.nameValuePair "${name}-build" {
         after = [ "network.target" ];
@@ -187,9 +167,7 @@ let
           pkgs.diffutils
         ];
         # G22: nix's fetcher cache under ProtectHome=read-only is unwritable
-        # v0.5.0 rootless: the build's cache stays out of the thing's own
-        # ~/.cache, which the thing's podman uses
-        environment.XDG_CACHE_HOME = if thing.rootless && config.virtualisation.oci-containers.backend == "podman" then "/var/lib/${name}/images/.cache" else "/var/lib/${name}/.cache";
+        environment.XDG_CACHE_HOME = images.cacheDir name comps;
         serviceConfig = {
           Type = "oneshot";
           User = "root";
@@ -199,7 +177,7 @@ let
           ProtectSystem = "strict";
           ProtectHome = "read-only";
           # G24: podman's runtime locks + short-name alias cache; G31: nix build logs
-          ReadWritePaths = "/srv/${name} /var/lib/${name} /var/lib/containers /nix/var/nix /nix/var/log/nix /run/lock /run/libpod /run/containers /var/cache/containers";
+          ReadWritePaths = "/srv/${name} /var/lib/${name} -/var/lib/bnox/images /var/lib/containers /nix/var/nix /nix/var/log/nix /run/lock /run/libpod /run/containers /var/cache/containers";
           IPAddressDeny = "any";
           IPAddressAllow = "127.0.0.0/8 ::1";
         };
@@ -212,16 +190,15 @@ let
           sha=$(${pkgs.git}/bin/git -c safe.directory=/srv/${name} -C /srv/${name} rev-parse HEAD) || fail "rev-parse failed"
           imgdir=/var/lib/${name}/images
           mkdir -p "$imgdir" || fail "mkdir images failed"
-          chmod 0755 "$imgdir" || fail "chmod images failed"
           ${driftCheck}
           ${buildLoop}
           ${natsCli}/bin/nats pub "host.deploy.${name}.built" "{\"thing\":\"${name}\",\"sha\":\"$sha\"}" >/dev/null 2>&1 || fail "nats publish built failed"
-          ${lib.optionalString (!rootless) ''
+          ${lib.optionalString (rootfulRefs != [ ]) ''
           tarpath="$imgdir/$sha.tar"
           # G25: podman save cannot overwrite an existing archive (same-sha rebuild);
           # remove only this sha's tar — older tars are the rollback set (D-011)
           rm -f "$tarpath"
-          ${pkgs.podman}/bin/podman save -o "$tarpath" ${imageRefs} || fail "podman save failed"
+          ${pkgs.podman}/bin/podman save -o "$tarpath" ${lib.concatStringsSep " " rootfulRefs} || fail "podman save failed"
           ''}
           ${restartLoop}
           ${natsCli}/bin/nats pub "host.deploy.${name}.deployed" "{\"thing\":\"${name}\",\"sha\":\"$sha\"}" >/dev/null 2>&1 || true
