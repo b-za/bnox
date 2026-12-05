@@ -2,7 +2,9 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
-## v0.5.1 (unreleased)
+## v0.5.1 (2026-12-05)
+
+Proven on bgtest (bnox-bg S079) as v0.5.1-rc.1: the fixture `sandbox_probe`'s container part reaches only its listed loopback port, runs as image uid 1000 = its own user, and its files land in the reading group, read by the front; the unpinned build runs end to end; a rootless unit without an image is skipped; bnox_id moved to the new storage; `agenthub-validate` PASS and `bnox-validate` 14,911 checks passed, before and after a reboot. `{thing}` is proved by evaluation only.
 
 A container part's sandbox and per-name things (bnox D010, D011; bza's ruling in bnox-agent 4A5G, approved in bnox-bg S079). Based on v0.5.0. See `manual/traffic.md`.
 
