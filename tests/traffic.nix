@@ -1,0 +1,107 @@
+# Evaluation tests for v0.5.0's traffic (bnox D009): rootless containers,
+# outbound per actor and the lockdown. `nix flake check` builds
+# checks.<linux>.traffic. Evaluated only: nothing runs.
+{ nixpkgs, bnoxModule, system }:
+let
+  lib = nixpkgs.lib;
+  fx = ../fixtures;
+
+  host =
+    extra:
+    nixpkgs.lib.nixosSystem {
+      inherit system;
+      modules = [
+        bnoxModule
+        {
+          networking.hostName = "traffic-test";
+          system.stateVersion = "26.05";
+          fileSystems."/" = { device = "/dev/null"; fsType = "ext4"; };
+          boot.loader.grub.enable = false;
+          bnox.nats.root = "test";
+          bnox.things.box = { enable = true; source = "${fx}/traffic/box"; components.main = { }; };
+          bnox.things.oldbox = { enable = true; source = "${fx}/traffic/box"; components.main = { }; rootless = false; };
+          bnox.things.egress_probe = { enable = true; source = "${fx}/egress-probe"; components.main = { }; };
+          bnox.things.agentbox = {
+            enable = true;
+            source = "${fx}/broker/agentbox";
+            components.proxy = { };
+            components.sandbox = { instances = [ "kiem" ]; outbound = [ "api.anthropic.com" ]; };
+          };
+          bnox.outbound.grants = {
+            box = [ "example.com" ]; # covers api., not smtp.:465
+            egress_probe = [ "github.com" ];
+            kiem = [ "any" ];
+          };
+          bnox.egress.allow = [ { user = "caddy"; ports = [ 443 ]; } { group = "nixbld"; ports = [ 443 ]; } ];
+        }
+        extra
+      ];
+    };
+
+  good = (host { }).config;
+  bad = (host { bnox.outbound.grants.nobody = [ "x.com" ]; }).config;
+
+  bnoxErrors = c: map (a: a.message) (builtins.filter (a: !a.assertion && lib.hasPrefix "bnox" a.message) c.assertions);
+  anyMsg = c: frag: lib.any (m: lib.hasInfix frag m) (bnoxErrors c);
+  warns = frag: lib.any (w: lib.hasInfix frag w) good.warnings;
+  has = l: x: builtins.elem x l;
+  out = good.bnox.egress.computed;
+  actor = n: lib.findFirst (a: a.actor == n) null out.actors;
+  rules = out.rulesText;
+
+  box = good.systemd.services."podman-box-main";
+  boxCtr = good.virtualisation.oci-containers.containers."box-main";
+  oldCtr = good.virtualisation.oci-containers.containers."oldbox-main";
+  probe = good.systemd.services."egress_probe-main";
+  kiem = good.systemd.services."agentbox-sandbox-kiem";
+
+  expectations = {
+    "good host: no bnox errors" = bnoxErrors good == [ ];
+    # rootless containers (D009 point 2)
+    "rootless: podman runs as the thing's user" = boxCtr.podman.user == "box" && box.serviceConfig.User == "box";
+    "rootless: the thing's user lingers, with subordinate ids" = good.users.users.box.linger && good.users.users.box.autoSubUidGidRange;
+    "rootless: slots as credentials, files stay root-only" =
+      has box.serviceConfig.LoadCredential "token:/var/lib/bnox/secrets/box/token"
+      && has boxCtr.environmentFiles "/run/credentials/podman-box-main.service/token";
+    "rootless: bnox's runtime dir, cgroupfs" = box.environment.XDG_RUNTIME_DIR == "/run/bnox/rootless/box" && box.environment ? CONTAINERS_CONF_OVERRIDE;
+    "rootless: no private mount namespace (G167)" = !(box.serviceConfig ? ProtectSystem) && !(box.serviceConfig ? ReadWritePaths);
+    "rootless: still the cgroup's IP rules" = box.serviceConfig.IPAddressDeny == "any";
+    "rootless: the image is loaded as the user before start" = lib.hasInfix "bnox-load-box-main" box.preStart;
+    "rootful when the host says so" = !(oldCtr ? podman && oldCtr.podman != null && oldCtr.podman.user != "root") && has oldCtr.environmentFiles "/var/lib/bnox/secrets/oldbox/token";
+    "rootful thing: no lingering" = good.users.users.oldbox.linger != true;
+    # outbound per actor (D009 point 1)
+    "overlap: a parent domain covers a subdomain" = has (actor "box").granted "api.example.com:443";
+    "overlap: a named port the host did not grant is dropped" = has (actor "box").dropped "smtp.example.com:465";
+    "overlap: dropped asks are warned" = warns "box asks for outbound the host does not grant: smtp.example.com:465";
+    "overlap: a thing's \"any\" is not needed for the host's narrower list" = (actor "egress_probe").granted == [ "github.com:443" "api.github.com:443" ];
+    "a part is its own actor (kiem), host any + part's list" = has (actor "kiem").granted "api.anthropic.com:443";
+    "each proxied actor has its own proxy user and unit" =
+      good.users.users ? "bnox-out-box" && good.systemd.services ? "bnox-out-box" && good.systemd.services ? "bnox-out-kiem";
+    "ports: in actor order from the base" = out.ports == { box = 18100; egress_probe = 18101; kiem = 18102; };
+    "a host-install unit learns its proxy" = probe.environment.HTTPS_PROXY == "http://127.0.0.1:18101";
+    "a part's unit learns its proxy" = kiem.environment.HTTPS_PROXY == "http://127.0.0.1:18102";
+    "a rootless container reaches its proxy through slirp" = boxCtr.environment.HTTPS_PROXY == "http://10.0.2.2:18100";
+    "rootful thing gets no proxy" = !(oldCtr.environment ? HTTPS_PROXY);
+    "nft: a proxy port serves only its actor's user" = lib.hasInfix "tcp dport 18100 meta skuid != \"box\" drop" rules;
+    "nft: a proxy user reaches its granted ports" = lib.hasInfix "meta skuid \"bnox-out-box\" tcp dport { 443 } accept" rules;
+    "nft: actors' users send nothing off the host" =
+      lib.all (u: lib.hasInfix "meta skuid \"${u}\" drop" rules) [ "box" "egress_probe" "agentbox-kiem" "agentbox" ];
+    "nft: a rootful thing's user is not confined (its traffic is root's)" = !(lib.hasInfix "meta skuid \"oldbox\" drop" rules);
+    "nft: the host's list, then the lockdown" =
+      lib.hasInfix "meta skgid \"nixbld\" meta l4proto { tcp, udp } th dport { 443 } accept" rules && lib.hasInfix "\ndrop\n" rules;
+    "nft: root is never confined" = lib.hasInfix "meta skuid 0 accept" rules;
+    "bad host: a grant for no actor is refused" = anyMsg bad "bnox.outbound.grants.nobody: no thing or separate part is that actor";
+  };
+
+  failed = builtins.attrNames (lib.filterAttrs (_: ok: !ok) expectations);
+  pkgs = nixpkgs.legacyPackages.${system};
+in
+{
+  inherit expectations failed;
+  check = pkgs.runCommand "bnox-traffic-eval" { } (
+    if failed == [ ] then
+      "echo ${toString (builtins.length (builtins.attrNames expectations))} expectations hold > $out"
+    else
+      "echo 'bnox traffic eval: failed:' ${lib.escapeShellArgs failed} >&2; exit 1"
+  );
+}

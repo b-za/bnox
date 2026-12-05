@@ -20,6 +20,8 @@ let
         hardening.network.nats = lib.mkDefault (manifest.nats or false);
         # v0.4.0 (bnox D008): the thing's space on the broker's grammar
         space = lib.mkDefault (manifest.space or null);
+        # v0.5.0 (bnox D009): the thing's outbound destinations
+        outbound = lib.mkDefault (manifest.outbound or [ ]);
       };
     };
 
@@ -49,6 +51,7 @@ let
         partHardening = lib.mkDefault (comp.hardening or { });
         reads = lib.mkDefault (comp.reads or [ ]);
         own = lib.mkDefault (comp.own or { });
+        outbound = lib.mkDefault (comp.outbound or [ ]);
       };
     };
 

@@ -47,6 +47,12 @@ let
           type = lib.types.nullOr lib.types.str;
           default = null;
         };
+        # v0.5.0 (D009 point 1): a separate part's own outbound, as it
+        # declares it (modules/things/outbound.nix)
+        outbound = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+        };
         # v0.4.0 (bnox D008, bnox-bg D636): a separate part has its own
         # user, hardening and actor (modules/things/parts.nix)
         separate = lib.mkOption {
@@ -158,6 +164,12 @@ let
           type = lib.types.bool;
           default = true;
         };
+        # v0.5.0 (D009 point 1): the destinations the thing declares in its
+        # manifest (`outbound`); the host's ceiling is bnox.outbound.grants
+        outbound = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+        };
         components = lib.mkOption {
           type = lib.types.attrsOf (lib.types.submoduleWith {
             modules = [ componentSubmodule loader.componentSubmodule ];
@@ -266,6 +278,7 @@ in
     ./user.nix
     ./pins.nix
     ./parts.nix
+    ./outbound.nix
     ./shapes/default.nix
     ./runtimes/default.nix
     loader.topLevel

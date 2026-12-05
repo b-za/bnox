@@ -91,6 +91,13 @@
             system = sys;
             bnoxModule = self.nixosModules.bnox;
           }).check;
+        # v0.5.0: rootless containers, outbound per actor, the lockdown (bnox D009)
+        traffic =
+          (import ./tests/traffic.nix {
+            inherit nixpkgs;
+            system = sys;
+            bnoxModule = self.nixosModules.bnox;
+          }).check;
       });
     };
 }
