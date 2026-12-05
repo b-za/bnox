@@ -137,7 +137,16 @@ let
         name = thing.name;
         comps = thing.compNames;
         imageRefs = lib.concatMapStringsSep " " (comp: "${name}-${comp}:current") comps;
-        buildLoop = lib.concatMapStringsSep "\n" (
+        rootless = thing.rootless && config.virtualisation.oci-containers.backend == "podman";
+        # v0.5.0 rootless (D009 point 2): a gc-rooted link the container unit
+        # loads as the thing's user (as in pinned.nix)
+        buildLoop = if rootless then lib.concatMapStringsSep "\n" (
+          comp:
+          ''
+            ${pkgs.nix}/bin/nix build --out-link "$imgdir/${comp}-$sha" "/srv/${name}#images.${pkgs.stdenv.hostPlatform.system}.${comp}" || fail "nix build ${comp} failed"
+            ln -sfn "${comp}-$sha" "$imgdir/${comp}.current" || fail "link ${comp} failed"
+          ''
+        ) comps else lib.concatMapStringsSep "\n" (
           comp:
           ''
             imgpath=$(${pkgs.nix}/bin/nix build --no-link --print-out-paths "/srv/${name}#images.${pkgs.stdenv.hostPlatform.system}.${comp}") || fail "nix build ${comp} failed"
@@ -178,7 +187,9 @@ let
           pkgs.diffutils
         ];
         # G22: nix's fetcher cache under ProtectHome=read-only is unwritable
-        environment.XDG_CACHE_HOME = "/var/lib/${name}/.cache";
+        # v0.5.0 rootless: the build's cache stays out of the thing's own
+        # ~/.cache, which the thing's podman uses
+        environment.XDG_CACHE_HOME = if thing.rootless && config.virtualisation.oci-containers.backend == "podman" then "/var/lib/${name}/images/.cache" else "/var/lib/${name}/.cache";
         serviceConfig = {
           Type = "oneshot";
           User = "root";
@@ -201,14 +212,17 @@ let
           sha=$(${pkgs.git}/bin/git -c safe.directory=/srv/${name} -C /srv/${name} rev-parse HEAD) || fail "rev-parse failed"
           imgdir=/var/lib/${name}/images
           mkdir -p "$imgdir" || fail "mkdir images failed"
+          chmod 0755 "$imgdir" || fail "chmod images failed"
           ${driftCheck}
           ${buildLoop}
           ${natsCli}/bin/nats pub "host.deploy.${name}.built" "{\"thing\":\"${name}\",\"sha\":\"$sha\"}" >/dev/null 2>&1 || fail "nats publish built failed"
+          ${lib.optionalString (!rootless) ''
           tarpath="$imgdir/$sha.tar"
           # G25: podman save cannot overwrite an existing archive (same-sha rebuild);
           # remove only this sha's tar — older tars are the rollback set (D-011)
           rm -f "$tarpath"
           ${pkgs.podman}/bin/podman save -o "$tarpath" ${imageRefs} || fail "podman save failed"
+          ''}
           ${restartLoop}
           ${natsCli}/bin/nats pub "host.deploy.${name}.deployed" "{\"thing\":\"${name}\",\"sha\":\"$sha\"}" >/dev/null 2>&1 || true
         '';

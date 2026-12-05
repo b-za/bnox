@@ -40,6 +40,21 @@
       IPAddressAllow = lib.concatStringsSep " " ipAddressAllow;
     };
 
+  # v0.5.0 (D009 point 2): a rootless container's unit runs podman as the
+  # thing's user. No private mount namespace (ProtectSystem, ProtectHome,
+  # PrivateTmp, ReadWritePaths, ProtectKernelModules): the user namespace's
+  # pause process outlives the unit and later podman calls join its mounts,
+  # so a per-unit view goes stale on the next start (bnox-bg G167). The bounds here
+  # are the unprivileged user, its user namespace, and the cgroup's IP rules.
+  rootlessRunnerBundle =
+    { ipAddressAllow ? [ ] }:
+    {
+      RestrictAddressFamilies = "AF_UNIX AF_INET AF_INET6 AF_NETLINK";
+      ProtectClock = "true";
+      IPAddressDeny = "any";
+      IPAddressAllow = lib.concatStringsSep " " ipAddressAllow;
+    };
+
   overrideModule =
     { name, ... }:
     {

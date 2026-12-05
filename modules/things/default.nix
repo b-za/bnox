@@ -149,6 +149,15 @@ let
           type = lib.types.listOf lib.types.str;
           default = [ ];
         };
+        # v0.5.0 (D009 point 2): the thing's containers run rootless, as the
+        # thing's own user, so its traffic is told apart by user. A host
+        # setting, not the manifest's: a host turns it off for a thing whose
+        # host config still assumes root (root-owned state, root-only proxies)
+        # until that thing moves.
+        rootless = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+        };
         components = lib.mkOption {
           type = lib.types.attrsOf (lib.types.submoduleWith {
             modules = [ componentSubmodule loader.componentSubmodule ];

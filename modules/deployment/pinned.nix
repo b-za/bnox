@@ -52,7 +52,16 @@ let
       name = thing.name;
       dirPrefix = if thing.pin.dir == "." then "" else "${thing.pin.dir}/";
       manifestDir = "${thing.source}/.bnox";
-      buildLoop = lib.concatMapStringsSep "\n" (comp: ''
+      rootless = thing.rootless && config.virtualisation.oci-containers.backend == "podman";
+      # v0.5.0 rootless (D009 point 2): the image is not loaded here but kept
+      # as a gc-rooted link, images/<comp>.current; the container unit loads
+      # it into the thing's own storage, as the thing's user
+      buildLoop = if rootless then lib.concatMapStringsSep "\n" (comp: ''
+        ${pkgs.nix}/bin/nix build --out-link "$imgdir/${comp}-$rev" \
+          "git+file:///srv/${name}?ref=refs/tags/$tag&rev=$rev#images.${system}.${comp}" \
+          || fail "nix build ${comp} failed"
+        ln -sfn "${comp}-$rev" "$imgdir/${comp}.current" || fail "link ${comp} failed"
+      '') thing.compNames else lib.concatMapStringsSep "\n" (comp: ''
         imgpath=$(${pkgs.nix}/bin/nix build --no-link --print-out-paths \
           "git+file:///srv/${name}?ref=refs/tags/$tag&rev=$rev#images.${system}.${comp}") \
           || fail "nix build ${comp} failed"
@@ -82,7 +91,9 @@ let
         pkgs.diffutils
         pkgs.gnutar
       ];
-      environment.XDG_CACHE_HOME = "/var/lib/${name}/.cache";
+      # v0.5.0 rootless: the build's cache stays out of the thing's own
+        # ~/.cache, which the thing's podman uses
+        environment.XDG_CACHE_HOME = if thing.rootless && config.virtualisation.oci-containers.backend == "podman" then "/var/lib/${name}/images/.cache" else "/var/lib/${name}/.cache";
       serviceConfig = {
         Type = "oneshot";
         User = "root";
@@ -127,11 +138,14 @@ let
         ev synced "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true
         imgdir=/var/lib/${name}/images
         mkdir -p "$imgdir" || fail "mkdir images failed"
+        chmod 0755 "$imgdir" || fail "chmod images failed"
         ${buildLoop}
         ev built "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true
+        ${lib.optionalString (!rootless) ''
         tarpath="$imgdir/$rev.tar"
         rm -f "$tarpath"
         ${pkgs.podman}/bin/podman save -o "$tarpath" ${imageRefs} || fail "podman save failed"
+        ''}
         ${restartLoop}
         echo "$tag $rev" > ${stateDir}/deployed/${name}
         ev deployed "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true

@@ -6,9 +6,9 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** none
+**Current session:** [[261205092743-X2DD|bnox-bg J064: bnox v0.5.0, outbound and inbound per actor]]
 
-**Latest session:** [[261205080037-Y096|B2 of bnox-bg's J064: bnox v0.4.0, the broker]]
+**Latest session:** [[261205092743-X2DD|bnox-bg J064: bnox v0.5.0, outbound and inbound per actor]]
 
 **Open jobs:**
 

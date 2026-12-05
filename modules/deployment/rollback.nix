@@ -38,6 +38,17 @@ in
               | while IFS= read -r p; do
                   rm -f -- "$p" || true
                 done
+            # v0.5.0 rootless: the gc-rooted image links, <comp>-<rev>; keep
+            # each component's three newest and the one <comp>.current names
+            ${pkgs.findutils}/bin/find "$imgdir" -maxdepth 1 -type l ! -name '*.current' -printf '%T@ %f\n' \
+              | sort -rn \
+              | ${pkgs.gawk}/bin/awk '{ n = $2; sub(/-[0-9a-f]+$/, "", n); if (++seen[n] > 3) print $2 }' \
+              | while IFS= read -r f; do
+                  for cur in "$imgdir"/*.current; do
+                    [ "$(readlink "$cur" 2>/dev/null)" = "$f" ] && continue 2
+                  done
+                  rm -f -- "$imgdir/$f" || true
+                done
           done
         '';
       };
