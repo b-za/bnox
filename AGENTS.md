@@ -6,19 +6,19 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** [[261205092743-X2DD|bnox-bg J064: bnox v0.5.0, outbound and inbound per actor]]
+**Current session:** none
 
 **Latest session:** [[261205092743-X2DD|bnox-bg J064: bnox v0.5.0, outbound and inbound per actor]]
 
 **Open jobs:**
 
-- [[261205120200-J004|J004]] — `open`
+- none
 
-**Handover** (from [[261205080037-Y096|B2 of bnox-bg's J064: bnox v0.4.0, the broker]]):
+**Handover** (from [[261205092743-X2DD|bnox-bg J064: bnox v0.5.0, outbound and inbound per actor]]):
 
-Worked from bnox-bg (its session S077 holds the full handover).
-1. [[261205120200-J004|J004]], v0.5.0 per [[261205120100-7QXN|D009]]: rootless podman for one bgtest thing first; then per-actor outbound (a proxy per actor, nftables per user, the lockdown on), separate container parts, inbound routes; prove on bgtest, `v0.5.0-rc.N`, then `v0.5.0`.
-2. Send bnox-agent v0.5.0's manifest keys.
+Worked from bnox-bg (its session S078 holds the full handover).
+1. Nothing open in bnox for J064 now; kiem's first deploy (bnox-agent) and bnox-bg's Phase C use v0.5.0 as it is. Fixes are new releases.
+2. Possible next release: egress and inbound probes in `bnox-validate`.
 
 ## Orientation
 
