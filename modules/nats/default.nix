@@ -1237,6 +1237,31 @@ in
 
       services.nats.settings.host = lib.mkDefault "127.0.0.1";
       users.groups = builtins.listToAttrs (map (p: lib.nameValuePair (personGroup p) { }) shellPersons);
+      # D038 point 3: a person's login shell sends as them; bnox-as runs one
+      # command as one of their modes
+      environment.extraInit = lib.mkIf (shellPersons != [ ]) ''
+        case "$(id -un 2>/dev/null)" in
+        ${lib.concatMapStrings (p: ''
+          ${p})
+            export NATS_URL=nats://127.0.0.1:4222 BNOX_NATS_ROOT=${root} BNOX_NATS_ACTOR=${p} \
+              BNOX_NATS_INBOX=${root}.inbox.${p} NATS_NKEY=${seedPath p} ;;
+        '') shellPersons}
+        esac
+      '';
+      environment.systemPackages = lib.optional (shellPersons != [ ]) (pkgs.writeShellApplication {
+        name = "bnox-as";
+        runtimeInputs = [ pkgs.coreutils ];
+        text = ''
+          if [ $# -lt 2 ]; then echo "usage: bnox-as <mode> <command…>   (runs the command as <you>_<mode>)" >&2; exit 2; fi
+          mode=$1; shift
+          actor="$(id -un)_$mode"
+          seed=${stateDir}/$actor.seed
+          if [ ! -r "$seed" ]; then echo "bnox-as: you hold no key for $actor (a mode the identity packet gives you, not held by a thing)" >&2; exit 1; fi
+          export NATS_URL=nats://127.0.0.1:4222 BNOX_NATS_ROOT=${root} BNOX_NATS_ACTOR="$actor" \
+            BNOX_NATS_INBOX="${root}.inbox.$actor" NATS_NKEY="$seed"
+          exec "$@"
+        '';
+      });
       users.users = builtins.listToAttrs (map (p: lib.nameValuePair p { extraGroups = [ (personGroup p) ]; }) shellPersons);
       # D015: the file store is the host's fixed storeMax
       services.nats.settings.jetstream.max_file_store = lib.mkIf (cfg.storeMax != null) (parseSize cfg.storeMax);

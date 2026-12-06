@@ -179,6 +179,10 @@ let
     "packet: a person who is a host user reads their own seed, through a group of their own" =
       ids.bh.readers == "bnox-person-bh" && ids.antonie.readers == null
       && good.users.groups ? "bnox-person-bh" && builtins.elem "bnox-person-bh" good.users.users.bh.extraGroups;
+    "a person's shell sends as them; bnox-as for modes (D038)" =
+      lib.hasInfix "BNOX_NATS_ACTOR=bh" good.environment.extraInit
+      && lib.hasInfix "NATS_NKEY=/var/lib/bnox/nats/bh.seed" good.environment.extraInit
+      && lib.any (p: (p.name or "") == "bnox-as") good.environment.systemPackages;
     "every seed's reader group exists (rc.2's keygen failure)" =
       lib.all (g: good.users.groups ? ${g}) (lib.unique (builtins.filter (r: r != null) (map (i: i.readers) (builtins.attrValues ids))));
     "packet: \"own\" fills the person's orgs" =

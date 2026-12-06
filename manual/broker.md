@@ -80,7 +80,7 @@ bnox.nats = {
 };
 ```
 
-- **Actors**: things and their parts register themselves (type `thing` or `agent`), persons and their modes come from bnox_id's packet ([identity.md](./identity.md)), and `bnox.nats.actors` holds host services only. `ops` (platform work: `$JS.API.>` and the contracts bucket), `bnox-store`, each thing's `bnox-deploy-<thing>` and, with the echo fixture, `bnox-validate` are bnox's own. Actor names are one flat namespace.
+- **Actors**: things and their parts register themselves (type `thing` or `agent`), persons and their modes come from bnox_id's packet ([identity.md](./identity.md)), and `bnox.nats.actors` holds host services only. `ops` (platform work: `$JS.API.>` and the contracts bucket), `bnox-store`, each thing's `bnox-deploy-<thing>` and, with the echo fixture, `bnox-validate` are bnox's own. Actor names are one flat namespace. As `ops` on a root shell, natscli needs `--inbox-prefix <root>.inbox.ops` (its only inbox) and `NATS_NKEY=/var/lib/bnox/nats/ops.seed`.
 - **Grants** fill an offer's `{actor}` and `{org}`. An org must be in the grantee's packet orgs; `"own"` and `"*"` mean all of them; `"-"` is no org (D025). One grant per offer per actor; its name is `<owner>.<offer>`.
 
 ## Storage (D015)
