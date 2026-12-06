@@ -55,10 +55,8 @@
 
       hardware = { };
 
-      fixtures = {
-        demo-thing = ./fixtures/demo-thing;
-        mock-daemon = ./fixtures/mock-daemon;
-      };
+      # v0.6.0 (D023, D026): fixtures are enabled with bnox.fixtures.<name>,
+      # built from bnox's own source; no fixture paths for a host to set
 
       lib = import ./lib/default.nix { lib = nixpkgs.lib; };
 

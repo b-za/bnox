@@ -22,7 +22,7 @@ let
           bnox.identity.packet = "${fx}/traffic/packet.json";
           bnox.things.box = { enable = true; fixture = true; source = "${fx}/traffic/box"; components.main = { }; };
           bnox.things.oldbox = { enable = true; fixture = true; source = "${fx}/traffic/box"; components.main.ingressPort = 18201; rootless = false; };
-          bnox.things.egress_probe = { enable = true; fixture = true; source = "${fx}/egress-probe"; components.main = { }; };
+          bnox.fixtures.egress-probe.enable = true;
           bnox.things.agentbox = {
             enable = true;
             fixture = true; source = "${fx}/broker/agentbox";
@@ -77,6 +77,7 @@ let
     };
 
   good = (host { }).config;
+  fx2 = (host { bnox.fixtures.sandbox-probe.enable = true; }).config;
   web = good.virtualisation.oci-containers.containers.decl-web // { serviceConfig = good.systemd.services.podman-decl-web.serviceConfig; };
   job = good.systemd.services.decl-job;
   envBad = (host { bnox.things.decl.env.NOPE = "x"; }).config;
@@ -123,6 +124,11 @@ let
   zedPort = toString out.ports.zed;
 
   expectations = {
+    "fixtures: the sandbox probe from bnox, its image linked for its unit" =
+      fx2.bnox.things.sandbox_probe.fixture
+      && lib.any (r: lib.hasPrefix "L+ /var/lib/bnox/images/sandbox_probe/sbx.current - - - - /nix/store/" r) fx2.systemd.tmpfiles.rules
+      && fx2.systemd.services ? "podman-sandbox_probe-sbx-probe";
+    "fixtures: the egress probe from bnox's source" = good.bnox.things.egress_probe.fixture && lib.hasSuffix "-egress-probe" good.bnox.things.egress_probe.source;
     "small fixes: podman's folders from the first boot (G164)" =
       lib.all (r: has good.systemd.tmpfiles.rules r) [ "d /run/containers 0700 root root -" "d /run/libpod 0711 root root -" "d /var/cache/containers 0700 root root -" ];
     "small fixes: a rootless stop is not a failure" = good.systemd.services.podman-box-main.serviceConfig.SuccessExitStatus == "143 137";
