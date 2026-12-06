@@ -15,9 +15,8 @@
 # evaluation. An offer's cells carry {actor} and {org} in those slots; the
 # host's grant fills them, so an actor only ever acts as itself.
 #
-# The legacy path (bnox-bg D635): `bnox.nats.legacy.<name>` is a
-# host-written identity with absolute subjects, for owners not yet on the
-# grammar; it may also replace one of bnox's service identities (D637).
+# v0.6.0 (bnox D012 item 6): the legacy path is gone; every NATS thing
+# declares a space.
 #
 # Runtime: bnox-nats-keygen (one seed per identity, never regenerated,
 # kept in /var/lib/bnox/nats) → bnox-nats-auth (auth.json from the computed
@@ -223,25 +222,20 @@ let
     ) grammarThings
   );
 
-  # each thing's deploy unit publishes its deploy events: pinned things'
-  # in the host space; the unpinned pipeline keeps 0/3's host.deploy.*
-  # subjects (its own wire, unchanged in v0.4.0)
+  # each pinned thing's build unit publishes its deploy events in the host
+  # space (the unpinned pipeline's host.deploy.* went in v0.6.0)
   deployActors = builtins.listToAttrs (
     map (
       t:
       lib.nameValuePair "bnox-deploy-${t.name}" {
         type = "host";
-        readers = t.name; # the unpinned pipeline's sync runs as the thing user
+        readers = null; # the build unit runs as root
         owner = "host";
         own = {
           publish = [ "event.bnox-deploy-${t.name}.-.host.deploy.${t.name}.>" ];
           subscribe = [ ];
         };
         consume = [ ];
-        extra = {
-          publish = [ "host.deploy.${t.name}.>" ];
-          subscribe = [ ];
-        };
       }
     ) enabledThingsList
   );
@@ -260,35 +254,6 @@ let
       extra = {
         publish = [ "$JS.API.>" ];
         subscribe = [ ];
-      };
-    };
-    # the unpinned pipeline (0/3, its wire unchanged)
-    bnox-webhook-receiver = {
-      type = "host";
-      readers = "bnox-webhook-receiver";
-      owner = "host";
-      own = {
-        publish = [ ];
-        subscribe = [ ];
-      };
-      consume = [ ];
-      extra = {
-        publish = [ "host.deploy.*.changed" ];
-        subscribe = [ ];
-      };
-    };
-    bnox-deploy-dispatcher = {
-      type = "host";
-      readers = null;
-      owner = "host";
-      own = {
-        publish = [ ];
-        subscribe = [ ];
-      };
-      consume = [ ];
-      extra = {
-        publish = [ ];
-        subscribe = [ "host.deploy.>" ];
       };
     };
   }
@@ -334,8 +299,8 @@ let
   grantErrors = lib.concatLists (
     lib.mapAttrsToList (
       actor: gs:
-      lib.optional (!(actors ? ${actor}) && !(cfg.legacy ? ${actor}))
-        "bnox: grants name \"${actor}\", which is no registered actor or legacy identity"
+      lib.optional (!(actors ? ${actor}))
+        "bnox: grants name \"${actor}\", which is no registered actor"
       ++ lib.concatMap (
         g:
         if !(owners ? ${g.owner}) then
@@ -382,24 +347,7 @@ let
       allowResponses = true;
     };
 
-  legacyIdentity =
-    name: l:
-    let
-      gs = map (grantCells name) (grantsOf name);
-    in
-    {
-      inherit (l) readers publishDeny;
-      path = "legacy";
-      inbox = "_INBOX";
-      publish = lib.unique (l.publish ++ lib.concatMap (g: g.publish) gs);
-      subscribe = lib.unique (l.subscribe ++ lib.concatMap (g: g.subscribe) gs);
-      allowResponses = false;
-    };
-
-  # the legacy path may replace one of bnox's service identities (D637)
-  identities =
-    lib.mapAttrs grammarIdentity (removeAttrs actors (builtins.attrNames cfg.legacy))
-    // lib.mapAttrs legacyIdentity cfg.legacy;
+  identities = lib.mapAttrs grammarIdentity actors;
 
   # ---- register checks --------------------------------------------------
   actorErrors =
@@ -439,12 +387,9 @@ let
         )
       ) cfg.actors
     )
-    # a grammar-less NATS thing needs a legacy identity
-    ++ map (
-      t: "bnox: thing \"${t.name}\" uses NATS but declares no space and has no bnox.nats.legacy.${t.name}"
-    ) (builtins.filter (t: t.space == null && !(cfg.legacy ? ${t.name})) natsThings)
-    ++ map (t: "bnox: thing \"${t.name}\" declares a space and also has a legacy identity") (
-      builtins.filter (t: cfg.legacy ? ${t.name}) grammarThings
+    # v0.6.0: a NATS thing declares a space (the legacy path is gone)
+    ++ map (t: "bnox: thing \"${t.name}\" uses NATS but declares no space in its .bnox") (
+      builtins.filter (t: t.space == null) natsThings
     );
 
   errors = ownerErrors ++ grantErrors ++ actorErrors;
@@ -488,28 +433,23 @@ let
   # ---- bnox-validate (bnox-bg D637 point 2) ------------------------------
   # Every allow pattern becomes one concrete probe subject (wildcards → the
   # token _bnox_validate_). Each identity is probed for refusal on every
-  # probe it is not allowed; acceptance only on its grammar cells that no
-  # stream stores (request, unstored splits) and outside the host's
-  # storedSubjects. Legacy identities get refusal probes only: bnox cannot
-  # know which of their subjects are stored or served. Infrastructure
-  # subjects ($JS.*, _INBOX*, inboxes) are not probed.
+  # probe it is not allowed, and for acceptance on its grammar cells that no
+  # stream stores (request, unstored splits). Infrastructure subjects
+  # ($JS.*, inboxes) are not probed.
   probeToken = "_bnox_validate_";
   concretize =
     p: lib.concatStringsSep "." (map (t: if isWild t then probeToken else t) (lib.splitString "." p));
   isInfra =
     p:
-    lib.hasPrefix "$" p || lib.hasPrefix "_INBOX" p || lib.hasPrefix "${root}.inbox." p || p == ">";
+    lib.hasPrefix "$" p || lib.hasPrefix "${root}.inbox." p || p == ">";
   probes = lib.unique (
     map concretize (
       builtins.filter (p: !(isInfra p)) (lib.concatMap (i: i.publish) (builtins.attrValues identities))
     )
   );
-  stored =
-    subj:
-    lib.any (s: lib.any (p: covers p subj) s.subjects) streams
-    || lib.any (p: covers p subj) cfg.validate.storedSubjects;
-  # a grammar subject: <root>.<kind>.… (an identity's old-shape extras, such
-  # as the unpinned pipeline's host.deploy.*, get refusal probes only)
+  stored = subj: lib.any (s: lib.any (p: covers p subj) s.subjects) streams;
+  # a grammar subject: <root>.<kind>.… (bnox's own extras, such as ops'
+  # $JS.API.>, get refusal probes only)
   onGrammar = subj: builtins.elem (builtins.elemAt (lib.splitString "." subj ++ [ "" "" ]) 1) kinds && lib.hasPrefix "${root}." subj;
   allowed = i: subj: lib.any (a: covers a subj) i.publish && !(lib.any (d: covers d subj) i.publishDeny);
   checks = lib.mapAttrs (
@@ -522,7 +462,7 @@ let
             inherit subject;
             expect = "reject";
           }
-        else if i.path == "grammar" && onGrammar subject && !(stored subject) then
+        else if onGrammar subject && !(stored subject) then
           {
             inherit subject;
             expect = "accept";
@@ -630,27 +570,6 @@ let
     };
   };
 
-  legacyModule = {
-    options = {
-      publish = lib.mkOption {
-        type = lib.types.listOf lib.types.str;
-        default = [ ];
-      };
-      publishDeny = lib.mkOption {
-        type = lib.types.listOf lib.types.str;
-        default = [ ];
-      };
-      subscribe = lib.mkOption {
-        type = lib.types.listOf lib.types.str;
-        default = [ ];
-      };
-      readers = lib.mkOption {
-        type = lib.types.nullOr lib.types.str;
-        default = null;
-      };
-    };
-  };
-
   grantModule = {
     options = {
       owner = lib.mkOption { type = lib.types.str; };
@@ -696,16 +615,6 @@ in
       type = lib.types.attrsOf (lib.types.listOf (lib.types.submodule grantModule));
       default = { };
       description = "grants.<actor> = [ { owner; offer; orgs; } ].";
-    };
-    legacy = lib.mkOption {
-      type = lib.types.attrsOf (lib.types.submodule legacyModule);
-      default = { };
-      description = "Host-written identities with absolute subjects (owners not yet on the grammar).";
-    };
-    validate.storedSubjects = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
-      default = [ ];
-      description = "Absolute subject patterns the host's own streams store (never accept-probed).";
     };
     streamMaxAgeDaysCap = lib.mkOption {
       type = lib.types.nullOr lib.types.int;

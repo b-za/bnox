@@ -6,5 +6,6 @@
     ./things/default.nix
     ./deployment/default.nix
     ./nats/default.nix
+    ./removed.nix
   ];
 }

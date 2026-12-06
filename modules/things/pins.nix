@@ -43,6 +43,17 @@ let
     };
   };
 
+  pinSource =
+    pin:
+    let
+      tree = builtins.fetchTree {
+        type = "git";
+        url = pin.url;
+        rev = pin.rev;
+        narHash = pin.narHash;
+      };
+    in
+    if pin.dir == "." then "${tree}" else "${tree}/${pin.dir}";
   pinsJson = if cfg.file == null then { things = { }; } else lib.importJSON cfg.file;
 in
 {
@@ -76,19 +87,7 @@ in
             description = "Set from the pins file: the thing's pinned release.";
           };
           # a pinned thing's manifest comes from its pinned commit
-          config.source = lib.mkIf (config.pin != null) (
-            lib.mkDefault (
-              let
-                tree = builtins.fetchTree {
-                  type = "git";
-                  url = config.pin.url;
-                  rev = config.pin.rev;
-                  narHash = config.pin.narHash;
-                };
-              in
-              if config.pin.dir == "." then "${tree}" else "${tree}/${config.pin.dir}"
-            )
-          );
+          config.source = lib.mkIf (config.pin != null) (lib.mkDefault (pinSource config.pin));
         }
       )
     );
@@ -96,8 +95,24 @@ in
 
   config = {
     bnox.things = lib.mapAttrs (_: pin: { pin = lib.mkDefault pin; }) (pinsJson.things or { });
-
-    assertions = [
+    # v0.6.0 (D023): every thing is pinned; its source comes from the pin
+    assertions = lib.concatLists (
+      lib.mapAttrsToList (
+        n: t:
+        lib.optional (t.enable && t.pin == null && !t.fixture) {
+          assertion = false;
+          message = "bnox: thing \"${n}\" is not pinned: every thing comes from a pinned release (bnox D023); add it to the pins file";
+        }
+        ++ lib.optional (t.enable && t.pin != null && t.fixture) {
+          assertion = false;
+          message = "bnox: thing \"${n}\" is pinned and marked as a fixture";
+        }
+        ++ lib.optional (t.enable && t.pin != null && t.source != pinSource t.pin) {
+          assertion = false;
+          message = "bnox: thing \"${n}\" sets source; it comes from the pin (bnox D023)";
+        }
+      ) config.bnox.things
+    ) ++ [
       {
         assertion = cfg.file == null || cfg.repoPath != null;
         message = "bnox: bnox.pins.file is set but bnox.pins.repoPath is not (the host reads the pins file from the host repo at deploy).";

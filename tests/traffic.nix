@@ -18,24 +18,24 @@ let
           fileSystems."/" = { device = "/dev/null"; fsType = "ext4"; };
           boot.loader.grub.enable = false;
           bnox.nats.root = "test";
-          bnox.things.box = { enable = true; source = "${fx}/traffic/box"; components.main = { }; };
-          bnox.things.oldbox = { enable = true; source = "${fx}/traffic/box"; components.main.ingressPort = 18201; rootless = false; };
-          bnox.things.egress_probe = { enable = true; source = "${fx}/egress-probe"; components.main = { }; };
+          bnox.things.box = { enable = true; fixture = true; source = "${fx}/traffic/box"; components.main = { }; };
+          bnox.things.oldbox = { enable = true; fixture = true; source = "${fx}/traffic/box"; components.main.ingressPort = 18201; rootless = false; };
+          bnox.things.egress_probe = { enable = true; fixture = true; source = "${fx}/egress-probe"; components.main = { }; };
           bnox.things.agentbox = {
             enable = true;
-            source = "${fx}/broker/agentbox";
+            fixture = true; source = "${fx}/broker/agentbox";
             components.proxy = { };
             components.sandbox = { instances = [ "kiem" ]; outbound = [ "api.anthropic.com" ]; };
           };
           bnox.things.pod = {
             enable = true;
-            source = "${fx}/traffic/pod";
+            fixture = true; source = "${fx}/traffic/pod";
             components.main = { };
             components.worker = { instances = [ "alice" "bob" ]; tighten.network = "none"; };
           };
           bnox.things.cell = {
             enable = true;
-            source = "${fx}/traffic/cell";
+            fixture = true; source = "${fx}/traffic/cell";
             components.front = { };
             components.sbx = { instances = [ "zed" ]; };
           };
@@ -191,6 +191,7 @@ let
 in
 {
   inherit expectations failed;
+  goodHost = host { };
   check = pkgs.runCommand "bnox-traffic-eval" { } (
     if failed == [ ] then
       "echo ${toString (builtins.length (builtins.attrNames expectations))} expectations hold > $out"

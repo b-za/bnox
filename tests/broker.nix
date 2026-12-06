@@ -18,15 +18,15 @@ let
           fileSystems."/" = { device = "/dev/null"; fsType = "ext4"; };
           boot.loader.grub.enable = false;
           bnox.nats.root = "test";
-          bnox.things.shop = { enable = true; source = "${fx}/shop"; components.main = { }; };
+          bnox.things.shop = { enable = true; fixture = true; source = "${fx}/shop"; components.main = { }; };
           bnox.things.agentbox = {
             enable = true;
-            source = "${fx}/agentbox";
+            fixture = true; source = "${fx}/agentbox";
             components.proxy = { };
             components.sandbox.instances = [ "kiem" ];
           };
-          bnox.things.p_kiem = { enable = true; source = "${fx}/persona"; components.main = { }; components.sandbox = { }; };
-          bnox.things.p_zed = { enable = true; source = "${fx}/persona"; components.main = { }; components.sandbox = { }; };
+          bnox.things.p_kiem = { enable = true; fixture = true; source = "${fx}/persona"; components.main = { }; components.sandbox = { }; };
+          bnox.things.p_zed = { enable = true; fixture = true; source = "${fx}/persona"; components.main = { }; components.sandbox = { }; };
           bnox.nats.host = {
             splits.command.echo = { };
             splits.event.echo = { };
@@ -50,11 +50,6 @@ let
               { owner = "shop"; offer = "buyer"; orgs = [ "bg" "speirs" ]; }
             ];
             kiem = [ { owner = "shop"; offer = "buyer"; orgs = [ "bg" ]; } ];
-            old = [ { owner = "host"; offer = "echo"; } ];
-          };
-          bnox.nats.legacy.old = {
-            publish = [ "agenthub.old.event.>" ];
-            subscribe = [ "_INBOX.>" ];
           };
         }
         extra
@@ -63,9 +58,18 @@ let
 
   good = (host { }).config;
   bad = (host {
-    bnox.things.rogue = { enable = true; source = "${fx}/rogue"; components.main = { }; };
+    bnox.things.rogue = { enable = true; fixture = true; source = "${fx}/rogue"; components.main = { }; };
     bnox.nats.actors.shop.type = "agent"; # a duplicate across types
   }).config;
+
+  # v0.6.0: the removed options and an unpinned thing
+  removed = (host {
+    bnox.nats.legacy.old.publish = [ "agenthub.old.>" ];
+    bnox.nats.validate.storedSubjects = [ "agenthub.x.>" ];
+    bnox.things.loose = { enable = true; source = "${fx}/shop"; components.main = { }; };
+  }).config;
+  allErrors = c: map (a: a.message) (builtins.filter (a: !a.assertion) c.assertions);
+  anyErr = c: frag: lib.any (m: lib.hasInfix frag m) (allErrors c);
 
   bnoxErrors = c: map (a: a.message) (builtins.filter (a: !a.assertion && lib.hasPrefix "bnox" a.message) c.assertions);
   ids = good.bnox.nats.computed.identities;
@@ -95,8 +99,6 @@ let
       == [ "test.event.*.*.shop.journal" "test.event.*.*.shop.journal.>" ];
     "ops: platform cells only, never >" = ids.ops.publish == [ "$JS.API.>" ] && !(has ids.ops.subscribe ">");
     "deploy unit: its events in the host space" = has ids.bnox-deploy-shop.publish "test.event.bnox-deploy-shop.-.host.deploy.shop.>";
-    "legacy identity kept as written, plus its grants" =
-      has ids.old.publish "agenthub.old.event.>" && has ids.old.publish "test.command.old.-.host.echo.>" && ids.old.path == "legacy";
     "kiem (instance) is an agent actor" = good.bnox.nats.partActors.kiem.type == "agent";
     "kiem gets only its grant, nothing on tamper" =
       has ids.kiem.publish "test.command.kiem.bg.shop.main.buy" && !(lib.any (p: lib.hasInfix "tamper" p) ids.kiem.publish);
@@ -115,7 +117,13 @@ let
       !(lib.any (c: c.expect == "accept" && lib.hasPrefix "test.command." c.subject) (lib.concatLists (builtins.attrValues good.bnox.nats.computed.checks)));
     "validate: an accept probe on a request cell" =
       lib.any (c: c.expect == "accept" && lib.hasPrefix "test.request.che.bg.shop.price." c.subject) good.bnox.nats.computed.checks.che;
-    "validate: legacy identities get refusal probes only" = lib.all (c: c.expect == "reject") good.bnox.nats.computed.checks.old;
+    "v0.6.0: bnox.nats.legacy is refused" = anyErr removed "bnox.nats.legacy";
+    "v0.6.0: storedSubjects is refused" = anyErr removed "storedSubjects";
+    "v0.6.0: an unpinned thing is refused" = anyErr removed "thing \"loose\" is not pinned";
+    "v0.6.0: no unpinned pipeline units" =
+      !(good.systemd.services ? "bnox-webhook-receiver") && !(good.systemd.services ? "bnox-deploy-dispatcher") && !(good.systemd.services ? "shop-sync");
+    "v0.6.0: no pipeline actors" = !(ids ? "bnox-webhook-receiver") && !(ids ? "bnox-deploy-dispatcher");
+    "v0.6.0: a deploy actor publishes only its grammar events" = ids.bnox-deploy-shop.publish == [ "test.event.bnox-deploy-shop.-.host.deploy.shop.>" ];
     "bad host: a cell outside the space is refused" = anyMsg bad "is outside rogue's space";
     "bad host: an offer without {actor} and {org} is refused" = anyMsg bad "without {actor} and {org}";
     "bad host: an undeclared split is refused" = anyMsg bad "does not declare under command";
@@ -127,6 +135,7 @@ let
 in
 {
   inherit expectations failed;
+  goodHost = host { };
   check = pkgs.runCommand "bnox-broker-eval" { } (
     if failed == [ ] then
       "echo ${toString (builtins.length (builtins.attrNames expectations))} expectations hold > $out"

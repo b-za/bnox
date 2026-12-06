@@ -95,12 +95,6 @@ let
       }
     '';
 
-  legacyDomains =
-    builtins.attrNames config.bnox.platform.staticSites
-    ++ lib.concatMap (
-      t: lib.mapAttrsToList (_: c: c.domain) (lib.filterAttrs (_: c: c.enable && c.domain != null) t.components)
-    ) (lib.attrValues (lib.filterAttrs (_: t: t.enable) config.bnox.things));
-
   errors =
     lib.concatMap (
       g:
@@ -118,8 +112,6 @@ let
         )
         ++ lib.optional (rank.${g.level} > rank.${c.exposure})
           "bnox.inbound: ${name} accepts at most ${c.exposure}, the host grants ${g.level}"
-        ++ lib.optional (builtins.elem g.host legacyDomains)
-          "bnox.inbound: ${g.host} is also a component's domain or a static site"
     ) cfg.grants
     ++ map (d: "bnox.inbound: ${d} is granted twice") (
       let keys = map (e: "${e.host}${e.route}") entries; in lib.unique (builtins.filter (k: lib.count (x: x == k) keys > 1) keys)

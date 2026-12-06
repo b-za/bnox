@@ -6,9 +6,9 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** none
+**Current session:** [[261206134412-NLGB|bnox v0.6.0 build (J007)]]
 
-**Latest session:** [[261206115630-TWCH|bnox v0.6.0 design for bghub (bnox-bg S080)]]
+**Latest session:** [[261206134412-NLGB|bnox v0.6.0 build (J007)]]
 
 **Open jobs:**
 

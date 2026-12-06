@@ -30,7 +30,6 @@ let
         contract = lib.mkDefault (manifest.contract or null);
         depContracts = lib.mkDefault (manifest.depContracts or { });
         secrets = lib.mkDefault (manifest.secrets or [ ]);
-        branch = lib.mkDefault (manifest.branch or "main");
         hardening.network.nats = lib.mkDefault (manifest.nats or false);
         # v0.4.0 (bnox D008): the thing's space on the broker's grammar
         space = lib.mkDefault (expandThing name (manifest.space or null));

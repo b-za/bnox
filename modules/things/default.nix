@@ -27,10 +27,6 @@ let
           ];
           default = "container";
         };
-        domain = lib.mkOption {
-          type = lib.types.nullOr lib.types.str;
-          default = null;
-        };
         ingressPort = lib.mkOption {
           type = lib.types.nullOr lib.types.int;
           default = null;
@@ -150,12 +146,18 @@ let
           type = lib.types.bool;
           default = false;
         };
+        # v0.6.0 (D023): set from the thing's pin; a host may not set it.
+        # Only bnox's own fixtures and tests set it directly (fixture = true).
         source = lib.mkOption {
           type = lib.types.str;
+          internal = true;
+          description = "Where bnox reads the thing's .bnox: its pinned commit (set from the pin).";
         };
-        branch = lib.mkOption {
-          type = lib.types.str;
-          default = "main";
+        fixture = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+          internal = true;
+          description = "bnox's own fixtures and tests: source set directly, no pin (D023, D026).";
         };
         deps = lib.mkOption {
           type = lib.types.listOf lib.types.str;
@@ -304,7 +306,6 @@ in
     ./parts.nix
     ./outbound.nix
     ./inbound.nix
-    ./shapes/default.nix
     ./runtimes/default.nix
     loader.topLevel
   ];
