@@ -96,6 +96,10 @@ let
         pkgs.gnutar
       ];
       environment.XDG_CACHE_HOME = images.cacheDir name thing.compNames;
+      # builds and fetches go through the Nix daemon: its builders (nixbld)
+      # reach out under the lockdown's rules, not this unit's loopback-only
+      # filter (bnox_id's first deploy on bghubtest; bnox-bg G102, D243)
+      environment.NIX_REMOTE = "daemon";
       serviceConfig = {
         Type = "oneshot";
         User = "root";
