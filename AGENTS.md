@@ -6,19 +6,19 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** [[261206115630-TWCH|bnox v0.6.0 design for bghub (bnox-bg S080)]]
+**Current session:** none
 
 **Latest session:** [[261206115630-TWCH|bnox v0.6.0 design for bghub (bnox-bg S080)]]
 
 **Open jobs:**
 
-- [[261206115558-LGH5|J006]] — `in-progress`
+- [[261206134257-ELZG|J007]] — `open`
 
-**Handover** (from [[261205120455-S6UC|bnox-bg J064: bnox v0.5.1, a container part's sandbox]]):
+**Handover** (from [[261206115630-TWCH|bnox v0.6.0 design for bghub (bnox-bg S080)]]):
 
-Worked from bnox-bg (its session S079 holds the full record).
-1. Nothing open in bnox: kiem's first deploy (bnox-agent's CXML, after bnox-llm's interface) and bnox-bg's Phase C use v0.5.1 as it is ([[261205124854-Q53L|D011]]). Fixes are new releases.
-2. Possible next release: egress, loopback and inbound probes in `bnox-validate`; a host `tighten` for `loopback`.
+1. Confirm [[261206134257-ELZG|J007]]'s scope with bza (from bnox-bg D663), then build bnox v0.6.0 against [[261206115859-FAA8|SP-v0.6.0]] and D012–D038, tests first.
+2. During the build, tell bnox-bg-9b of any changed shape. Take H2 (bnox_backup's grant) to bza if it's settled, and watch bnox-media-db for H1's bucket or object-store shape.
+3. When rc.1 is near, tell bnox-bg-9b, and agree bgtest's wipe into bghubtest and the install route with bza (bnox-bg D660, D663).
 
 ## Orientation
 
