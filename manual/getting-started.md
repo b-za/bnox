@@ -92,7 +92,7 @@ This kexecs the target into a NixOS installer, wipes and repartitions the disks 
 <summary><strong>Ubuntu targets — quirks found on real installs (tested on 26.04)</strong></summary>
 
 1. **The target needs `cpio` installed** (`apt-get install cpio`) or nixos-anywhere aborts during fact-gathering.
-2. **Have your SSH key in ssh-agent** (`ssh-add`) before nixos-anywhere: its "Uploading install SSH keys" step runs ssh-copy-id, which loops when the agent holds no key (bghubtest's install, 2026-12-06).
+2. **nixos-anywhere's "Uploading install SSH keys" step can loop forever on a Mac** (bghubtest's install, 2026-12-06). It runs `ssh-copy-id`, which loops when ssh-agent holds no key (`ssh-add` first). Also, macOS's own `/usr/bin/ssh-copy-id` takes ssh's "Warning: Permanently added … to the list of known hosts" as an error, and nixos-anywhere always passes `UserKnownHostsFile=/dev/null`, so that warning comes on every try. The workaround used: run with `-i <a key already authorized on the target>`, and put a small `ssh-copy-id` first in PATH that exits 0 when `ssh -o LogLevel=ERROR "$@" true` succeeds, else runs `/usr/bin/ssh-copy-id "$@"`. openssh's own `ssh-copy-id` from nixpkgs first in PATH may also work (untested).
 3. **Ubuntu 7.x kernels reject the unsigned NixOS kexec image** via `kexec_file_load` (`PEFILE: Unsigned PE binary` kernel log). Pass `--kexec-extra-flags '--kexec-syscall'` so kexec uses the legacy syscall, which skips signature verification:
 
    ```bash
