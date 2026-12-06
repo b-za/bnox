@@ -290,7 +290,7 @@ in
         };
       });
       default = [ ];
-      description = "The host's own outbound: users or groups and their ports.";
+      description = "The host's own outbound: users or groups and their ports. bnox adds Caddy (80, 443: ACME) and the Nix builders (443); a host removes them only with mkForce (D036).";
     };
     extraRules = lib.mkOption {
       type = lib.types.listOf lib.types.str;
@@ -317,6 +317,14 @@ in
   };
 
   config = lib.mkMerge [
+    # v0.6.0 (D036): the host's own needs under the lockdown, merged with
+    # what the host lists
+    {
+      bnox.egress.allow = [
+        { user = "caddy"; ports = [ 80 443 ]; }
+        { group = "nixbld"; ports = [ 443 ]; }
+      ];
+    }
     {
       assertions =
         map (e: {

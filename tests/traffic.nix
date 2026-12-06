@@ -69,7 +69,8 @@ let
             { thing = "box"; component = "main"; host = "box.test"; level = "local"; }
             { thing = "decl"; component = "web"; host = "decl.test"; level = "public"; }
           ];
-          bnox.egress.allow = [ { user = "caddy"; ports = [ 443 ]; } { group = "nixbld"; ports = [ 443 ]; } ];
+          # v0.6.0 (D036): Caddy and the builders are bnox's defaults; the host adds
+          bnox.egress.allow = [ { user = "backup"; ports = [ 22 ]; } ];
         }
         extra
       ];
@@ -122,6 +123,15 @@ let
   zedPort = toString out.ports.zed;
 
   expectations = {
+    "small fixes: podman's folders from the first boot (G164)" =
+      lib.all (r: has good.systemd.tmpfiles.rules r) [ "d /run/containers 0700 root root -" "d /run/libpod 0711 root root -" "d /var/cache/containers 0700 root root -" ];
+    "small fixes: a rootless stop is not a failure" = good.systemd.services.podman-box-main.serviceConfig.SuccessExitStatus == "143 137";
+    "small fixes: default outbound for Caddy and the builders, the host's added" =
+      lib.any (a: a.user == "caddy" && a.ports == [ 80 443 ]) good.bnox.egress.allow
+      && lib.any (a: a.group == "nixbld" && a.ports == [ 443 ]) good.bnox.egress.allow
+      && lib.any (a: a.user == "backup") good.bnox.egress.allow;
+    "small fixes: a NATS container with a route is probed through Caddy (G114 on the host)" =
+      lib.hasInfix "code decl.test /app" good.bnox.validate.text;
     "declared: env defaults with {thing}, the host overrides a declared key" =
       web.environment.LOG_LEVEL == "debug" && web.environment.SITE == "decl.example" && web.environment.PORT == "18400";
     "declared: the host may not set an undeclared env key" = anyErr envBad "does not declare";

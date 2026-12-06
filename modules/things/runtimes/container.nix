@@ -238,6 +238,10 @@ let
             serviceConfig =
               hardening.rootlessRunnerBundle { inherit ipAddressAllow; }
               // {
+                # v0.6.0 (D036): podman's stop ends the container with
+                # SIGTERM (143) or, after the timeout, SIGKILL (137): a stop,
+                # not a failure
+                SuccessExitStatus = "143 137";
                 LoadCredential = map (slot: "${slot}:${slotPath comp slot}") comp.allSlots;
               }
               // lib.optionalAttrs (comp.memoryMaxMiB != null) { MemoryMax = "${toString comp.memoryMaxMiB}M"; }
