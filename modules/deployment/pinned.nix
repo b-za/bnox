@@ -164,6 +164,15 @@ let
           systemctl restart "${u}" || fail "restart ${u} failed"
         '') thing.pkgUnits}
         echo "$tag $rev" > ${stateDir}/deployed/${name}
+        ${lib.optionalString (thing.hardening.network.nats && thing.space != null) ''
+          # the deployed release's tag and commit in <thing>.version (bghubtest,
+          # bnox_id's code-only redeploy). Its contract number can't have
+          # changed without a rebuild (D046's guard), so it is the built one.
+          NATS_NKEY=/var/lib/bnox/nats/ops.seed ${natsCli}/bin/nats --inbox-prefix ${natsRoot}.inbox.ops \
+            kv put ${config.bnox.nats.contractsBucket} ${name}.version \
+            "{\"contract\":${if thing.contract == null then "null" else toString thing.contract},\"tag\":\"$tag\",\"rev\":\"$rev\"}" >/dev/null \
+            || echo "bnox: ${name}: could not publish its version (its tag and rev stay those of the build)" >&2
+        ''}
         ev deployed "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true
       '';
     };
