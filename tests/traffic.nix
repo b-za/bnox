@@ -41,6 +41,21 @@ let
             components.front = { };
             components.sbx = { instances = [ "zed" ]; };
           };
+          # v0.6.0 (D034, D038): a thing's declarations
+          bnox.things.decl = {
+            enable = true;
+            fixture = true; source = "${fx}/traffic/decl";
+            components.web = { };
+            components.job = { };
+            env.LOG_LEVEL = "debug";
+          };
+          bnox.shared.folders = { bg-media = { org = "bg"; }; speirs-media = { org = "speirs"; }; old = { org = "bg"; }; };
+          bnox.shared.grants = [
+            { thing = "decl"; name = "media"; folder = "bg-media"; }
+            { thing = "decl"; name = "media"; folder = "speirs-media"; }
+            { thing = "decl"; name = "archive"; folder = "old"; }
+          ];
+          bnox.identity.readers = [ "decl" ];
           bnox.outbound.grants = {
             zed = [ "anthropic.com" ];
             alice = [ "anthropic.com" ];
@@ -52,6 +67,7 @@ let
             { thing = "egress_probe"; component = "main"; routes = [ "/" ]; host = "local.test"; level = "local"; }
             { thing = "egress_probe"; component = "main"; routes = [ "/probe" ]; host = "pub.test"; level = "public"; sources = [ "192.0.2.0/24" ]; }
             { thing = "box"; component = "main"; host = "box.test"; level = "local"; }
+            { thing = "decl"; component = "web"; host = "decl.test"; level = "public"; }
           ];
           bnox.egress.allow = [ { user = "caddy"; ports = [ 443 ]; } { group = "nixbld"; ports = [ 443 ]; } ];
         }
@@ -60,6 +76,15 @@ let
     };
 
   good = (host { }).config;
+  web = good.virtualisation.oci-containers.containers.decl-web // { serviceConfig = good.systemd.services.podman-decl-web.serviceConfig; };
+  job = good.systemd.services.decl-job;
+  envBad = (host { bnox.things.decl.env.NOPE = "x"; }).config;
+  sharedBad = (host {
+    bnox.shared.folders.mars = { org = "mars"; };
+    bnox.shared.grants = [ { thing = "decl"; name = "nothing"; folder = "mars"; } ];
+  }).config;
+  allErrors = c: map (a: a.message) (builtins.filter (a: !a.assertion) c.assertions);
+  anyErr = c: frag: lib.any (m: lib.hasInfix frag m) (allErrors c);
   bad = (host {
     bnox.outbound.grants.nobody = [ "x.com" ];
     bnox.things.cell.components.sbx.partHardening.loopback = [ 18300 ];
@@ -97,6 +122,34 @@ let
   zedPort = toString out.ports.zed;
 
   expectations = {
+    "declared: env defaults with {thing}, the host overrides a declared key" =
+      web.environment.LOG_LEVEL == "debug" && web.environment.SITE == "decl.example" && web.environment.PORT == "18400";
+    "declared: the host may not set an undeclared env key" = anyErr envBad "does not declare";
+    "declared: what every unit is told" =
+      web.environment.BNOX_THING == "decl" && web.environment.BNOX_PART == "web" && web.environment.BNOX_HOME == "/var/lib/decl"
+      && web.environment.NATS_URL == "nats://10.0.2.2:4222" && web.environment.BNOX_NATS_ACTOR == "decl"
+      && web.environment.BNOX_NATS_CONTRACTS == "test-contracts" && web.environment.BNOX_ORGS == "[\"bg\",\"speirs\"]"
+      && web.environment.BNOX_DEPS == "{}";
+    "declared: the granted address (D024)" =
+      web.environment.BNOX_BASE_URL == "https://decl.test" && lib.hasInfix "https://decl.test/app" web.environment.BNOX_INBOUND;
+    "declared: state under the user's home, mounted" =
+      has web.volumes "/var/lib/decl/state/db:/state" && web.environment.BNOX_STATE_DB == "/state"
+      && has good.systemd.tmpfiles.rules "d /var/lib/decl/state/db 0700 decl decl -";
+    "declared: a host-install unit gets its state path and {home}" =
+      job.environment.BNOX_STATE_CACHE == "/var/lib/decl/state/cache" && job.serviceConfig.ExecStart == "/var/lib/decl/bin/job"
+      && job.environment.NATS_URL == "nats://127.0.0.1:4222";
+    "declared: tmp" = has web.extraOptions "--tmpfs=/tmp:rw,size=512m,mode=1777";
+    "declared: shared folders, one per org, at <mount>/<org>" =
+      has web.volumes "/var/lib/bnox/shared/bg-media:/media/bg" && has web.volumes "/var/lib/bnox/shared/speirs-media:/media/speirs"
+      && has web.extraOptions "--group-add=keep-groups"
+      && has good.systemd.tmpfiles.rules "d /var/lib/bnox/shared/bg-media 2770 root bnox-shared-bg-media -"
+      && has good.users.users.decl.extraGroups "bnox-shared-bg-media";
+    "declared: a read-only shared folder" = has job.serviceConfig.ReadOnlyPaths "/var/lib/bnox/shared/old";
+    "declared: the packet, mounted read-only for a granted reader" =
+      lib.any (v: lib.hasSuffix ":/run/bnox/identity/packet.json:ro" v) web.volumes
+      && web.environment.BNOX_IDENTITY_PACKET == "/run/bnox/identity/packet.json";
+    "declared: a shared folder of an unknown org is refused" = anyErr sharedBad "which is not in the identity packet";
+    "declared: a grant the thing did not ask for is refused" = anyErr sharedBad "which it does not ask for";
     "good host: no bnox errors" = bnoxErrors good == [ ];
     # rootless containers (D009 point 2)
     "rootless: podman runs as the thing's user" = boxCtr.podman.user == "box" && box.serviceConfig.User == "box";

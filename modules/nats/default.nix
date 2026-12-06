@@ -1121,6 +1121,7 @@ in
           in
           if cap == null || cap == 0 then st.maxAgeDays else if st.maxAgeDays == 0 || st.maxAgeDays > cap then cap else st.maxAgeDays;
         contractsBucket = contractsBucketEntry;
+        inherit orgsOf;
         opsInbox = identities.ops.inbox;
       };
     }
@@ -1138,7 +1139,7 @@ in
       environment.systemPackages = [ validate ];
 
       # host config default: the deploy events' split
-      bnox.nats.host.splits.event.deploy = lib.mkDefault { maxAgeDays = 30; };
+      bnox.nats.host.splits.event.deploy = lib.mkDefault { maxAgeDays = 30; softBytes = 16 * 1048576; };
       bnox.nats.host.splits.event.attention = lib.mkDefault { maxAgeDays = 30; softBytes = 16 * 1048576; };
 
       systemd.services = {

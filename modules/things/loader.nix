@@ -26,18 +26,21 @@ let
     in
     {
       config = lib.mkIf config.enable {
-        deps = lib.mkDefault (manifest.deps or [ ]);
+        deps = lib.mkDefault (manifest.deps or { });
         contract = lib.mkDefault (manifest.contract or null);
-        depContracts = lib.mkDefault (manifest.depContracts or { });
         secrets = lib.mkDefault (manifest.secrets or [ ]);
         hardening.network.nats = lib.mkDefault (manifest.nats or false);
         # v0.4.0 (bnox D008): the thing's space on the broker's grammar
         space = lib.mkDefault (expandThing name (manifest.space or null));
         # v0.5.0 (bnox D009): the thing's outbound destinations
-        outbound = lib.mkDefault (manifest.outbound or [ ]);
+        outbound = lib.mkDefault (expandThing name (manifest.outbound or [ ]));
         actorType = lib.mkDefault (manifest.actorType or "thing");
         identityPacket = lib.mkDefault (manifest.identityPacket or false);
         artifacts = lib.mkDefault (manifest.artifacts or { });
+        envDeclared = lib.mkDefault (expandThing name (manifest.env or { }));
+        state = lib.mkDefault (expandThing name (manifest.state or { }));
+        tmp = lib.mkDefault (manifest.tmp or null);
+        shared = lib.mkDefault (manifest.shared or { });
       };
     };
 
@@ -67,9 +70,13 @@ let
         partHardening = lib.mkDefault (comp.hardening or { });
         reads = lib.mkDefault (comp.reads or [ ]);
         own = lib.mkDefault (expandThing thingName (comp.own or { }));
-        outbound = lib.mkDefault (comp.outbound or [ ]);
-        routes = lib.mkDefault (comp.routes or [ ]);
+        outbound = lib.mkDefault (expandThing thingName (comp.outbound or [ ]));
+        routes = lib.mkDefault (expandThing thingName (comp.routes or [ ]));
         exposure = lib.mkDefault (comp.exposure or "local");
+        envDeclared = lib.mkDefault (expandThing thingName (comp.env or { }));
+        state = lib.mkDefault (expandThing thingName (comp.state or { }));
+        tmp = lib.mkDefault (comp.tmp or null);
+        shared = lib.mkDefault (comp.shared or { });
       };
     };
 

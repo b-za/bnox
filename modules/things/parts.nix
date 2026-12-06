@@ -15,7 +15,7 @@
 # (setgid since v0.5.1, D010), group <target>-read, and the reader joins
 # that group. Never writes.
 # A per-instance part runs once per host-listed instance.
-{ lib, config, ... }:
+{ lib, config, bnoxDeclared, ... }:
 let
   hardening = import ./hardening.nix { inherit lib; };
   root = config.bnox.nats.root;
@@ -47,6 +47,15 @@ let
         home = "/var/lib/${user}";
         nats = thing.hardening.network.nats;
         slots = thing.secrets ++ comp.secrets;
+        decl = bnoxDeclared.unit {
+          thing = thing.name;
+          inherit compName comp user;
+          part = true;
+          instance = i;
+          home = "/var/lib/${user}";
+          actor = if thing.hardening.network.nats then actor else null;
+          container = false;
+        };
       }
     ) insts;
 
@@ -137,29 +146,20 @@ let
     {
       wantedBy = [ "multi-user.target" ];
       after = [ "network.target" ] ++ lib.optional p.nats "bnox-nats-keygen.service";
+      # v0.6.0 (D038): what every unit is told, and its declared env
+      environment = p.decl.env // { HOME = p.home; };
+      restartTriggers = p.decl.restartTriggers;
       serviceConfig = {
-        ExecStart = p.comp.execStart;
+        ExecStart = p.decl.execStart;
         User = p.user;
         Group = p.user;
         WorkingDirectory = p.home;
         Restart = "on-failure";
         RestartSec = 5;
-        Environment = [
-          "HOME=${p.home}"
-          "BNOX_THING=${p.thing}"
-          "BNOX_PART=${p.component}"
-        ]
-        ++ lib.optional (p.instance != null) "BNOX_INSTANCE=${p.instance}"
-        ++ lib.optionals p.nats [
-          "NATS_URL=nats://127.0.0.1:4222"
-          "BNOX_NATS_ROOT=${root}"
-          "BNOX_NATS_ACTOR=${p.actor}"
-          "BNOX_NATS_INBOX=${root}.inbox.${p.actor}"
-        ];
         EnvironmentFile = slotFiles;
       }
       // (hardening.bundle {
-        writablePaths = [ p.home ] ++ map (w: "${p.home}/${w}") h.writable;
+        writablePaths = [ p.home ] ++ map (w: "${p.home}/${w}") h.writable ++ p.decl.writable;
         ipAddressAllow = lib.optional (net == "localhost") "localhost";
       })
       // {
@@ -167,6 +167,7 @@ let
         AmbientCapabilities = caps;
         RestrictAddressFamilies = if net == "none" then "AF_UNIX" else "AF_UNIX AF_INET AF_INET6";
       }
+      // lib.optionalAttrs (p.decl.readOnly != [ ]) { ReadOnlyPaths = p.decl.readOnly; }
       // lib.optionalAttrs (mem != null) { MemoryMax = "${toString mem}M"; }
       // lib.optionalAttrs (tasks != null) { TasksMax = toString tasks; };
     };
@@ -199,7 +200,8 @@ in
           group = p.user;
           home = p.home;
           createHome = true;
-          extraGroups = map (g: readGroup g.target.user) (builtins.filter (g: g.reader == p.user) readGrants);
+          extraGroups = map (g: readGroup g.target.user) (builtins.filter (g: g.reader == p.user) readGrants)
+            ++ p.decl.groups;
         }
       ) parts
     )
@@ -218,6 +220,7 @@ in
       // builtins.listToAttrs (map (u: lib.nameValuePair (readGroup u) { }) readTargets);
 
     systemd.tmpfiles.rules =
+      lib.concatMap (p: p.decl.tmpfiles) hostParts ++
       map (p: "d ${p.home} ${if builtins.elem p.user readTargets then "0710" else "0700"} ${p.user} ${
         if builtins.elem p.user readTargets then readGroup p.user else p.user
       } -") parts

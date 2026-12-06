@@ -203,7 +203,7 @@ let
     "responses: a declared count of replies" = ids.shop.allowResponses == { max = 100; expires = "300s"; } && ids.che.allowResponses == true;
     "storage: storeMax is the broker's max_file_store" = good.services.nats.settings.jetstream.max_file_store == 21474836480;
     "storage: the need counts caps and soft caps plus headroom" =
-      good.bnox.nats.computed.storage.declared == 1048576 + 2097152 + 1048576 + 64 * 1048576 + 16 * 1048576;
+      good.bnox.nats.computed.storage.declared == 1048576 + 2097152 + 1048576 + 64 * 1048576 + 16 * 1048576 + 16 * 1048576;
     "storage: uncapped streams and buckets are warned" = lib.any (w: lib.hasInfix "stream shop-command-main has neither" w) good.warnings;
     "storage: a misfit is refused by default" = anyErr tight "above storeMax";
     "storage: a misfit with storeFit = warn switches" = !(anyErr tightWarn "above storeMax") && lib.any (w: lib.hasInfix "above storeMax" w) tightWarn.warnings;

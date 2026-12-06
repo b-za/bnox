@@ -1,4 +1,4 @@
-{ lib, config, ... }:
+{ lib, config, bnoxDeclared, ... }:
 let
   hardening = import ../hardening.nix { inherit lib; };
 
@@ -17,6 +17,16 @@ let
         inherit (comp) execStart;
         nats = thing.hardening.network.nats;
         allSlots = thing.secrets ++ comp.secrets ++ lib.optional thing.hardening.network.nats "nats_seed";
+        decl = bnoxDeclared.unit {
+          thing = thing.name;
+          inherit compName comp;
+          part = false;
+          instance = null;
+          user = thing.name;
+          home = "/var/lib/${thing.name}";
+          actor = null;
+          container = false;
+        };
       }
     ) (lib.filterAttrs (_: comp: comp.enable && comp.runtime == "host-install" && !comp.separate) thing.components)
   ) enabledThingsList;
@@ -27,14 +37,16 @@ let
       lib.nameValuePair comp.serviceName {
         wantedBy = [ "multi-user.target" ];
         after = [ "network.target" ];
+        # v0.6.0 (D038): what every unit is told, and its declared env
+        environment = comp.decl.env // { HOME = "/var/lib/${comp.thing}"; };
+        restartTriggers = comp.decl.restartTriggers;
         serviceConfig = {
-          ExecStart = comp.execStart;
+          ExecStart = comp.decl.execStart;
           User = comp.user;
           Group = comp.user;
           WorkingDirectory = "/var/lib/${comp.thing}";
           Restart = "on-failure";
           RestartSec = 5;
-          Environment = [ "HOME=/var/lib/${comp.thing}" ] ++ lib.optional comp.nats "NATS_URL=nats://127.0.0.1:4222";
           # D-017 §3 (G28): slots load as env files, as in the container
           # runtime. PID 1 reads them, so root-only 0600 slot files work.
           # nats_seed is required; other slots may land after first boot
@@ -47,9 +59,9 @@ let
           # be able to overwrite its own credentials
           writablePaths = [
             "/var/lib/${comp.thing}"
-          ];
+          ] ++ comp.decl.writable;
           ipAddressAllow = [ "any" ];
-        });
+        }) // lib.optionalAttrs (comp.decl.readOnly != [ ]) { ReadOnlyPaths = comp.decl.readOnly; };
       }
     ) hostInstallComponents
   );
@@ -76,6 +88,8 @@ let
 in
 {
   config.systemd.services = services;
+  config.systemd.tmpfiles.rules = lib.concatMap (c: c.decl.tmpfiles) hostInstallComponents;
+  config.users.users = lib.mkMerge (map (c: { ${c.user}.extraGroups = c.decl.groups; }) (builtins.filter (c: c.decl.groups != [ ]) hostInstallComponents));
 
   config.bnox.secrets.fileSlots = fileSlots;
 

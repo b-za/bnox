@@ -1,4 +1,4 @@
-{ lib, config, pkgs, ... }:
+{ lib, config, pkgs, bnoxDeclared, ... }:
 let
   hardening = import ../hardening.nix { inherit lib; };
   root = config.bnox.nats.root;
@@ -34,8 +34,17 @@ let
         network = "localhost";
         memoryMaxMiB = null;
         tasksMax = null;
-        partEnv = { };
         imageUid = null;
+        decl = bnoxDeclared.unit {
+          thing = thing.name;
+          inherit compName comp;
+          part = false;
+          instance = null;
+          user = thing.name;
+          home = "/var/lib/${thing.name}";
+          actor = null;
+          container = true;
+        };
       }
     ) (lib.filterAttrs (_: comp: isContainer comp && !comp.separate) thing.components)
   ) enabledThingsList;
@@ -76,18 +85,15 @@ let
             tasksMax = minOpt h.tasksMax t.tasksMax;
             # v0.5.1 (D010 point 2): the image's user becomes the part's user
             inherit (h) imageUid;
-            partEnv =
-              {
-                BNOX_THING = thing.name;
-                BNOX_PART = compName;
-                BNOX_HOME = "/var/lib/${user}";
-              }
-              // lib.optionalAttrs (i != null) { BNOX_INSTANCE = i; }
-              // lib.optionalAttrs nats {
-                BNOX_NATS_ROOT = root;
-                BNOX_NATS_ACTOR = actor;
-                BNOX_NATS_INBOX = "${root}.inbox.${actor}";
-              };
+            decl = bnoxDeclared.unit {
+              thing = thing.name;
+              inherit compName comp user;
+              part = true;
+              instance = i;
+              home = "/var/lib/${user}";
+              actor = if nats then actor else null;
+              container = true;
+            };
           }
         ) (if comp.perInstance then comp.instances else [ null ])
       ) (lib.filterAttrs (_: comp: isContainer comp && comp.separate) thing.components)
@@ -182,19 +188,17 @@ let
         {
           image = "${comp.containerName}:current";
           environmentFiles = map (slot: (if comp.rootless then credPath else slotPath) comp slot) comp.allSlots;
-          environment =
-            lib.optionalAttrs (comp.nats && comp.network != "none") { NATS_URL = "nats://10.0.2.2:4222"; }
-            // comp.partEnv;
+          # v0.6.0 (D038): what every unit is told, and its declared env
+          environment = if comp.network == "none" then removeAttrs comp.decl.env [ "NATS_URL" ] else comp.decl.env;
           extraOptions =
             networkOptions comp
             # v0.5.1 (D010 point 2): the image's uid inside is the part's
             # user outside; the process stays non-root in the container
             ++ lib.optional (comp.imageUid != null)
-              "--userns=keep-id:uid=${toString comp.imageUid},gid=${toString comp.imageUid}";
+              "--userns=keep-id:uid=${toString comp.imageUid},gid=${toString comp.imageUid}"
+            ++ comp.decl.extraOptions;
+          volumes = lib.optional comp.part "${comp.home}:${comp.home}" ++ comp.decl.volumes;
           ports = lib.optional (comp.ingressPort != null) "127.0.0.1:${toString comp.ingressPort}:${toString comp.ingressPort}";
-        }
-        // lib.optionalAttrs comp.part {
-          volumes = [ "${comp.home}:${comp.home}" ];
         }
         // lib.optionalAttrs comp.rootless {
           podman.user = comp.user;
@@ -223,6 +227,7 @@ let
               CONTAINERS_STORAGE_CONF = "${storageConf comp.user}";
             };
             after = lib.optional comp.part "bnox-nats-keygen.service";
+            restartTriggers = comp.decl.restartTriggers;
             # v0.5.1: before its first build the unit is skipped, not failed
             # (a failing start loop also dragged linger-users into its start
             # limit); the build restarts it once the link exists
@@ -238,6 +243,7 @@ let
           }
         else
           {
+            restartTriggers = comp.decl.restartTriggers;
             serviceConfig = hardening.runnerBundle { inherit ipAddressAllow; };
           }
       )
@@ -286,14 +292,16 @@ in
 
   # rootless: each user lingers (its user manager, the pause process's scope)
   # and has subordinate ids for its user namespace
-  config.users.users = builtins.listToAttrs (
-    map (u: lib.nameValuePair u { linger = true; autoSubUidGidRange = true; }) rootlessUsers
+  config.users.users = lib.mkMerge (
+    [ (builtins.listToAttrs (map (u: lib.nameValuePair u { linger = true; autoSubUidGidRange = true; }) rootlessUsers)) ]
+    # D034: shared folders' groups
+    ++ map (c: { ${c.user}.extraGroups = c.decl.groups; }) (builtins.filter (c: !c.part && c.decl.groups != [ ]) containerComponents)
   );
 
   # rootless: the runtime dir, and the user's cache owned by the user
   # (podman keeps its blob cache there; a root build must not own it); the
   # image links' folder
-  config.systemd.tmpfiles.rules = lib.optionals (rootlessUsers != [ ]) (
+  config.systemd.tmpfiles.rules = lib.concatMap (c: c.decl.tmpfiles) containerComponents ++ lib.optionals (rootlessUsers != [ ]) (
     [
       "d /run/bnox/rootless 0755 root root -"
       "d /var/lib/bnox/images 0755 root root -"

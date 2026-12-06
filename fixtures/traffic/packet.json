@@ -1,10 +1,40 @@
 {
   "packetVersion": 1,
-  "orgs": { "bg": {} },
+  "orgs": {
+    "bg": {},
+    "speirs": {}
+  },
   "actors": {
-    "agentbox": { "type": "thing", "orgs": ["bg"] },
-    "cell": { "type": "thing", "orgs": ["bg"] },
-    "kiem": { "type": "agent", "orgs": ["bg"] },
-    "zed": { "type": "agent", "orgs": ["bg"] }
+    "agentbox": {
+      "type": "thing",
+      "orgs": [
+        "bg"
+      ]
+    },
+    "cell": {
+      "type": "thing",
+      "orgs": [
+        "bg"
+      ]
+    },
+    "kiem": {
+      "type": "agent",
+      "orgs": [
+        "bg"
+      ]
+    },
+    "zed": {
+      "type": "agent",
+      "orgs": [
+        "bg"
+      ]
+    },
+    "decl": {
+      "type": "thing",
+      "orgs": [
+        "bg",
+        "speirs"
+      ]
+    }
   }
 }

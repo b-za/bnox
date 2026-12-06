@@ -43,6 +43,23 @@ let
           type = lib.types.nullOr lib.types.str;
           default = null;
         };
+        # v0.6.0 (D034): plain env (the manifest's; the host overrides
+        # declared keys in the thing's env), state folders, tmp, shared asks
+        envDeclared = lib.mkOption { type = lib.types.attrsOf lib.types.str; default = { }; internal = true; };
+        state = lib.mkOption {
+          type = lib.types.attrsOf (lib.types.submodule { options.mount = lib.mkOption { type = lib.types.str; }; });
+          default = { };
+        };
+        tmp = lib.mkOption { type = lib.types.nullOr (lib.types.either lib.types.bool (lib.types.attrsOf lib.types.int)); default = null; };
+        shared = lib.mkOption {
+          type = lib.types.attrsOf (lib.types.submodule {
+            options = {
+              access = lib.mkOption { type = lib.types.enum [ "rw" "ro" ]; default = "rw"; };
+              mount = lib.mkOption { type = lib.types.str; };
+            };
+          });
+          default = { };
+        };
         # v0.5.0 (D009 point 5): the routes the component serves (path
         # prefixes) and the most exposure it accepts (modules/things/inbound.nix)
         routes = lib.mkOption {
@@ -159,9 +176,11 @@ let
           internal = true;
           description = "bnox's own fixtures and tests: source set directly, no pin (D023, D026).";
         };
+        # v0.6.0 (bnox-bg D648, spec §2): callee -> the contract range it
+        # expects ("" = any version)
         deps = lib.mkOption {
-          type = lib.types.listOf lib.types.str;
-          default = [ ];
+          type = lib.types.attrsOf lib.types.str;
+          default = { };
         };
         # v0.3.2 (bnox-bg D630 point 5): versioned deps. A thing's manifest
         # may name the contract version it serves (`contract = 24;`) and the
@@ -173,10 +192,7 @@ let
           type = lib.types.nullOr lib.types.int;
           default = null;
         };
-        depContracts = lib.mkOption {
-          type = lib.types.attrsOf lib.types.str;
-          default = { };
-        };
+        depsRanges = lib.mkOption { type = lib.types.attrsOf lib.types.str; internal = true; readOnly = true; default = config.deps; };
         secrets = lib.mkOption {
           type = lib.types.listOf lib.types.str;
           default = [ ];
@@ -201,6 +217,24 @@ let
           type = lib.types.enum [ "thing" "agent" ];
           default = "thing";
         };
+        # v0.6.0 (D034): plain env (the manifest's; the host overrides
+        # declared keys in the thing's env), state folders, tmp, shared asks
+        envDeclared = lib.mkOption { type = lib.types.attrsOf lib.types.str; default = { }; internal = true; };
+        state = lib.mkOption {
+          type = lib.types.attrsOf (lib.types.submodule { options.mount = lib.mkOption { type = lib.types.str; }; });
+          default = { };
+        };
+        tmp = lib.mkOption { type = lib.types.nullOr (lib.types.either lib.types.bool (lib.types.attrsOf lib.types.int)); default = null; };
+        shared = lib.mkOption {
+          type = lib.types.attrsOf (lib.types.submodule {
+            options = {
+              access = lib.mkOption { type = lib.types.enum [ "rw" "ro" ]; default = "rw"; };
+              mount = lib.mkOption { type = lib.types.str; };
+            };
+          });
+          default = { };
+        };
+        env = lib.mkOption { type = lib.types.attrsOf lib.types.str; default = { }; description = "Host: overrides of the env the thing declares (bnox D034)."; };
         # v0.6.0 (D038, bnox-bg D657): the release's named artifacts, all from
         # the pinned commit; "contract" and "playbooks" are published by bnox
         artifacts = lib.mkOption {
@@ -254,10 +288,10 @@ let
       dep:
       lib.optional (!builtins.elem dep enabledThingNames)
         "bnox: thing \"${thing.name}\" declares dependency \"${dep}\", but no enabled thing named \"${dep}\" exists"
-    ) thing.deps
+    ) (builtins.attrNames thing.deps)
   ) enabledThingsList;
 
-  # versioned deps: "<op>N" terms, all must hold
+  # versioned deps: "<op>N" terms, all must hold; "" is any version
   satisfies =
     range: v:
     lib.all (
@@ -275,27 +309,27 @@ let
       else v == n
     ) (builtins.filter (t: t != "") (lib.splitString " " range));
 
-  depContractErrors = lib.concatMap (
-    thing:
-    lib.concatMap (
-      dep:
-      let
-        range = thing.depContracts.${dep};
-        depThing = config.bnox.things.${dep} or null;
-        enabled = depThing != null && depThing.enable;
-      in
-      if !builtins.elem dep thing.deps then
-        [ "bnox: thing \"${thing.name}\" sets depContracts.${dep}, but \"${dep}\" is not in its deps" ]
-      else if !enabled then
-        [ ] # depErrors reports it
-      else if depThing.contract == null then
-        [ "bnox: thing \"${thing.name}\" needs ${dep} contract \"${range}\", but ${dep}'s manifest names no contract version" ]
-      else if !(satisfies range depThing.contract) then
-        [ "bnox: thing \"${thing.name}\" needs ${dep} contract \"${range}\", but ${dep} (${if depThing.pin != null then depThing.pin.tag else "unpinned"}) serves contract ${toString depThing.contract}" ]
-      else
-        [ ]
-    ) (builtins.attrNames thing.depContracts)
-  ) enabledThingsList;
+  depContractErrors = lib.concatLists (
+    map (
+      thing:
+      lib.mapAttrsToList (
+        dep: range:
+        let
+          depThing = config.bnox.things.${dep} or null;
+          enabled = depThing != null && depThing.enable;
+        in
+        if !enabled || range == "" then
+          [ ]
+        else if depThing.contract == null then
+          [ "bnox: thing \"${thing.name}\" needs ${dep} contract \"${range}\", but ${dep}'s manifest names no contract version" ]
+        else if !(satisfies range depThing.contract) then
+          [ "bnox: thing \"${thing.name}\" needs ${dep} contract \"${range}\", but ${dep} (${if depThing.pin != null then depThing.pin.tag else "a fixture"}) serves contract ${toString depThing.contract}" ]
+        else
+          [ ]
+      ) thing.deps
+    ) enabledThingsList
+  );
+  depContractErrorsFlat = lib.concatLists depContractErrors;
 
   portUsers = builtins.filter (comp: comp.ingressPort != null) enabledComponents;
   portGroups = lib.groupBy (comp: toString comp.ingressPort) portUsers;
@@ -328,6 +362,7 @@ in
     ./parts.nix
     ./outbound.nix
     ./inbound.nix
+    ./declared.nix
     ./runtimes/default.nix
     loader.topLevel
   ];
@@ -348,5 +383,5 @@ in
       assertion = false;
       message = msg;
     }
-  ) (depErrors ++ depContractErrors ++ portCollisions ++ subjectCollisions);
+  ) (depErrors ++ depContractErrorsFlat ++ portCollisions ++ subjectCollisions);
 }

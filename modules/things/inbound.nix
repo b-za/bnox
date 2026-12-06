@@ -142,6 +142,16 @@ in
       default = [ "100.64.0.0/10" "fd7a:115c:a1e0::/48" ];
       description = "The addresses a tailnet route admits (Tailscale's by default).";
     };
+    # v0.6.0 (D024): each component's granted addresses, for its environment
+    addresses = lib.mkOption {
+      type = lib.types.anything;
+      internal = true;
+      readOnly = true;
+      default = lib.mapAttrs (
+        _: es: map (e: { inherit (e) host route level; url = "https://${e.host}${if e.route == "/" then "" else e.route}"; }) es
+      ) (lib.groupBy (e: "${e.thing}.${e.component}") entries);
+      description = "\"<thing>.<component>\" -> its granted routes (host, route, level, url).";
+    };
     computed = lib.mkOption {
       type = lib.types.anything;
       internal = true;
