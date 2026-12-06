@@ -196,6 +196,17 @@ let
           type = lib.types.listOf lib.types.str;
           default = [ ];
         };
+        # v0.6.0 (D033): the thing's actor registers as a thing or an agent
+        actorType = lib.mkOption {
+          type = lib.types.enum [ "thing" "agent" ];
+          default = "thing";
+        };
+        # v0.6.0 (D031): the thing asks for bnox_id's packet; the host grants
+        # it in bnox.identity.readers
+        identityPacket = lib.mkOption {
+          type = lib.types.bool;
+          default = false;
+        };
         components = lib.mkOption {
           type = lib.types.attrsOf (lib.types.submoduleWith {
             modules = [ componentSubmodule loader.componentSubmodule ];

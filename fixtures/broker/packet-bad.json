@@ -1,0 +1,20 @@
+{
+  "packetVersion": 1,
+  "orgs": { "bg": {}, "speirs": {} },
+  "actors": {
+    "bh": {
+      "type": "person",
+      "orgs": ["bg"],
+      "bnoxId": "not-a-uuid",
+      "colour": "blue",
+      "modes": {
+        "wide": { "orgs": ["bg", "speirs"], "grants": ["shop.buyer"] },
+        "ghost": { "orgs": ["bg"], "grants": ["host.echo"], "heldBy": ["nobody"] }
+      }
+    },
+    "bh_fake": { "type": "thing", "orgs": ["bg"] },
+    "che": { "type": "thing", "orgs": ["bg", "mars"] },
+    "shop": { "type": "thing", "orgs": ["bg", "speirs"] },
+    "ghostthing": { "type": "thing", "orgs": ["bg"] }
+  }
+}

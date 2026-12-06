@@ -35,6 +35,8 @@ let
         space = lib.mkDefault (expandThing name (manifest.space or null));
         # v0.5.0 (bnox D009): the thing's outbound destinations
         outbound = lib.mkDefault (manifest.outbound or [ ]);
+        actorType = lib.mkDefault (manifest.actorType or "thing");
+        identityPacket = lib.mkDefault (manifest.identityPacket or false);
       };
     };
 

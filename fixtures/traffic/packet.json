@@ -1,0 +1,10 @@
+{
+  "packetVersion": 1,
+  "orgs": { "bg": {} },
+  "actors": {
+    "agentbox": { "type": "thing", "orgs": ["bg"] },
+    "cell": { "type": "thing", "orgs": ["bg"] },
+    "kiem": { "type": "agent", "orgs": ["bg"] },
+    "zed": { "type": "agent", "orgs": ["bg"] }
+  }
+}

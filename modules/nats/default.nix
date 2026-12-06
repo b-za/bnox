@@ -56,6 +56,9 @@ let
     "person"
     "host"
   ];
+  # v0.6.0: the host register holds host services only; persons and modes
+  # come from bnox_id's packet, agents are things (D025, D033)
+  hostActorTypes = [ "host" ];
 
   # ---- subject patterns --------------------------------------------------
   # covers b a: does pattern b match every subject pattern a matches?
@@ -213,7 +216,7 @@ let
     map (
       t:
       lib.nameValuePair t.name {
-        type = "thing";
+        type = t.actorType; # v0.6.0 (D033): thing | agent
         readers = t.name;
         owner = t.name;
         own = t.space.own;
@@ -267,21 +270,74 @@ let
     }
   ) cfg.actors;
 
+  # ---- persons and modes (bnox_id's packet; D025, D028) ------------------
+  idc = config.bnox.identity.computed;
+  hostUsers = builtins.attrNames (config.bnox.users or { });
+  personActors =
+    builtins.listToAttrs (
+      map (
+        p:
+        lib.nameValuePair p {
+          type = "person";
+          # a person's shell sends as them (D038): the seed is theirs to read
+          readers = if builtins.elem p hostUsers then p else null;
+          owner = "host";
+          own = { publish = [ ]; subscribe = [ ]; };
+          consume = [ ];
+        }
+      ) idc.persons
+    )
+    // lib.mapAttrs (
+      n: a:
+      {
+        type = "person";
+        readers = if a.mode.heldBy == [ ] && builtins.elem a.mode.person hostUsers then a.mode.person else null;
+        owner = "host";
+        own = { publish = [ ]; subscribe = [ ]; };
+        consume = [ ];
+        inherit (a) mode;
+      }
+    ) idc.modeActors;
+
   # every grammar actor: name -> { type readers owner own consume extra }
   actors =
     serviceActors
     // thingActors
     // cfg.partActors
-    // hostActors;
+    // hostActors
+    // personActors;
+
+  # an actor's orgs from the packet (D025); a part without its own entry
+  # takes its thing's (D032); a mode its own
+  orgsOf =
+    n:
+    if idc.modeActors ? ${n} then
+      idc.modeActors.${n}.orgs
+    else if idc.actors ? ${n} then
+      idc.actors.${n}.orgs
+    else if cfg.partActors ? ${n} then
+      (idc.actors.${cfg.partActors.${n}.thing} or { orgs = [ ]; }).orgs
+    else
+      [ ];
 
   # ---- grants -----------------------------------------------------------
+  # a grant's orgs: "own", or a list in which "*" means the same (D025)
+  grantOrgs =
+    actor: g:
+    let
+      os = if g.orgs == "own" then [ "*" ] else g.orgs;
+      expanded = lib.unique (lib.concatMap (o: if o == "*" then orgsOf actor else [ o ]) os);
+    in
+    if expanded == [ ] then [ "-" ] else expanded;
+  grantName = g: "${g.owner}.${g.offer}";
+
   grantCells =
     actor: g:
     let
       sp = owners.${g.owner} or null;
       offer = if sp == null then null else sp.offers.${g.offer} or null;
       fill = org: c: builtins.replaceStrings [ "{actor}" "{org}" ] [ actor org ] c;
-      orgs = if g.orgs == [ ] then [ "-" ] else g.orgs;
+      orgs = g.filledOrgs or (grantOrgs actor g);
     in
     if offer == null then
       {
@@ -294,7 +350,21 @@ let
         subscribe = lib.concatMap (org: map (c: abs (fill org c)) offer.subscribe) orgs;
       };
 
-  grantsOf = actor: cfg.grants.${actor} or [ ];
+  # a mode's grants are its person's, named in the packet and filled for the
+  # mode's orgs (D028); host config grants base actors only
+  grantsOf =
+    actor:
+    if actors ? ${actor} && actors.${actor} ? mode then
+      let
+        m = actors.${actor}.mode;
+        base = cfg.grants.${m.person} or [ ];
+      in
+      lib.concatMap (
+        name:
+        map (g: g // { filledOrgs = orgsOf actor; }) (builtins.filter (g: grantName g == name) base)
+      ) m.grants
+    else
+      cfg.grants.${actor} or [ ];
 
   grantErrors = lib.concatLists (
     lib.mapAttrsToList (
@@ -310,12 +380,85 @@ let
             "bnox: grant to \"${actor}\" names offer \"${g.offer}\" of ${g.owner}, which offers ${builtins.toJSON (builtins.attrNames owners.${g.owner}.offers)}"
           ]
         else
-          map (o: "bnox: grant to \"${actor}\" on ${g.owner}.${g.offer}: org \"${o}\" is not a plain token") (
-            builtins.filter (o: o != "*" && (o == "" || lib.hasInfix "." o || o == ">")) g.orgs
+          let
+            listed = if g.orgs == "own" then [ ] else builtins.filter (o: o != "*" && o != "-") g.orgs;
+            mine = orgsOf actor;
+          in
+          map (o: "bnox: grant to \"${actor}\" on ${grantName g}: org \"${o}\" is not in the identity packet") (
+            builtins.filter (o: !(builtins.elem o idc.orgIds)) listed
           )
+          ++ map (o: "bnox: grant to \"${actor}\" on ${grantName g}: ${actor} does not act in org \"${o}\" (bnox D025)") (
+            builtins.filter (o: builtins.elem o idc.orgIds && !(builtins.elem o mine)) listed
+          )
+          ++ lib.optional ((g.orgs == "own" || builtins.elem "*" g.orgs) && mine == [ ])
+            "bnox: grant to \"${actor}\" on ${grantName g}: \"own\"/\"*\" but ${actor} has no orgs in the identity packet"
       ) gs
+      # one grant per offer per actor (D028: the grant's name is <owner>.<offer>)
+      ++ map (n: "bnox: \"${actor}\" is granted ${n} twice: merge the orgs into one grant (bnox D028)") (
+        let ns = map grantName gs; in lib.unique (builtins.filter (n: lib.count (x: x == n) ns > 1) ns)
+      )
+      ++ lib.optional (idc.modeActors ? ${actor})
+        "bnox: grants name the mode \"${actor}\": host config grants base actors only; a mode names its grants in the identity packet (bnox D028)"
     ) cfg.grants
   );
+
+  # ---- the packet against the register (D018, D025, D028, D032) ----------
+  registered = n: if actors ? ${n} then actors.${n}.type else null;
+  packetErrors =
+    # a packet entry of type thing, agent or host matches an actor bnox
+    # registers with that type
+    lib.concatLists (
+      lib.mapAttrsToList (
+        n: a:
+        lib.optional (a.type != "person" && registered n == null)
+          "bnox: the identity packet names ${a.type} \"${n}\", which this host does not register"
+        ++ lib.optional (a.type != "person" && registered n != null && registered n != a.type)
+          "bnox: the identity packet types \"${n}\" as ${a.type}; bnox registers it as ${registered n}"
+        ++ lib.optional (a.type == "person" && (serviceActors // thingActors // cfg.partActors // hostActors) ? ${n})
+          "bnox: the identity packet's person \"${n}\" has the name of an actor bnox registers"
+      ) idc.actors
+    )
+    # every thing and agent needs an entry (D025); a part may inherit its
+    # thing's, unless it is an agent (D032)
+    ++ map (n: "bnox: ${thingActors.${n}.type} \"${n}\" has no entry in the identity packet, so no orgs (bnox D025)") (
+      builtins.filter (n: !(idc.actors ? ${n})) (builtins.attrNames thingActors)
+    )
+    ++ map (n: "bnox: agent part \"${n}\" has no entry in the identity packet (bnox D032)") (
+      builtins.filter (n: cfg.partActors.${n}.type == "agent" && !(idc.actors ? ${n})) (builtins.attrNames cfg.partActors)
+    )
+    ++ lib.concatMap (
+      n:
+      let
+        thingOrgs = (idc.actors.${cfg.partActors.${n}.thing} or { orgs = [ ]; }).orgs;
+      in
+      map (o: "bnox: part \"${n}\" acts in org \"${o}\", which its thing does not (bnox D032)") (
+        builtins.filter (o: !(builtins.elem o thingOrgs)) (idc.actors.${n}.orgs or [ ])
+      )
+    ) (builtins.filter (n: idc.actors ? ${n}) (builtins.attrNames cfg.partActors))
+    # modes: grants held by the base actor, covered cell by cell (D028);
+    # heldBy names a registered thing or agent (D018)
+    ++ lib.concatLists (
+      lib.mapAttrsToList (
+        n: a:
+        let
+          m = a.mode;
+          baseNames = map grantName (cfg.grants.${m.person} or [ ]);
+          base = identities.${m.person} or { publish = [ ]; subscribe = [ ]; };
+          # the mode's grants filled as its person (the actor slot aside),
+          # for its own orgs, must be covered by the person's cells
+          uncovered = dir: builtins.filter (c: !(lib.any (b: covers b c) base.${dir})) (
+            lib.concatMap (g: g.${dir}) (map (grantCells m.person) (grantsOf n))
+          );
+        in
+        map (g: "bnox: mode \"${n}\" names grant ${g}, which ${m.person} does not hold (bnox D028)") (
+          builtins.filter (g: !(builtins.elem g baseNames)) m.grants
+        )
+        ++ map (c: "bnox: mode \"${n}\" reaches beyond ${m.person}: ${c} (bnox D028)") (uncovered "publish" ++ uncovered "subscribe")
+        ++ map (h: "bnox: mode \"${n}\" may be held by \"${h}\", which is no registered thing or agent (bnox D018)") (
+          builtins.filter (h: !(builtins.elem (registered h) [ "thing" "agent" ])) m.heldBy
+        )
+      ) idc.modeActors
+    );
 
   # ---- identities -------------------------------------------------------
   grammarIdentity =
@@ -392,7 +535,7 @@ let
       builtins.filter (t: t.space == null) natsThings
     );
 
-  errors = ownerErrors ++ grantErrors ++ actorErrors;
+  errors = ownerErrors ++ grantErrors ++ actorErrors ++ packetErrors;
 
   permissionsJson = pkgs.writeText "bnox-nats-permissions.json" (
     builtins.toJSON (
@@ -546,7 +689,7 @@ let
 
   actorModule = {
     options = {
-      type = lib.mkOption { type = lib.types.enum actorTypes; };
+      type = lib.mkOption { type = lib.types.enum hostActorTypes; default = "host"; };
       readers = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
         default = null;
@@ -575,9 +718,9 @@ let
       owner = lib.mkOption { type = lib.types.str; };
       offer = lib.mkOption { type = lib.types.str; };
       orgs = lib.mkOption {
-        type = lib.types.listOf lib.types.str;
+        type = lib.types.either (lib.types.enum [ "own" ]) (lib.types.listOf lib.types.str);
         default = [ "-" ];
-        description = "Orgs filled into the org slot; \"*\" for any.";
+        description = "Orgs filled into the org slot, from the grantee's packet orgs; \"own\" or \"*\": all of them (bnox D025).";
       };
     };
   };
@@ -585,6 +728,8 @@ let
   natsThingSlots = builtins.filter (t: identities ? ${t.name}) natsThings;
 in
 {
+  imports = [ ./identity.nix ];
+
   options.bnox.nats = {
     root = lib.mkOption {
       type = lib.types.str;

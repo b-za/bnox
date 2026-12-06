@@ -41,10 +41,14 @@ let
               consume = [ "host-command-echo" ];
               own.publish = [ "event.*.*.host.echo.>" ];
             };
-            che.type = "agent";
-            bh.type = "person";
           };
+          # v0.6.0: persons, modes and every actor's orgs from bnox_id's packet
+          bnox.identity.packet = "${fx}/packet.json";
+          bnox.users.bh = { keys = [ ]; };
+          bnox.things.che = { enable = true; fixture = true; source = "${fx}/agent"; components.main = { }; };
           bnox.nats.grants = {
+            bh = [ { owner = "shop"; offer = "buyer"; orgs = "own"; } ];
+            antonie = [ { owner = "shop"; offer = "buyer"; orgs = [ "*" ]; } ];
             che = [
               { owner = "host"; offer = "echo"; }
               { owner = "shop"; offer = "buyer"; orgs = [ "bg" "speirs" ]; }
@@ -59,10 +63,23 @@ let
   good = (host { }).config;
   bad = (host {
     bnox.things.rogue = { enable = true; fixture = true; source = "${fx}/rogue"; components.main = { }; };
-    bnox.nats.actors.shop.type = "agent"; # a duplicate across types
+    bnox.nats.actors.shop = { }; # a host service with a thing's name
   }).config;
 
   # v0.6.0: the removed options and an unpinned thing
+  # v0.6.0: a broken packet and grants against it
+  packetBad = (host {
+    bnox.identity.packet = lib.mkForce "${fx}/packet-bad.json";
+  }).config;
+  grantsBad = (host {
+    bnox.nats.grants.bh = lib.mkForce [ { owner = "shop"; offer = "buyer"; orgs = [ "speirs" ]; } ];
+    bnox.nats.grants.antonie = lib.mkForce [
+      { owner = "shop"; offer = "buyer"; orgs = [ "bg" ]; }
+      { owner = "shop"; offer = "buyer"; orgs = [ "zz" ]; }
+    ];
+    bnox.nats.grants.bh_admin = [ { owner = "shop"; offer = "buyer"; } ];
+    bnox.identity.readers = [ "shop" ];
+  }).config;
   removed = (host {
     bnox.nats.legacy.old.publish = [ "agenthub.old.>" ];
     bnox.nats.validate.storedSubjects = [ "agenthub.x.>" ];
@@ -117,6 +134,34 @@ let
       !(lib.any (c: c.expect == "accept" && lib.hasPrefix "test.command." c.subject) (lib.concatLists (builtins.attrValues good.bnox.nats.computed.checks)));
     "validate: an accept probe on a request cell" =
       lib.any (c: c.expect == "accept" && lib.hasPrefix "test.request.che.bg.shop.price." c.subject) good.bnox.nats.computed.checks.che;
+    "packet: persons and modes are actors" =
+      ids ? bh && ids ? antonie && ids ? bh_admin && ids ? bh_mcp && good.bnox.nats.computed.identities.bh_admin.readers == "bh";
+    "packet: a held mode's seed is not the person's to read" = ids.bh_mcp.readers == null;
+    "packet: a person who is a host user reads their own seed" = ids.bh.readers == "bh" && ids.antonie.readers == null;
+    "packet: \"own\" fills the person's orgs" =
+      has ids.bh.publish "test.command.bh.bg.shop.main.buy" && has ids.bh.publish "test.command.bh.speirs.shop.main.buy";
+    "packet: \"*\" is the grantee's own orgs, not every org" =
+      has ids.antonie.publish "test.command.antonie.speirs.shop.main.buy" && !(has ids.antonie.publish "test.command.antonie.bg.shop.main.buy");
+    "packet: a mode takes its named grant, filled for its orgs" =
+      has ids.bh_admin.publish "test.command.bh_admin.bg.shop.main.buy" && !(has ids.bh_admin.publish "test.command.bh_admin.speirs.shop.main.buy");
+    "packet: the agent thing registers as an agent" = good.bnox.nats.computed.identities ? che && lib.any (e: e == "test.command.che.bg.shop.main.buy") ids.che.publish;
+    "packet bad: an unknown key is refused (strict)" = anyErr packetBad "unknown key \"colour\"";
+    "packet bad: bnoxId must be a UUID" = anyErr packetBad "bnoxId is not a UUID";
+    "packet bad: a mode outside its person's orgs" = anyErr packetBad "which bh does not act in";
+    "packet bad: an unknown org" = anyErr packetBad "names org \"mars\"";
+    "packet bad: <person>_ is the person's prefix" = anyErr packetBad "\"bh_fake\" is named like bh's mode";
+    "packet bad: a type that differs from bnox's" = anyErr packetBad "types \"che\" as thing; bnox registers it as agent";
+    "packet bad: an entry bnox does not register" = anyErr packetBad "names thing \"ghostthing\"";
+    "packet bad: a thing without an entry has no orgs" = anyErr packetBad "\"agentbox\" has no entry";
+    "packet bad: an agent part without an entry" = anyErr packetBad "agent part \"kiem\" has no entry";
+    "packet bad: a mode names a grant its person does not hold" = anyErr packetBad "names grant host.echo, which bh does not hold";
+    "packet bad: heldBy names no thing or agent" = anyErr packetBad "held by \"nobody\"";
+    "grants bad: host config may not grant a mode" = anyErr grantsBad "grants name the mode \"bh_admin\"";
+    "grants bad: a mode beyond its person's grant is refused" = anyErr grantsBad "mode \"bh_admin\" reaches beyond bh: test.command.bh.bg.shop.main.buy";
+    "grants bad: an org the grantee does not act in" = anyErr grantsBad "antonie does not act in org \"bg\"";
+    "grants bad: an org not in the packet" = anyErr grantsBad "org \"zz\" is not in the identity packet";
+    "grants bad: one grant per offer" = anyErr grantsBad "is granted shop.buyer twice";
+    "grants bad: a packet reader that does not ask" = anyErr grantsBad "bnox.identity.readers names \"shop\"";
     "v0.6.0: bnox.nats.legacy is refused" = anyErr removed "bnox.nats.legacy";
     "v0.6.0: storedSubjects is refused" = anyErr removed "storedSubjects";
     "v0.6.0: an unpinned thing is refused" = anyErr removed "thing \"loose\" is not pinned";
