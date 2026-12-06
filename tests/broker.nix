@@ -182,7 +182,11 @@ let
     "a person's shell sends as them; bnox-as for modes (D038)" =
       lib.hasInfix "BNOX_NATS_ACTOR=bh" good.environment.extraInit
       && lib.hasInfix "NATS_NKEY=/var/lib/bnox/nats/bh.seed" good.environment.extraInit
-      && lib.any (p: (p.name or "") == "bnox-as") good.environment.systemPackages;
+      && lib.any (p: (p.name or "") == "bnox-as") good.environment.systemPackages
+      && lib.hasInfix "NATS_CONTEXT=/etc/bnox/nats-context/bh.json" good.environment.extraInit
+      && builtins.fromJSON good.environment.etc."bnox/nats-context/bh.json".text == {
+        description = "bnox: bh"; url = "nats://127.0.0.1:4222"; nkey = "/var/lib/bnox/nats/bh.seed"; inbox_prefix = "test.inbox.bh"; }
+      && good.environment.etc ? "bnox/nats-context/bh_admin.json" && !(good.environment.etc ? "bnox/nats-context/bh_mcp.json");
     "every seed's reader group exists (rc.2's keygen failure)" =
       lib.all (g: good.users.groups ? ${g}) (lib.unique (builtins.filter (r: r != null) (map (i: i.readers) (builtins.attrValues ids))));
     "packet: \"own\" fills the person's orgs" =

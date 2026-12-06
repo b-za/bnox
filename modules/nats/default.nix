@@ -1244,10 +1244,23 @@ in
         ${lib.concatMapStrings (p: ''
           ${p})
             export NATS_URL=nats://127.0.0.1:4222 BNOX_NATS_ROOT=${root} BNOX_NATS_ACTOR=${p} \
-              BNOX_NATS_INBOX=${root}.inbox.${p} NATS_NKEY=${seedPath p} ;;
+              BNOX_NATS_INBOX=${root}.inbox.${p} NATS_NKEY=${seedPath p} \
+              NATS_CONTEXT=/etc/bnox/nats-context/${p}.json ;;
         '') shellPersons}
         esac
       '';
+      # natscli takes the inbox prefix only from a context (rc.8 on bghubtest):
+      # one per person and person-held mode, no secrets in it
+      environment.etc = builtins.listToAttrs (
+        map (a: lib.nameValuePair "bnox/nats-context/${a}.json" {
+          text = builtins.toJSON {
+            description = "bnox: ${a}";
+            url = "nats://127.0.0.1:4222";
+            nkey = seedPath a;
+            inbox_prefix = "${root}.inbox.${a}";
+          };
+        }) (shellPersons ++ builtins.attrNames (lib.filterAttrs (_: m: m.mode.heldBy == [ ] && builtins.elem m.mode.person shellPersons) idc.modeActors))
+      );
       environment.systemPackages = lib.optional (shellPersons != [ ]) (pkgs.writeShellApplication {
         name = "bnox-as";
         runtimeInputs = [ pkgs.coreutils ];
@@ -1258,7 +1271,8 @@ in
           seed=${stateDir}/$actor.seed
           if [ ! -r "$seed" ]; then echo "bnox-as: you hold no key for $actor (a mode the identity packet gives you, not held by a thing)" >&2; exit 1; fi
           export NATS_URL=nats://127.0.0.1:4222 BNOX_NATS_ROOT=${root} BNOX_NATS_ACTOR="$actor" \
-            BNOX_NATS_INBOX="${root}.inbox.$actor" NATS_NKEY="$seed"
+            BNOX_NATS_INBOX="${root}.inbox.$actor" NATS_NKEY="$seed" \
+            NATS_CONTEXT="/etc/bnox/nats-context/$actor.json"
           exec "$@"
         '';
       });
