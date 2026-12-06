@@ -90,7 +90,7 @@ One Caddy site per hostname: each route (longest prefix first) proxies to `127.0
 
 ## v0.6.0
 
-- **Default outbound** (D036): bnox adds Caddy (80, 443, for ACME) and the Nix builders (443) to `bnox.egress.allow`; a host's list adds to them, and removes them only with `lib.mkForce`.
+- **Default outbound** (D036, D052): bnox adds Caddy (80, 443, for ACME) and the Nix builders (every port: their fixed-output fetches use git, http and https) to `bnox.egress.allow`; a host's list adds to them, and removes them only with `lib.mkForce`. Pinned builds go through the Nix daemon, so fetches run as the builders.
 - **A rootless stop** ends with 143 or 137: counted as success, not `failed`.
 - **A fresh host's first boot** (G164): podman's folders are made at every boot.
 - **`{thing}`** also in `outbound` and `routes`.

@@ -322,7 +322,8 @@ in
     {
       bnox.egress.allow = [
         { user = "caddy"; ports = [ 80 443 ]; }
-        { group = "nixbld"; ports = [ 443 ]; }
+        # D052: fixed-output fetches use git (9418), http (80), …: any port
+        { group = "nixbld"; ports = [ ]; }
       ];
     }
     {

@@ -134,7 +134,7 @@ let
     "small fixes: a rootless stop is not a failure" = good.systemd.services.podman-box-main.serviceConfig.SuccessExitStatus == "143 137";
     "small fixes: default outbound for Caddy and the builders, the host's added" =
       lib.any (a: a.user == "caddy" && a.ports == [ 80 443 ]) good.bnox.egress.allow
-      && lib.any (a: a.group == "nixbld" && a.ports == [ 443 ]) good.bnox.egress.allow
+      && lib.any (a: a.group == "nixbld" && a.ports == [ ]) good.bnox.egress.allow
       && lib.any (a: a.user == "backup") good.bnox.egress.allow;
     "small fixes: a NATS container with a route is probed through Caddy (G114 on the host)" =
       lib.hasInfix "code decl.test /app" good.bnox.validate.text;
@@ -199,7 +199,8 @@ let
       lib.all (u: lib.hasInfix "meta skuid \"${u}\" drop" rules) [ "box" "egress_probe" "agentbox-kiem" "agentbox" ];
     "nft: a rootful thing's user is not confined (its traffic is root's)" = !(lib.hasInfix "meta skuid \"oldbox\" drop" rules);
     "nft: the host's list, then the lockdown" =
-      lib.hasInfix "meta skgid \"nixbld\" meta l4proto { tcp, udp } th dport { 443 } accept" rules && lib.hasInfix "\ndrop\n" rules;
+      # D052: the builders on every port
+      lib.hasInfix "meta skgid \"nixbld\" accept" rules && lib.hasInfix "\ndrop\n" rules;
     "nft: root is never confined" = lib.hasInfix "meta skuid 0 accept" rules;
     # separate container parts (D009, bnox-bg D636/D639)
     "container part: one container per instance" =
