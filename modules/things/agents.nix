@@ -158,6 +158,7 @@ let
                 lib.optionalAttrs (keys != [ ]) {
                   BNOX_PEOPLE = builtins.toJSON keys;
                   BNOX_PEOPLE_KEYS = if u.container then "/run/bnox/credentials" else "/run/credentials/${u.service}.service";
+                  BNOX_PEOPLE_GRANTS = peopleGrants keys;
                 }
                 // lib.optionalAttrs sw.nixLd {
                   NIX_LD = "/run/current-system/sw/share/nix-ld/lib/ld.so";
@@ -186,6 +187,7 @@ let
               environment = {
                 BNOX_PEOPLE = builtins.toJSON keys;
                 BNOX_PEOPLE_KEYS = "/run/bnox/credentials";
+                BNOX_PEOPLE_GRANTS = peopleGrants keys;
               };
             }
             // lib.optionalAttrs t.stopped { autoStart = false; }
@@ -196,6 +198,12 @@ let
       nixLd = lib.any (u: u.c.hostInstall.nixLd) units;
     };
   all = lib.mapAttrs perThing things;
+  # D051: each held mode's orgs and grants, as the broker fills them
+  peopleGrants = keys: builtins.toJSON (
+    builtins.listToAttrs (
+      map (k: lib.nameValuePair k { orgs = config.bnox.nats.computed.orgsOf k; grants = config.bnox.nats.computed.grantsTable k; }) keys
+    )
+  );
 in
 {
   config = {
@@ -209,6 +217,13 @@ in
     );
     programs.nix-ld.enable = lib.mkIf (lib.any (p: p.nixLd) (builtins.attrValues all)) true;
     bnox.computed.packageRoot = packageRoot;
+    bnox.computed.heldKeys = lib.mapAttrs placedKeys things;
+  };
+
+  options.bnox.computed.heldKeys = lib.mkOption {
+    type = lib.types.anything;
+    internal = true;
+    description = "Each thing's held people's keys (D018), for bnox-validate (D051).";
   };
 
   options.bnox.computed.packageRoot = lib.mkOption {

@@ -22,7 +22,7 @@ Proves a host against its own config and counts pass, fail and skip; it changes 
 checks = { package = "bnox-checks"; };    # .bnox/thing.nix: packages.<system>.bnox-checks
 ```
 
-Each executable in the package's `bin/` is one check. It runs as the thing's user (`systemd-run`), told what the thing's units are told plus `BNOX_CHECK_MODE=validate` and its outbound proxy, with its `nats_seed` slot. Exit 0 passes, 1 fails, 77 skips (give the reason on stderr). Output lines are prefixed with the check's name.
+Each executable in the package's `bin/` is one check. Executables in `as/<actor>/` run under a people's mode key the thing holds ([identity.md](./identity.md)), with the key as the credential `person-<actor>` (`BNOX_CHECK_KEY` is its path) and `BNOX_NATS_ACTOR`/`BNOX_NATS_INBOX` set to that actor; a folder for a key it doesn't hold fails (D051). It runs as the thing's user (`systemd-run`), told what the thing's units are told plus `BNOX_CHECK_MODE=validate` and its outbound proxy, with its `nats_seed` slot. Exit 0 passes, 1 fails, 77 skips (give the reason on stderr). Output lines are prefixed with the check's name.
 
 ## The evaluation tests
 

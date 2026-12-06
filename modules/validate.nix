@@ -180,11 +180,17 @@ let
     in
     pkgs.writeText "bnox-check-env-${n}" (lib.concatStrings (lib.mapAttrsToList (k: v: "${k}=${v}\n") env));
   runCheck = ''
-    run_check() { # label user envfile seedslot exe
-      label=$1; user=$2; envf=$3; slot=$4; exe=$5
+    run_check() { # label user envfile seedslot exe [actor]
+      label=$1; user=$2; envf=$3; slot=$4; exe=$5; actor=''${6:-}
       args=(--wait --pipe --quiet --collect -p "EnvironmentFile=$envf")
       [ -n "$user" ] && args+=(-p "User=$user")
       [ -n "$slot" ] && args+=(-p "EnvironmentFile=-$slot")
+      # D051: a check under a held mode's key
+      if [ -n "$actor" ]; then
+        args+=(-p "LoadCredential=person-$actor:/var/lib/bnox/nats/$actor.seed"
+               --setenv=BNOX_CHECK_KEY="%d/person-$actor"
+               --setenv=BNOX_NATS_ACTOR="$actor" --setenv=BNOX_NATS_INBOX="${root}.inbox.$actor")
+      fi
       out=$(systemd-run "''${args[@]}" "$exe" 2>&1); rc=$?
       printf '%s\n' "$out" | sed "s|^|  $label: |"
       case $rc in 0) ok "$label";; 77) skip "$label";; *) bad "$label (exit $rc)";; esac
@@ -203,6 +209,20 @@ let
           for exe in "$dir"/*; do
             [ -x "$exe" ] || continue
             run_check "${n}/$(basename "$exe")" ${q n} ${envFile n} ${lib.optionalString t.hardening.network.nats "/var/lib/bnox/secrets/${n}/nats_seed"} "$exe"
+          done
+          # D051: checks under each held mode's key
+          held=" ${lib.concatStringsSep " " (config.bnox.computed.heldKeys.${n} or [ ])} "
+          for adir in "$dir"/../as/*/; do
+            [ -d "$adir" ] || continue
+            a=$(basename "$adir")
+            case "$held" in
+              *" $a "*)
+                for exe in "$adir"*; do
+                  [ -x "$exe" ] || continue
+                  run_check "${n}/as/$a/$(basename "$exe")" ${q n} ${envFile n} "" "$exe" "$a"
+                done ;;
+              *) bad "${n}: checks under as/$a, a key ${n} does not hold (bnox D051)" ;;
+            esac
           done
         fi
       '') thingsWithChecks

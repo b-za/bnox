@@ -286,6 +286,11 @@ let
       && has gwc.virtualisation.oci-containers.containers.gwc-main.volumes "/run/credentials/podman-gwc-main.service:/run/bnox/credentials:ro";
     "BNOX_GRANTS: each grant and the orgs it covers (D050)" =
       builtins.fromJSON good.systemd.services.che-main.environment.BNOX_GRANTS == { "host.echo" = [ "-" ]; "shop.buyer" = [ "bg" "speirs" ]; };
+    "people's grants: each held mode's orgs and grants (D051)" =
+      builtins.fromJSON good.systemd.services.che-main.environment.BNOX_PEOPLE_GRANTS
+      == { bh_mcp = { orgs = [ "bg" ]; grants = { "shop.buyer" = [ "bg" ]; }; }; };
+    "checks as a held mode: run under its key (D051)" =
+      let v = good.bnox.validate.text; in lib.hasInfix "as/*/" v && lib.hasInfix "LoadCredential=person-$actor" v;
     "keys: a placement without consent is refused" = anyErr keysBad "does not let it hold";
     "packages: {package} in execStart" =
       good.systemd.services.shop-front.serviceConfig.ExecStart == "/var/lib/bnox/packages/shop/front.current/bin/front --port 18300";
