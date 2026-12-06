@@ -54,6 +54,7 @@ let
             stopped = true;
           };
           bnox.things.gw = { enable = true; fixture = true; source = "${fx}/gateway"; components.main = { }; gateway.enable = true; };
+          bnox.things.caller = { enable = true; fixture = true; source = "${fx}/caller"; components.main = { }; };
           bnox.things.site = { enable = true; fixture = true; source = "${fx}/site"; components.web = { }; };
           bnox.inbound.grants = [ { thing = "site"; component = "web"; host = "site.test"; level = "public"; } ];
           bnox.nats.grants = {
@@ -77,6 +78,10 @@ let
     bnox.nats.actors.shop = { }; # a host service with a thing's name
   }).config;
 
+  cycle = (host {
+    bnox.things.loopa = { enable = true; fixture = true; source = "${fx}/loopa"; components.main = { }; };
+    bnox.things.loopb = { enable = true; fixture = true; source = "${fx}/loopb"; components.main = { }; };
+  }).config;
   keysBad = (host { bnox.things.gw.heldKeys = [ "bh_admin" ]; }).config;
   agentsBad = (host {
     bnox.things.che.uses.toys.x = { thing = "shop"; artifact = "plugin"; };
@@ -265,6 +270,21 @@ let
     "static site: served from its artifact" = lib.hasInfix "/site/public\n  file_server" good.bnox.inbound.computed."site.test".config;
     "agents bad: switches on a container, a slot not declared, a file outside" =
       anyErr agentsBad "does not declare in uses" && anyErr agentsBad "outside the folders it declares";
+    "order: a unit requires the broker, its keys and its own setup" =
+      let u = good.systemd.services.caller-main; in
+      has u.requires "nats.service" && has u.requires "bnox-nats-keygen.service" && has u.requires "bnox-nats-space-caller.service"
+      && has u.partOf "nats.service";
+    "order: a unit wants its callees' setup and units" =
+      let u = good.systemd.services.caller-main; in
+      has u.after "bnox-nats-space-shop.service" && has u.wants "shop-main.service" && has u.after "shop-front.service"
+      && !(has u.requires "shop-main.service");
+    "order: a part and a container are ordered too" =
+      has good.systemd.services.agentbox-sandbox-kiem.requires "bnox-nats-space-agentbox.service";
+    "start check: before the unit, as its own key" =
+      let pre = good.systemd.services.caller-main.serviceConfig.ExecStartPre; in
+      builtins.isList pre && lib.any (x: lib.hasPrefix "+/nix/store/" x && lib.hasInfix "bnox-start-check-caller-main" x) pre;
+    "start check: none without a ranged callee" = !(good.systemd.services.shop-main.serviceConfig ? ExecStartPre);
+    "order: a callee cycle is refused" = anyErr cycle "a callee cycle: loopa → loopb → loopa";
     "bad host: a cell outside the space is refused" = anyMsg bad "is outside rogue's space";
     "bad host: an offer without {actor} and {org} is refused" = anyMsg bad "without {actor} and {org}";
     "bad host: an undeclared split is refused" = anyMsg bad "does not declare under command";

@@ -401,6 +401,7 @@ in
     ./inbound.nix
     ./declared.nix
     ./agents.nix
+    ./order.nix
     ./runtimes/default.nix
     loader.topLevel
   ];

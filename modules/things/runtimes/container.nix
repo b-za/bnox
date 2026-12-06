@@ -24,6 +24,7 @@ let
         containerName = "${thing.name}-${compName}";
         serviceName = "${containerBackend}-${thing.name}-${compName}";
         user = thing.name;
+        actor = thing.name;
         home = "/var/lib/${thing.name}";
         part = false;
         inherit (comp) ingressPort;
@@ -71,7 +72,7 @@ let
           {
             thing = thing.name;
             component = compName;
-            inherit containerName user;
+            inherit containerName user actor;
             serviceName = "${containerBackend}-${containerName}";
             home = "/var/lib/${user}";
             part = true;
@@ -280,7 +281,7 @@ in
     type = lib.types.anything;
     internal = true;
     readOnly = true;
-    default = map (c: { inherit (c) thing component containerName serviceName user rootless part; }) containerComponents;
+    default = map (c: { inherit (c) thing component containerName serviceName user rootless part actor; }) containerComponents;
     description = "Every container unit bnox runs (for the build services, outbound and tests).";
   };
 
