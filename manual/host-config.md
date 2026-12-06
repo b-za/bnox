@@ -18,9 +18,10 @@ A host config expresses **only divergence** from the bnox base. Everything else 
 
   networking.firewall.allowedTCPPorts = [ 80 443 ];
 
-  bnox.things.myapp = {                # zero or more things (see things.md)
+  bnox.pins = { file = ./pins.json; repoPath = "hosts/myserver/pins.json"; };
+  bnox.things.myapp = {                # zero or more things, each pinned (see things.md)
     enable = true;
-    source = "/srv/myapp";
+    components.web = { };
   };
 }
 ```

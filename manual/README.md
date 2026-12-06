@@ -1,16 +1,19 @@
-# bnox docs — series 0.2
+# bnox docs — v0.6.0
 
-Consumer documentation for bnox versions 0.2.x. Start with [getting-started.md](./getting-started.md).
+Consumer documentation for bnox v0.6.0. Start with [getting-started.md](./getting-started.md). What changed in each release: [../CHANGELOG.md](../CHANGELOG.md).
 
 | Page | What it covers |
 |---|---|
 | [getting-started.md](./getting-started.md) | Create a host repo, pin a bnox version, add a host, install it |
 | [host-config.md](./host-config.md) | The per-host divergence file: profiles, hardware, things, firewall |
-| [things.md](./things.md) | Hosting a "thing": shapes, runtimes, the `.bnox/` convention, fixtures |
-| [traffic.md](./traffic.md) | Rootless containers, separate container parts, outbound per actor, the lockdown, inbound routes (v0.5.0) |
+| [things.md](./things.md) | A thing's `.bnox/`: components, parts, artifacts, env, state, agents, what every unit is told |
+| [broker.md](./broker.md) | The broker's grammar, spaces, buckets, consumers, offers and grants, storage, setup units |
+| [identity.md](./identity.md) | bnox_id's packet: people, modes, orgs, keys |
+| [traffic.md](./traffic.md) | Rootless containers, outbound per actor, the lockdown, loopback, inbound routes, shared folders |
+| [validate.md](./validate.md) | `bnox-validate` and a thing's own checks |
 | [secrets.md](./secrets.md) | The two secret layers: agenix (infra) and the file backend (things) |
-| [deployment.md](./deployment.md) | How thing updates flow: webhook → NATS → sync/build → restart |
-| [versioning.md](./versioning.md) | The `versions/<maj>/<min>/<patch>/` model, manifests, freeze rules |
+| [deployment.md](./deployment.md) | Pinned deploys: pins file, bnox-deploy, builds of images and packages |
+| [versioning.md](./versioning.md) | Releases as tags, proven on a host before the final tag |
 | [promotion.md](./promotion.md) | Promoting a host-specific element into bnox (opt-in or new default) |
 | [examples/](./examples/) | Example host configs: VPS server, desktop, thing-hosting |
 

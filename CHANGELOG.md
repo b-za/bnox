@@ -2,6 +2,23 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
+## v0.6.0 (unreleased: built, not yet proven on a host)
+
+The first release for bghub (bnox D012–D043; bnox-bg D643–D664). Based on v0.5.1. Spec: `docs/corpus/261206115859-FAA8.md`. Proven by evaluation (`tests/broker.nix`, `tests/traffic.nix`) and, for the prober, against a local nats-server; to be proven on bghubtest as v0.6.0-rc.1. **Breaking**: no legacy path, no unpinned pipeline, no component `domain`, no host-set `source`, `deps` as an attrset.
+
+- **Removed**: `bnox.nats.legacy`, `validate.storedSubjects`, inbound's `legacyDomains` and the component `domain`; the unpinned pipeline (webhook receiver, dispatcher, `<thing>-sync`, `host.deploy.*`) and `branch`; the flake's `fixtures` output; the 0.x fixtures `demo-thing` and `mock-daemon`. Setting a removed option fails with the reason (`modules/removed.nix`).
+- **Every thing pinned** (D023): `source` is internal, set from the pin.
+- **bnox_id's packet** (D025, D028, D031, D032): `bnox.identity.packet`, read strictly; persons and modes are actors; every actor's orgs come from it (`"own"`/`"*"`: the grantee's orgs); a mode names its grants (`<owner>.<offer>`), covered by its person's; `bnox.identity.readers` hands the packet to a thing that asks (`identityPacket`).
+- **Broker machinery** (D013, D014, D027, D029, D038): `space.buckets` (history, ttl, maxBytes, softBytes, memoryOnly), `space.consumers`, offers with `consume` (bnox-made durables `<grantee>-<offer>`, or filtered ephemeral consumers), key-scoped bucket access and `watch`; `space.responses` (many replies per request); one setup unit per owner (`bnox-nats-space-<owner>`) that also publishes `<thing>.contract`, `.version` and `.playbook.*` from the pinned commit.
+- **Storage** (D015): `bnox.nats.storeMax` (JetStream's fixed `max_file_store`), `storeHeadroom`, `storeFit` (refuse|warn), soft caps and `bnox-store-attention`.
+- **Reload, not restart** (D022): permission changes reload the broker; settings changes restart it.
+- **Start order and the start check** (D016, D035): units ordered after the broker, keys, their setup and their callees; `PartOf` the broker; an `ExecStartPre` refuses to start when a callee's published contract is out of range; callee cycles refused. `deps` is `callee -> range` (`depContracts` gone).
+- **What a thing declares** (D021, D024, D034, D038): `env` (host overrides declared keys only), `state`, `tmp`, shared folders (`bnox.shared.folders`/`grants`); the environment every unit is told (`BNOX_ORGS`, `BNOX_DEPS`, `BNOX_NATS_CONTRACTS`, `BNOX_BASE_URL`, `BNOX_INBOUND`, `BNOX_STATE_*`, …); `{home}` and `{package}` beside `{thing}`.
+- **Agents and artifacts** (D018, D020, D033): `actorType = "agent"`; `hostInstall` switches (loginShell, nixLd, unixSockets); `cpuQuotaPercent`; `stopped`; `uses`; `hostFiles`; people's keys by consent and placement (`gateway.mode`, `heldKeys`) as credentials; `artifacts` (path or package; packages built at the pinned commit); static sites served from an artifact through inbound grants.
+- **Separate parts** (D039–D042): `consumers` and `buckets` a part uses of its thing; an all-parts thing's actor has no consumer rights; thing-level slots stay out of parts.
+- **bnox-validate** (D019, D026, D037): the broker (publish and subscribe probes, streamed replies), the echo fixture, outbound, loopback, inbound, each thing's checks (`checks = { package; }`) and `bnox.validate.checks`. Fixtures from bnox's own source: `bnox.fixtures.echo`, `.egress-probe`, `.sandbox-probe`.
+- **Small fixes** (D036): podman's folders from the first boot (G164); a rootless stop not `failed`; `{thing}` in `outbound` and `routes`; default outbound for Caddy and the Nix builders.
+
 ## v0.5.1 (2026-12-05)
 
 Proven on bgtest (bnox-bg S079) as v0.5.1-rc.1: the fixture `sandbox_probe`'s container part reaches only its listed loopback port, runs as image uid 1000 = its own user, and its files land in the reading group, read by the front; the unpinned build runs end to end; a rootless unit without an image is skipped; bnox_id moved to the new storage; `agenthub-validate` PASS and `bnox-validate` 14,911 checks passed, before and after a reboot. `{thing}` is proved by evaluation only.

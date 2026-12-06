@@ -52,6 +52,14 @@ Each slot is a single file, an env file (`NAME=value` lines). bnox creates every
 
 A `nats-kv` backend (pull from NATS KV, encrypted with the host key) is designed-for but not built; the slot contract is identical, so things and host configs won't change if it lands.
 
+### Separate parts (v0.6.0, D041)
+
+A thing's own `secrets` reach its non-separate components only. A separate part gets the slots its own file declares (`.bnox/<part>.nix`), and its own seed slot `nats_seed_<actor>`.
+
+### People's keys (v0.6.0, D018)
+
+A thing that holds people's mode keys (a gateway, an agent) gets them as systemd credentials `person-<actor>`, not slots: see [identity.md](./identity.md).
+
 ### The implied `nats_seed` slot
 
 Things that declare `nats = true` ([things.md](./things.md)) get an extra `nats_seed` slot they did not list: bnox adds it automatically, so "declares NATS use", "gets a credential" and "gets network reach" cannot drift apart. The slot is an env file — one line, `NATS_SEED=<nkey seed>` — written by the host at runtime (keygen side; seeds never live in a repo or the store). Writing it works like any slot: the thing's service restarts.

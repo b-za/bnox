@@ -12,26 +12,36 @@
   networking.hostName = "apphost";
   networking.useDHCP = true;
 
-  networking.firewall.allowedTCPPorts = [
-    80
-    443
-  ];
+  # v0.6.0: every thing is pinned (manual/deployment.md); its .bnox comes
+  # from the pinned commit
+  bnox.pins = {
+    file = ./pins.json;
+    repoPath = "hosts/apphost/pins.json";
+    deployers = [ "<name>" ];
+  };
+
+  # the broker: bnox_id's packet and the file store (manual/identity.md, broker.md)
+  bnox.identity.packet = ./bnox-id/packet.json;
+  bnox.nats.storeMax = "40GiB";
 
   bnox.things.mywebapp = {
     enable = true;
-    source = "/srv/mywebapp";
-    components.web.domain = "mywebapp.example.com";
+    components.web = { };
   };
 
   bnox.things.mysite = {
     enable = true;
-    source = "/srv/mysite";
-    components.www.domain = "mysite.example.com";
+    components.www = { };                     # a static-site component (its files: an artifact)
   };
 
   bnox.things.mydaemon = {
     enable = true;
-    source = "/srv/mydaemon";
     components.main = { };
   };
+
+  # inbound routes (manual/traffic.md); a public route opens 80 and 443
+  bnox.inbound.grants = [
+    { thing = "mywebapp"; component = "web"; host = "mywebapp.example.com"; level = "public"; }
+    { thing = "mysite"; component = "www"; host = "mysite.example.com"; level = "public"; }
+  ];
 }

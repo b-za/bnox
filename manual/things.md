@@ -1,90 +1,112 @@
-# Things
+# Things (v0.6.0)
 
-A **thing** is an application hosted by bnox: a webapp, a static site, an HTTP API, a NATS service batch, or a daemon. Things live in their own repos; bnox hosts them without rebuilds.
+A **thing** is an application bnox hosts: a webapp, an HTTP API, a NATS service, a daemon, an agent or a static site. Each lives in its own repo and is released by tag. A host runs a thing at a pinned release. Spec: `docs/corpus/261206115859-FAA8.md`; decisions bnox D012–D043.
 
 ## Declaring a thing on a host
 
+Every thing is **pinned** (bnox D023). The host's pins file names its repo, tag and commit, and bnox reads its `.bnox/` from that commit. A host never sets `source`.
+
 ```nix
-# host repo flake.nix: the thing repo is a flake input (inputs.myapp.url = "git+ssh://…/myapp.git")
+bnox.pins = { file = ./pins.json; repoPath = "hosts/myhost/pins.json"; deployers = [ "bh" ]; };
 bnox.things.myapp = {
   enable = true;
-  source = "${myapp}";                  # where bnox reads .bnox/ — a locked flake input
-  branch = "main";                      # optional; default main, .bnox/ may declare it
-  components.web.domain = "myapp.example.com";
+  components.web = { };                 # the components the host runs
+  env.LOG_LEVEL = "debug";              # overrides a key the thing declares (D034)
 };
 ```
 
-**Two copies, two jobs (from 0/3/1):**
+Pinning and deploying: [deployment.md](./deployment.md). bnox's own fixtures are switched on with `bnox.fixtures.<name>.enable` (echo, egress-probe, sandbox-probe; D026, D043).
 
-- `source` is only where bnox reads the thing's `.bnox/` manifest at evaluation. It must be a store path — a flake input of the host repo. Flake evaluation is pure: a `/srv/...` path is invisible to it, so `source = "/srv/myapp"` can never load a manifest under `nixos-rebuild --flake`.
-- The **code** is always built from the git checkout `/srv/<name>` by the deploy pipeline ([deployment.md](./deployment.md)). Pushing code never needs a rebuild.
-- Bump the host repo's lock (`nix flake update myapp`) and rebuild **only when `.bnox/` changes**. The build unit logs a `WARNING` when `/srv/<name>/.bnox/` differs from the evaluated manifest.
-- Static sites are served from `source`, so they update with the lock, not with the pipeline.
-
-Host config carries only host-specific bindings (enable, source, domain, secrets). Thing-intrinsic facts (shape, runtime, ports, subjects, execStart, deps) are read from the thing's own repo — never duplicated in host config.
-
-## The `.bnox/` convention
-
-Each thing repo has a `.bnox/` directory at its root:
+## The `.bnox/` folder
 
 ```
 myapp/
 ├── .bnox/
-│   ├── thing.nix          ← manifest: deps, thing-level secrets, nats = true for broker things
-│   └── web.nix            ← per-component: shape, runtime, ingressPort, …
-├── flake.nix              ← exposes images.<system>.<component> (container runtime)
-└── …                      ← the app itself
+│   ├── thing.nix      the manifest: NATS, space, deps, artifacts, env, …
+│   └── web.nix        one file per component
+└── flake.nix          images.<system>.<component>; packages.<system>.<name>
 ```
 
-bnox loads these at evaluation and merges them as defaults (`mkDefault`); host config can still override per host. A thing without `.bnox/` fails evaluation loudly.
-
-## Shapes
-
-| Shape | Meaning | bnox provides |
-|---|---|---|
-| `static-site` | files only | Caddy `file_server` vhost (no container) |
-| `webapp` | HTTP with UI | Caddy reverse_proxy vhost + container |
-| `http-api` | REST/WS, no UI | reverse_proxy (or internal-only if `domain = null`) + container |
-| `nats-api` | batch of NATS services sharing a stream | subject prefix `things.<name>.>`, one JetStream stream |
-| `daemon` | long-running stateful process, outbound only | systemd unit, no inbound wiring |
-
-## Runtimes
-
-| Runtime | Meaning |
-|---|---|
-| `container` (default) | Nix-built image (`pkgs.dockerTools.*` — Dockerfiles are forbidden), run under Podman with the full hardening bundle |
-| `host-install` | thing installs/updates itself on the host; bnox provides only user, systemd unit, hardening, secrets (rare; requires a logged deviation — see Hermes) |
-
-### The `nats` knob
-
-A thing that talks to the host NATS broker declares `nats = true` in `.bnox/thing.nix` (or `bnox.things.<name>.hardening.network.nats` in host config). Container things then get:
-
-- slirp4netns networking with the host loopback reachable at the fixed gateway `10.0.2.2`; the broker address is injected as `NATS_URL=nats://10.0.2.2:4222`
-- an egress allow-list of exactly `10.0.2.2` + `127.0.0.1` under the standard deny-any filter (both required: the slirp relay's host-side connect targets loopback)
-- an implied `nats_seed` slot (see [secrets.md](./secrets.md)) holding the nkey seed
-
-host-install things get the same slot and `NATS_URL=nats://127.0.0.1:4222` (they share the host netns).
-
-Notes: `IPAddressAllow` on the pinned systemd (260) has no port scoping, so the allows are address-wide — the broker's own auth (nkeys) is the real door. Combining `nats` with `ingressPort` is untested; workers are headless.
-
-## Isolation
-
-Every enabled thing gets a dedicated system user — the host-side boundary: owner of its `/var/lib/<thing>` state and its secrets slots. Unit hardening depends on the runtime: host-process things get the standard bundle (filesystem lockdown, capability stripping, syscall filtering, process visibility, network egress allow-list); container things get the runner profile (podman is the payload's sandbox — the unit keeps the filesystem layout, the address families and the egress allow-list, and drops the process-level lockdown that rootful podman cannot run under). Container payloads run as container root — the container is their isolation boundary; a thing wanting a non-root payload user bakes one into its own image. Overrides are per-host, visible in host config — never silent.
-
-## Fixtures
-
-This version ships two complete reference things as fixtures: `demo-thing` (container webapp) and `mock-daemon` (host-install daemon). Host repos consume them via `bnox.fixtures.demo-thing` / `bnox.fixtures.mock-daemon` (the bnox-test host uses both).
-
-## Dependencies
-
-Since v0.3.2 a manifest may also name the contract version it serves and the range it accepts from each dependency; bnox checks them at evaluation:
+## `thing.nix`
 
 ```nix
-{ contract = 3; deps = [ "bnox_graph" ]; depContracts.bnox_graph = ">=24 <30"; }
+{
+  nats = true;                               # it uses the broker (it then needs a space)
+  actorType = "thing";                       # or "agent" (D033)
+  components = [ "web" "worker" ];
+  contract = 3;                              # the contract version it serves
+  deps = { bnox_graph = ">=24 <30"; };       # callee -> range ("" = any) (bnox-bg D648)
+  space = { … };                             # streams, buckets, consumers, offers: broker.md
+  outbound = [ "api.xero.com" ];             # traffic.md
+  artifacts = {                              # all from the pinned tag (D038)
+    contract  = { path = "contract/contract.json"; };   # published by bnox
+    playbooks = { path = "playbooks"; };                # one key per file
+    front     = { package = "front"; };                 # packages.<system>.front
+  };
+  checks = { package = "bnox-checks"; };     # its own checks: validate.md
+  env = { LOG_LEVEL = "info"; SITE = "{thing}.example"; };   # plain values, never secrets
+  state.db = { mount = "/state"; };          # /var/lib/<user>/state/db, kept
+  tmp = true;                                # or { sizeMiB = 512; }
+  shared.media = { access = "rw"; mount = "/media"; };       # granted by the host per org
+  secrets = [ "api_key" ];                   # slots for non-separate components (D041)
+  identityPacket = true;                     # asks for bnox_id's packet (D031): identity.md
+  gateway.mode = "mcp";                      # acts for people in that mode (D018)
+  uses.plugins = { };                        # slots for other things' artifacts (D033)
+  hostFiles = [ "briefs" ];                  # folders the host may fill
+}
 ```
 
-`deps = [ "other-thing" ]` in `.bnox/thing.nix`. bnox validates the dependency graph at evaluation time (missing dep = loud failure) and derives systemd ordering.
+`{thing}` (the host's name for the thing, D011), `{home}` (the unit's home) and `{package}` (D021) may appear in `execStart`, `env` values, `state` mounts, `outbound`, `routes` and cells.
 
-## Updating a thing
+## Component files
 
-See [deployment.md](./deployment.md) — git push to the thing repo triggers the pipeline; no host rebuild.
+```nix
+{
+  shape = "webapp";                 # static-site | webapp | http-api | nats-api | daemon
+  runtime = "container";            # or "host-install"
+  ingressPort = 8096;
+  routes = [ "/google/cb" ]; exposure = "public";   # traffic.md
+  execStart = "{package}/bin/front --port 18300";   # host-install
+  package = "front";                # host-install: run a pinned package (D038)
+  site = "public";                  # static-site: the artifact it serves (D020)
+  hostInstall = { loginShell = true; nixLd = true; unixSockets = true; };   # host-install (D033)
+  hardening = { memoryMaxMiB = 1500; cpuQuotaPercent = 100; tasksMax = 64; };
+  env, state, tmp, shared, secrets, outbound;       # as in thing.nix, for this component
+
+  # a separate part: its own user, actor and hardening
+  separate = true;
+  perInstance = true;               # one per host-listed instance
+  actorType = "agent";
+  own.publish = [ … ];              # cells in its thing's space
+  consumers = [ "google" ];         # durables of its thing it pulls and acks (D039)
+  buckets = { notes = "read"; };    # buckets of its thing it reads or writes (D042)
+  reads = [ { part = "sandbox"; path = "sessions"; } ];
+}
+```
+
+A separate part gets the slots its own file declares and its own seed, never its thing's slots (D041). A thing whose every component is a separate part keeps its actor for checks and contract reads, but gets no consumer rights on its streams (D040).
+
+## What the host adds
+
+| Host key | What it does |
+|---|---|
+| `bnox.things.<t>.env.<K>` | overrides a declared env key (an undeclared key is refused) |
+| `bnox.things.<t>.stopped` | installed and keyed, not started at boot or deploy |
+| `bnox.things.<t>.uses.<slot>.<name> = { thing; artifact; }` | links another pinned thing's artifact read-only at `<home>/<slot>/<name>` |
+| `bnox.things.<t>.hostFiles."briefs/x.md" = ./x.md` | a file under a folder the thing declares |
+| `bnox.things.<t>.gateway.enable` | places the people's keys the packet consents to (D018) |
+| `bnox.things.<t>.heldKeys = [ "bh_proxy" ]` | named mode keys for an agent, with the packet's consent |
+| `bnox.things.<t>.components.<c>.instances` / `.tighten` | a part's instances; tighter limits, never looser |
+| `bnox.shared.folders.<f> = { org; }` / `bnox.shared.grants` | shared folders: traffic.md |
+
+## What every unit is told (D038)
+
+`BNOX_THING`, `BNOX_PART`, `BNOX_INSTANCE`, `BNOX_HOME`; for NATS things `NATS_URL`, `BNOX_NATS_ROOT`, `BNOX_NATS_ACTOR`, `BNOX_NATS_INBOX`, `BNOX_NATS_CONTRACTS`; `BNOX_ORGS` (its orgs from the packet, JSON), `BNOX_DEPS` (its declared ranges, JSON); when they apply: `BNOX_BASE_URL` and `BNOX_INBOUND` (its granted addresses, D024), `BNOX_STATE_<NAME>`, `HTTPS_PROXY`, `BNOX_IDENTITY_PACKET`, `BNOX_PEOPLE` and `BNOX_PEOPLE_KEYS`; then its declared env.
+
+## Start order and the start check
+
+Every unit of a NATS thing starts after the broker, its keys and its owner's setup unit (`bnox-nats-space-<thing>`), and after its callees' units (wanted, not required). It restarts with a real broker restart. Before it starts, bnox checks each callee's published contract version against the declared range with the unit's own key, and refuses to start on a mismatch (D016, D035). A callee cycle fails evaluation.
+
+## Agents
+
+An agent is a thing typed `agent` (hermes: one repo `bnox-hermes`, pinned as che, brix and speirsnix). It self-installs in its home (`execStart = "{home}/.local/bin/hermes …"`), has its own outbound grant, takes other things' artifacts through `uses` and briefs through `hostFiles`, and may be kept `stopped` (D033).

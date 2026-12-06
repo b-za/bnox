@@ -1,4 +1,4 @@
-# Traffic: rootless containers, outbound, inbound (v0.5.0, v0.5.1)
+# Traffic: rootless containers, outbound, inbound, shared folders (v0.5.0–v0.6.0)
 
 bnox D009 (bnox-bg D639); a container part's sandbox, v0.5.1: bnox D010. What a thing declares in its `.bnox`, what the host grants, and what bnox does with the two. Evaluation tests: `tests/traffic.nix`.
 
@@ -87,3 +87,27 @@ bnox.inbound.grants = [ {
 ```
 
 One Caddy site per hostname: each route (longest prefix first) proxies to `127.0.0.1:<ingressPort>` behind a remote-address guard for its level (local: loopback; tailnet: loopback and `bnox.inbound.tailnetRanges`; public: anyone) and its sources; a path no route serves answers 404. A public route opens 80 and 443. Login stays the application's. The older `domain` on webapp and http-api components still works; a name may not be both.
+
+## v0.6.0
+
+- **Default outbound** (D036): bnox adds Caddy (80, 443, for ACME) and the Nix builders (443) to `bnox.egress.allow`; a host's list adds to them, and removes them only with `lib.mkForce`.
+- **A rootless stop** ends with 143 or 137: counted as success, not `failed`.
+- **A fresh host's first boot** (G164): podman's folders are made at every boot.
+- **`{thing}`** also in `outbound` and `routes`.
+- **Static sites** (D020) use routes: a `static-site` component names its files as an artifact (`site = "public"`), declares `routes` and `exposure`, and the host grants them; bnox serves the files from the pinned commit. The component `domain` is gone.
+- **Granted addresses** (D024): a component is told `BNOX_INBOUND` (JSON of its granted routes) and, when they share one hostname, `BNOX_BASE_URL`.
+
+## State, tmp and shared folders (v0.6.0, D034)
+
+```nix
+state.db = { mount = "/state"; };                      # /var/lib/<user>/state/db, 0700, never deleted
+tmp = true;                                            # a tmpfs /tmp (containers); PrivateTmp (host-install)
+shared.media = { access = "rw"; mount = "/media"; };   # asked for by the thing
+```
+
+```nix
+bnox.shared.folders.bg-media = { org = "bg"; };        # /var/lib/bnox/shared/bg-media, group bnox-shared-bg-media, 2770
+bnox.shared.grants = [ { thing = "bnox_gm"; name = "media"; folder = "bg-media"; } ];
+```
+
+A folder belongs to one org from the packet. Each granted user joins the folder's group (containers keep it with `--group-add=keep-groups`); an `ro` ask is mounted read-only; several orgs' folders for one name appear at `<mount>/<org>`. No root and no ACLs.

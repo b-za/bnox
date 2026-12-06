@@ -1,0 +1,29 @@
+# bnox-validate (v0.6.0)
+
+```bash
+sudo bnox-validate
+```
+
+Proves a host against its own config and counts pass, fail and skip; it changes nothing (bnox D019, D037; bnox-bg D651). There is no host validate script: host-specific checks use the things' format.
+
+| Part | What it proves |
+|---|---|
+| broker | every identity refused where it may not publish or subscribe, accepted on its unstored granted cells (subscriptions included, watch grants too); an owner with `responses` answers one request as many times as declared; anonymous connections refused |
+| echo fixture | with `bnox.fixtures.echo.enable`: a granted caller (`bnox-validate`) gets its body back, `ops` is refused |
+| outbound | as each actor's user: a granted destination through its own proxy, an ungranted one refused by the proxy, a direct connection off the host dropped |
+| loopback | as each part's user with a list: each listed port reached (answered or refused), an unlisted port dropped |
+| inbound | every granted route answers through Caddy; a path outside the routes answers 404; a route below `public` refuses a request from the host's outside address (skipped without one); a route limited to listed sources is skipped |
+| things' checks | each thing's checks package, built at its pinned commit, each executable run as the thing with its environment |
+| host checks | each package in `bnox.validate.checks` |
+
+## A thing's checks (D019)
+
+```nix
+checks = { package = "bnox-checks"; };    # .bnox/thing.nix: packages.<system>.bnox-checks
+```
+
+Each executable in the package's `bin/` is one check. It runs as the thing's user (`systemd-run`), told what the thing's units are told plus `BNOX_CHECK_MODE=validate` and its outbound proxy, with its `nats_seed` slot. Exit 0 passes, 1 fails, 77 skips (give the reason on stderr). Output lines are prefixed with the check's name.
+
+## The evaluation tests
+
+`nix flake check` builds `checks.<linux>.broker` and `.traffic` (`tests/*.nix`); each fails naming every expectation that does not hold.

@@ -1,5 +1,0 @@
-{
-  deps = [ ];
-  secrets = [ ];
-  components = [ "web" ];
-}
