@@ -81,6 +81,21 @@
         }
       );
 
+      # v0.6.0: the evaluation tests' good hosts as whole systems, for building
+      # on an x86_64 builder before a tag (the Mac only evaluates; shellcheck
+      # and the Linux-only derivations run at build)
+      testSystems = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (
+        sys:
+        nixpkgs.lib.genAttrs [ "broker" "traffic" ] (
+          t:
+          (import ./tests/${t}.nix {
+            inherit nixpkgs;
+            system = sys;
+            bnoxModule = self.nixosModules.bnox;
+          }).goodHost.config.system.build.toplevel
+        )
+      );
+
       # v0.4.0: evaluation tests of the broker and separate parts (bnox D008)
       checks = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (sys: {
         broker =
