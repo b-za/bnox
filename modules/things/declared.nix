@@ -114,7 +114,19 @@ let
         ++ lib.optional (sharedGrants != [ ]) "--group-add=keep-groups";
       restartTriggers = lib.optional packet packetFile;
       # {thing} and {home} in execStart (D021); {package} is the runtime's
-      execStart = if c.execStart == null then null else expand u c.execStart;
+      execStart =
+        if c.execStart == null then
+          null
+        else
+          let
+            pkgRoot = "/var/lib/bnox/packages/${u.thing}";
+            withNamed = builtins.foldl' (acc: n: builtins.replaceStrings [ "{package:${n}}" ] [ "${pkgRoot}/${n}.current" ] acc) c.execStart (
+              builtins.attrNames t.artifacts
+            );
+          in
+          expand u (
+            if c.package == null then withNamed else builtins.replaceStrings [ "{package}" ] [ "${pkgRoot}/${c.package}.current" ] withNamed
+          );
     };
 
   packetFile = if config.bnox.identity.packet == null then null else builtins.path { path = config.bnox.identity.packet; name = "bnox-identity-packet.json"; };

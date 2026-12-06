@@ -42,7 +42,19 @@ let
     }
   ) pinnedThings;
 
-  buildable = builtins.filter (t: t.compNames != [ ]) withComps;
+  # v0.6.0 (D038): a thing's package artifacts are built at its pinned
+  # commit too, kept as gc roots its host-install units run from
+  withPkgs = map (
+    t:
+    t
+    // {
+      pkgNames = builtins.attrNames (lib.filterAttrs (_: a: a.package != null) t.artifacts);
+      pkgUnits = lib.mapAttrsToList (cn: _: "${t.name}-${cn}") (
+        lib.filterAttrs (_: c: c.enable && c.runtime == "host-install" && !c.separate && c.package != null) t.components
+      );
+    }
+  ) withComps;
+  buildable = builtins.filter (t: t.compNames != [ ] || t.pkgNames != [ ]) withPkgs;
   buildableNames = map (t: t.name) buildable;
 
   gitIn = name: "${pkgs.git}/bin/git -c safe.directory='*' -C /srv/${name}";
@@ -85,7 +97,7 @@ let
         PrivateTmp = true;
         ProtectSystem = "strict";
         ProtectHome = "read-only";
-        ReadWritePaths = "/srv/${name} /var/lib/${name} -/var/lib/bnox/images ${stateDir} /var/lib/containers /nix/var/nix /nix/var/log/nix /run/lock /run/libpod /run/containers /var/cache/containers";
+        ReadWritePaths = "/srv/${name} /var/lib/${name} -/var/lib/bnox/images -/var/lib/bnox/packages ${stateDir} /var/lib/containers /nix/var/nix /nix/var/log/nix /run/lock /run/libpod /run/containers /var/cache/containers";
         IPAddressDeny = "any";
         IPAddressAllow = "127.0.0.0/8 ::1";
       };
@@ -122,13 +134,21 @@ let
         imgdir=/var/lib/${name}/images
         mkdir -p "$imgdir" || fail "mkdir images failed"
         ${buildLoop}
+        ${lib.concatMapStrings (p: ''
+          mkdir -p /var/lib/bnox/packages/${name} && chmod 0755 /var/lib/bnox/packages/${name} || fail "mkdir packages failed"
+          ${pkgs.nix}/bin/nix build --out-link "/var/lib/bnox/packages/${name}/${p}-$rev" \
+            "git+file:///srv/${name}?ref=refs/tags/$tag&rev=$rev#packages.${system}.${p}" || fail "nix build package ${p} failed"
+          ln -sfn "${p}-$rev" "/var/lib/bnox/packages/${name}/${p}.current" || fail "link package ${p} failed"
+        '') thing.pkgNames}
         ev built "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true
         ${lib.optionalString (rootfulRefs != [ ]) ''
         tarpath="$imgdir/$rev.tar"
         rm -f "$tarpath"
         ${pkgs.podman}/bin/podman save -o "$tarpath" ${lib.concatStringsSep " " rootfulRefs} || fail "podman save failed"
         ''}
-        ${restartLoop}
+        ${if thing.stopped then "echo \"bnox: ${name} is kept stopped: not restarted\"" else restartLoop + lib.concatMapStrings (u: ''
+          systemctl restart "${u}" || fail "restart ${u} failed"
+        '') thing.pkgUnits}
         echo "$tag $rev" > ${stateDir}/deployed/${name}
         ev deployed "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true
       '';
@@ -170,7 +190,7 @@ let
           fi
           case "$known" in
             *" $name "*) ;;
-            *) log "$name $tag: SKIP — not a pinned container thing in this host's build (rebuild the host first)"; result=fail; continue;;
+            *) log "$name $tag: SKIP — nothing to build for it in this host's build (rebuild the host first)"; result=fail; continue;;
           esac
           echo "$pins" | jq -r --arg n "$name" '.things[$n] | "\(.tag) \(.rev)"' > ${stateDir}/wanted/$name
           if systemctl start "$name-build.service"; then
@@ -225,6 +245,7 @@ in
 
     systemd.tmpfiles.rules = [
       "d ${stateDir} 0755 root root - -"
+      "d /var/lib/bnox/packages 0755 root root - -"
       "d ${stateDir}/requests 1770 root bnox-deploy - -"
       "d ${stateDir}/status 0755 root root - -"
       "d ${stateDir}/wanted 0755 root root - -"

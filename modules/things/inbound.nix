@@ -38,7 +38,23 @@ let
       c = compOf g;
       routes = if g.routes == null then (if c == null then [ ] else c.routes) else g.routes;
     in
-    map (r: g // { route = r; port = if c == null then null else c.ingressPort; }) routes
+    map (
+      r:
+      g
+      // {
+        route = r;
+        port = if c == null then null else c.ingressPort;
+        # v0.6.0 (D020): a static site serves its artifact from the pinned commit
+        siteRoot =
+          let
+            t = config.bnox.things.${g.thing};
+          in
+          if c == null || c.shape != "static-site" || c.site == null || !(t.artifacts ? ${c.site}) || t.artifacts.${c.site}.path == null then
+            null
+          else
+            "${t.source}/${t.artifacts.${c.site}.path}";
+      }
+    ) routes
   ) cfg.grants;
 
   hosts = lib.unique (map (e: e.host) entries);
@@ -76,7 +92,8 @@ let
     ''
     + ''
       handle ${matcher} {
-      ${guard}  reverse_proxy 127.0.0.1:${toString e.port}
+      ${guard}  ${if e.siteRoot != null then "root * ${e.siteRoot}
+  file_server" else "reverse_proxy 127.0.0.1:${toString e.port}"}
       }
     '';
 
@@ -105,7 +122,7 @@ let
       if c == null || !(config.bnox.things.${g.thing}.enable) then
         [ "bnox.inbound: ${name} is no enabled component" ]
       else
-        lib.optional (c.ingressPort == null) "bnox.inbound: ${name} has no ingressPort"
+        lib.optional (c.ingressPort == null && c.shape != "static-site") "bnox.inbound: ${name} has no ingressPort"
         ++ lib.optional (c.routes == [ ]) "bnox.inbound: ${name} declares no routes"
         ++ map (r: "bnox.inbound: ${name} does not declare the route ${r}") (
           builtins.filter (r: !(builtins.elem r c.routes)) (if g.routes == null then [ ] else g.routes)

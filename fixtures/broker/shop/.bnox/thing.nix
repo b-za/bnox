@@ -3,10 +3,12 @@
 {
   nats = true;
   contract = 3;
-  components = [ "main" ];
+  components = [ "main" "front" ];
   artifacts = {
     contract = { path = "contract/contract.json"; };
     playbooks = { path = "playbooks"; };
+    plugin = { path = "plugin"; };
+    front = { package = "front"; };
   };
   space = {
     splits = {

@@ -19,7 +19,7 @@ let
           boot.loader.grub.enable = false;
           bnox.nats.root = "test";
           bnox.nats.storeMax = "20GiB";
-          bnox.things.shop = { enable = true; fixture = true; source = "${fx}/shop"; components.main = { }; };
+          bnox.things.shop = { enable = true; fixture = true; source = "${fx}/shop"; components.main = { }; components.front = { }; };
           bnox.things.agentbox = {
             enable = true;
             fixture = true; source = "${fx}/agentbox";
@@ -46,7 +46,16 @@ let
           # v0.6.0: persons, modes and every actor's orgs from bnox_id's packet
           bnox.identity.packet = "${fx}/packet.json";
           bnox.users.bh = { keys = [ ]; };
-          bnox.things.che = { enable = true; fixture = true; source = "${fx}/agent"; components.main = { }; };
+          bnox.things.che = {
+            enable = true; fixture = true; source = "${fx}/agent"; components.main = { };
+            uses.plugins.shop = { thing = "shop"; artifact = "plugin"; };
+            hostFiles."briefs/shop.md" = "${fx}/shop/playbooks/buy.md";
+            heldKeys = [ "bh_mcp" ];
+            stopped = true;
+          };
+          bnox.things.gw = { enable = true; fixture = true; source = "${fx}/gateway"; components.main = { }; gateway.enable = true; };
+          bnox.things.site = { enable = true; fixture = true; source = "${fx}/site"; components.web = { }; };
+          bnox.inbound.grants = [ { thing = "site"; component = "web"; host = "site.test"; level = "public"; } ];
           bnox.nats.grants = {
             bh = [ { owner = "shop"; offer = "buyer"; orgs = "own"; } ];
             antonie = [ { owner = "shop"; offer = "buyer"; orgs = [ "*" ]; } ];
@@ -68,6 +77,11 @@ let
     bnox.nats.actors.shop = { }; # a host service with a thing's name
   }).config;
 
+  keysBad = (host { bnox.things.gw.heldKeys = [ "bh_admin" ]; }).config;
+  agentsBad = (host {
+    bnox.things.che.uses.toys.x = { thing = "shop"; artifact = "plugin"; };
+    bnox.things.che.hostFiles."../etc/passwd" = "${fx}/shop/playbooks/buy.md";
+  }).config;
   # v0.6.0: the removed options and an unpinned thing
   # D015: storage
   tight = (host { bnox.nats.storeMax = lib.mkForce "10GiB"; }).config;
@@ -228,6 +242,29 @@ let
     "bad host: a consumer on a split the owner lacks" = anyMsg bad "consumer \"lost\" is on \"event.gone\"";
     "bad host: a bucket name, history and ttl" =
       anyMsg bad "bucket \"Bad-Name\" is not" && anyMsg bad "has history 99" && anyMsg bad "has ttl \"soon\"";
+    "agents: hostInstall switches" =
+      good.users.users.che.shell == pkgs.bashInteractive && good.programs.nix-ld.enable
+      && good.systemd.services.che-main.environment.NIX_LD != null
+      && lib.hasInfix "AF_UNIX" good.systemd.services.che-main.serviceConfig.RestrictAddressFamilies;
+    "agents: {home} in execStart, caps" =
+      good.systemd.services.che-main.serviceConfig.ExecStart == "/var/lib/che/.local/bin/hermes gateway run"
+      && good.systemd.services.che-main.serviceConfig.CPUQuota == "100%" && good.systemd.services.che-main.serviceConfig.MemoryMax == "1500M";
+    "agents: kept but stopped" = good.systemd.services.che-main.wantedBy == [ ];
+    "agents: another thing's artifact in a slot, read-only" =
+      lib.any (r: lib.hasPrefix "L+ /var/lib/che/plugins/shop - - - - " r && lib.hasSuffix "/shop/plugin" r) good.systemd.tmpfiles.rules;
+    "agents: host files under a declared folder" =
+      lib.any (r: lib.hasPrefix "L+ /var/lib/che/briefs/shop.md - - - - /nix/store/" r) good.systemd.tmpfiles.rules;
+    "keys: a named key with consent (D018)" =
+      has good.systemd.services.che-main.serviceConfig.LoadCredential "person-bh_mcp:/var/lib/bnox/nats/bh_mcp.seed"
+      && good.systemd.services.che-main.environment.BNOX_PEOPLE == "[\"bh_mcp\"]";
+    "keys: a gateway gets its mode's consented keys" =
+      has good.systemd.services.gw-main.serviceConfig.LoadCredential "person-bh_mcp:/var/lib/bnox/nats/bh_mcp.seed";
+    "keys: a placement without consent is refused" = anyErr keysBad "does not let it hold";
+    "packages: {package} in execStart" =
+      good.systemd.services.shop-front.serviceConfig.ExecStart == "/var/lib/bnox/packages/shop/front.current/bin/front --port 18300";
+    "static site: served from its artifact" = lib.hasInfix "/site/public\n  file_server" good.bnox.inbound.computed."site.test".config;
+    "agents bad: switches on a container, a slot not declared, a file outside" =
+      anyErr agentsBad "does not declare in uses" && anyErr agentsBad "outside the folders it declares";
     "bad host: a cell outside the space is refused" = anyMsg bad "is outside rogue's space";
     "bad host: an offer without {actor} and {org} is refused" = anyMsg bad "without {actor} and {org}";
     "bad host: an undeclared split is refused" = anyMsg bad "does not declare under command";

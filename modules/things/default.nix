@@ -60,6 +60,20 @@ let
           });
           default = { };
         };
+        # v0.6.0 (D033): host-install switches; (D038) a pinned package to
+        # run; (D020) a static site's files
+        hostInstall = lib.mkOption {
+          type = lib.types.submodule {
+            options = {
+              loginShell = lib.mkOption { type = lib.types.bool; default = false; };
+              nixLd = lib.mkOption { type = lib.types.bool; default = false; };
+              unixSockets = lib.mkOption { type = lib.types.bool; default = false; };
+            };
+          };
+          default = { };
+        };
+        package = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; };
+        site = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; };
         # v0.5.0 (D009 point 5): the routes the component serves (path
         # prefixes) and the most exposure it accepts (modules/things/inbound.nix)
         routes = lib.mkOption {
@@ -106,6 +120,7 @@ let
               };
               memoryMaxMiB = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; };
               tasksMax = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; };
+              cpuQuotaPercent = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; };
               network = lib.mkOption { type = lib.types.enum [ "localhost" "none" ]; default = "localhost"; };
               # v0.5.1 (D010 point 1): the loopback ports the part reaches
               # ("nats" for the broker); null = every loopback port (v0.5.0)
@@ -131,6 +146,7 @@ let
             options = {
               memoryMaxMiB = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; };
               tasksMax = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; };
+              cpuQuotaPercent = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; };
               network = lib.mkOption { type = lib.types.nullOr (lib.types.enum [ "none" ]); default = null; };
             };
           };
@@ -235,6 +251,27 @@ let
           default = { };
         };
         env = lib.mkOption { type = lib.types.attrsOf lib.types.str; default = { }; description = "Host: overrides of the env the thing declares (bnox D034)."; };
+        # v0.6.0 (D033): agents' keys; kept but stopped; other things'
+        # artifacts and host files; (D018) people's keys
+        stopped = lib.mkOption { type = lib.types.bool; default = false; description = "Host: installed and keyed, not started at boot or deploy."; };
+        usesSlots = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; internal = true; };
+        uses = lib.mkOption {
+          type = lib.types.attrsOf (lib.types.attrsOf (lib.types.submodule {
+            options = {
+              thing = lib.mkOption { type = lib.types.str; };
+              artifact = lib.mkOption { type = lib.types.str; };
+            };
+          }));
+          default = { };
+          description = "Host: uses.<slot>.<name> = { thing; artifact; }, linked read-only at <home>/<slot>/<name>.";
+        };
+        hostFileDirs = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; internal = true; };
+        hostFiles = lib.mkOption { type = lib.types.attrsOf lib.types.path; default = { }; description = "Host: files under the folders the thing declares."; };
+        gateway = {
+          mode = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; description = "From .bnox: the mode it acts in for people."; };
+          enable = lib.mkOption { type = lib.types.bool; default = false; description = "Host: place the people's keys the packet consents to (bnox D018)."; };
+        };
+        heldKeys = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; description = "Host: named mode keys the thing holds (consent in the packet's heldBy)."; };
         # v0.6.0 (D038, bnox-bg D657): the release's named artifacts, all from
         # the pinned commit; "contract" and "playbooks" are published by bnox
         artifacts = lib.mkOption {
@@ -363,6 +400,7 @@ in
     ./outbound.nix
     ./inbound.nix
     ./declared.nix
+    ./agents.nix
     ./runtimes/default.nix
     loader.topLevel
   ];

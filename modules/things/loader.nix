@@ -41,6 +41,9 @@ let
         state = lib.mkDefault (expandThing name (manifest.state or { }));
         tmp = lib.mkDefault (manifest.tmp or null);
         shared = lib.mkDefault (manifest.shared or { });
+        usesSlots = lib.mkDefault (builtins.attrNames (manifest.uses or { }));
+        hostFileDirs = lib.mkDefault (manifest.hostFiles or [ ]);
+        gateway.mode = lib.mkDefault ((manifest.gateway or { }).mode or null);
       };
     };
 
@@ -77,6 +80,9 @@ let
         state = lib.mkDefault (expandThing thingName (comp.state or { }));
         tmp = lib.mkDefault (comp.tmp or null);
         shared = lib.mkDefault (comp.shared or { });
+        hostInstall = lib.mkDefault (comp.hostInstall or { });
+        package = lib.mkDefault (comp.package or null);
+        site = lib.mkDefault (comp.site or null);
       };
     };
 
