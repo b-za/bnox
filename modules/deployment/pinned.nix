@@ -67,7 +67,11 @@ let
     let
       name = thing.name;
       dirPrefix = if thing.pin.dir == "." then "" else "${thing.pin.dir}/";
-      manifestDir = "${thing.source}/.bnox";
+      guarded = lib.unique (
+        [ ".bnox" ]
+        ++ map (a: a.path) (builtins.filter (a: a.path != null) (builtins.attrValues thing.artifacts))
+        ++ thing.manifestInputs
+      );
       buildLoop = images.buildLoop {
         inherit name;
         comps = thing.compNames;
@@ -125,12 +129,15 @@ let
         tagged=$(${gitIn name} rev-parse -q --verify "refs/tags/$tag^{commit}") || fail "tag $tag is not in /srv/${name}"
         [ "$tagged" = "$rev" ] || fail "tag $tag is $tagged in /srv/${name}, the pins file says $rev"
 
-        # D631 guard: the commit's manifest must be the one this host was built with
+        # D631, D046: the commit's manifest, its path artifacts and the files
+        # the manifest reads must be those this host was built with
         tmp=$(mktemp -d)
-        ${gitIn name} archive "$rev" "${dirPrefix}.bnox" | tar -x -C "$tmp" || fail "cannot read .bnox at $rev"
-        if ! diff -r "${manifestDir}" "$tmp/${dirPrefix}.bnox" >/dev/null 2>&1; then
-          fail "the manifest (.bnox) at $tag differs from the one this host was built with: rebuild the host first"
-        fi
+        for p in ${lib.concatMapStringsSep " " lib.escapeShellArg guarded}; do
+          ${gitIn name} archive "$rev" "${dirPrefix}$p" 2>/dev/null | tar -x -C "$tmp" 2>/dev/null || fail "cannot read $p at $rev"
+          if ! diff -r "${thing.source}/$p" "$tmp/${dirPrefix}$p" >/dev/null 2>&1; then
+            fail "$p at $tag differs from the one this host was built with: rebuild the host first"
+          fi
+        done
         rm -rf "$tmp"
 
         ev synced "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true

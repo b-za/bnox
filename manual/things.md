@@ -44,6 +44,7 @@ myapp/
     front     = { package = "front"; };                 # packages.<system>.front
   };
   checks = { package = "bnox-checks"; };     # its own checks: validate.md
+  manifestInputs = [ "contract/sheets.json" ];   # files outside .bnox/ this manifest reads (D046)
   env = { LOG_LEVEL = "info"; SITE = "{thing}.example"; };   # plain values, never secrets
   state.db = { mount = "/state"; };          # /var/lib/<user>/state/db, kept
   tmp = true;                                # or { sizeMiB = 512; }
@@ -55,6 +56,8 @@ myapp/
   hostFiles = [ "briefs" ];                  # folders the host may fill
 }
 ```
+
+A manifest may read other files of its repo (they come from the pinned commit) only if it lists them in `manifestInputs`; an unlisted read is not guarded by the deploy check (D046).
 
 `{thing}` (the host's name for the thing, D011), `{home}` (the unit's home) and `{package}` (D021) may appear in `execStart`, `env` values, `state` mounts, `outbound`, `routes` and cells.
 

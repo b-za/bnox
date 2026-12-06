@@ -286,6 +286,9 @@ let
           });
           default = { };
         };
+        # v0.6.0 (D046): files outside .bnox/ the manifest reads, so a deploy
+        # without a rebuild can refuse when they change
+        manifestInputs = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; };
         # v0.6.0 (D019): the thing's own checks, a package of its flake built at
         # the pinned commit; bnox-validate runs each executable in its bin/
         checks = lib.mkOption {
