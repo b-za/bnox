@@ -2,10 +2,22 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
-## v0.6.0 (unreleased: built, not yet proven on a host)
+## v0.6.0 (2026-12-07)
 
-The first release for bghub (bnox D012–D043; bnox-bg D643–D664). Based on v0.5.1. Spec: `docs/corpus/261206115859-FAA8.md`. Proven by evaluation (`tests/broker.nix`, `tests/traffic.nix`) and, for the prober, against a local nats-server; to be proven on bghubtest as v0.6.0-rc.1. **Breaking**: no legacy path, no unpinned pipeline, no component `domain`, no host-set `source`, `deps` as an attrset.
+Proven on bghubtest (bgtest's server, wiped and reinstalled with nixos-anywhere; bnox-bg) through v0.6.0-rc.1 to rc.9. The final release is rc.9's code (83f44c3).
 
+- **Fixtures**: echo, egress-probe and sandbox-probe, rootless podman included.
+- **A real thing**: bnox_id v0.2.0. Its pinned deploy built its image and checks through the Nix daemon. It runs rootless as its own user, reads its orgs and bnox_id's packet, and its contract check and consumer work. Two code-only redeploys passed the deploy guard without a host rebuild, each republishing `bnox_id.version`.
+- **A person's shell**: bh's NATS identity, plain `nats`, and `bnox-as`.
+- **Validation**: `bnox-validate` had broker 286 passed and 0 failed, and 20 passed, 0 failed and 1 skipped (a route answering only its listed sources), before and after reboots (rc.5–rc.8).
+- **Builds**: both evaluation test systems were built on the host before each rc tag.
+- **Fixed during the proof**: bnox-validate's shellcheck failure (the loopback probe); a person's seed group (`bnox-person-<p>`); the echo probe judging by the reply; setup units on the JetStream API (natscli would not update a KV stream without a terminal); pinned builds through the Nix daemon; `<thing>.version` republished on deploy; D038's person shell and `bnox-as`; natscli contexts (`NATS_CONTEXT`).
+
+The first release for bghub (bnox D012–D052; bnox-bg D643–D664). Based on v0.5.1. Spec: `docs/corpus/261206115859-FAA8.md`. **Breaking**: no legacy path, no unpinned pipeline, no component `domain`, no host-set `source`, `deps` as an attrset, one identity packet per machine.
+
+- **Also since the first draft** (from the things' preparations and the proof):
+  - D045: a packet per machine. D046: the deploy guard covers path artifacts and `manifestInputs`. D047: no accept probes on stored cells. D048: scratch orgs are packet orgs. D049: no deny cells. D050: `BNOX_GRANTS`. D051: `BNOX_PEOPLE_GRANTS` and checks under a held mode's key (`as/<actor>/`). D052: the Nix builders' outbound open.
+  - An owner gets single messages from its own streams. A container gateway's people reach inside the container. `testSystems.<linux>.{broker,traffic}` let an x86_64 builder build both test hosts before a tag.
 - **Removed**: `bnox.nats.legacy`, `validate.storedSubjects`, inbound's `legacyDomains` and the component `domain`; the unpinned pipeline (webhook receiver, dispatcher, `<thing>-sync`, `host.deploy.*`) and `branch`; the flake's `fixtures` output; the 0.x fixtures `demo-thing` and `mock-daemon`. Setting a removed option fails with the reason (`modules/removed.nix`).
 - **Every thing pinned** (D023): `source` is internal, set from the pin.
 - **bnox_id's packet** (D025, D028, D031, D032): `bnox.identity.packet`, read strictly; persons and modes are actors; every actor's orgs come from it (`"own"`/`"*"`: the grantee's orgs); a mode names its grants (`<owner>.<offer>`), covered by its person's; `bnox.identity.readers` hands the packet to a thing that asks (`identityPacket`).
