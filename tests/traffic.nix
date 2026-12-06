@@ -18,6 +18,7 @@ let
           fileSystems."/" = { device = "/dev/null"; fsType = "ext4"; };
           boot.loader.grub.enable = false;
           bnox.nats.root = "test";
+          bnox.nats.storeMax = "40GiB";
           bnox.identity.packet = "${fx}/traffic/packet.json";
           bnox.things.box = { enable = true; fixture = true; source = "${fx}/traffic/box"; components.main = { }; };
           bnox.things.oldbox = { enable = true; fixture = true; source = "${fx}/traffic/box"; components.main.ingressPort = 18201; rootless = false; };

@@ -109,7 +109,8 @@ let
   }
   // builtins.listToAttrs (map (t: lib.nameValuePair t.name t.space) grammarThings);
 
-  # cell errors for an owner's cell; offer = true also wants {actor} and {org}
+  # cell errors for an owner's cell; offer = true also wants {actor} and
+  # {org}; offer = "watch" (D027) lets "*" stand in the actor slot
   cellErrors =
     owner: where: offer: c:
     let
@@ -131,9 +132,11 @@ let
       [ (say "is outside ${owner}'s space (owner \"${at 3}\"): refused") ]
     else if builtins.elem kind storedKinds && (isWild split || !((sp.splits.${kind} or { }) ? ${split})) then
       [ (say "names split \"${split}\", which ${owner} does not declare under ${kind}") ]
-    else if offer && (at 1 != "{actor}" || at 2 != "{org}") then
+    else if offer == "watch" && (!(builtins.elem (at 1) [ "{actor}" "*" ]) || at 2 != "{org}") then
+      [ (say "is a watch offer cell without {actor} or * in the actor slot and {org} in the org slot") ]
+    else if offer == true && (at 1 != "{actor}" || at 2 != "{org}") then
       [ (say "is an offer cell without {actor} and {org} in the actor and org slots") ]
-    else if !offer && (lib.hasInfix "{actor}" c || lib.hasInfix "{org}" c) then
+    else if offer == false && (lib.hasInfix "{actor}" c || lib.hasInfix "{org}" c) then
       [ (say "uses {actor} or {org} outside an offer") ]
     else
       [ ];
@@ -151,7 +154,45 @@ let
       in
       cellsErrors owner "${who} own" false sp.own
       ++ lib.concatLists (
-        lib.mapAttrsToList (o: cells: cellsErrors owner "${who} offer \"${o}\"" true cells) sp.offers
+        lib.mapAttrsToList (
+          o: of:
+          let
+            w = "${who} offer \"${o}\"";
+          in
+          cellsErrors owner w (if of.watch then "watch" else true) { inherit (of) publish subscribe; }
+          # a watch offer is subscribe-only (D027)
+          ++ lib.optional (of.watch && of.publish != [ ]) "bnox: ${w} is a watch offer and lists publish cells"
+          ++ lib.concatLists (
+            lib.mapAttrsToList (
+              b: ba:
+              lib.optional (!(sp.buckets ? ${b})) "bnox: ${w} names bucket \"${b}\", which ${owner} does not declare"
+              ++ lib.optional (of.watch && ba.access == "write") "bnox: ${w} is a watch offer and grants write on bucket \"${b}\""
+            ) of.buckets
+          )
+          # consume names a stored split of the owner's (D014)
+          ++ map (c: "bnox: ${w} lets a grantee consume \"${c.split}\", which is no stored split of ${owner}") (
+            builtins.filter (c: !(lib.any (st: st.owner == owner && "${st.kind}.${st.split}" == c.split) streams)) (offerConsumes of)
+          )
+          ++ map (c: "bnox: ${w} lets a grantee consume \"${c.split}\" but subscribes to none of its cells") (
+            builtins.filter (c: offerFilter owner of c.split == [ ]) (offerConsumes of)
+          )
+        ) sp.offers
+      )
+      ++ lib.concatLists (
+        lib.mapAttrsToList (
+          b: bk:
+          lib.optional (builtins.match "[a-z0-9_]+" b == null) "bnox: ${who} bucket \"${b}\" is not [a-z0-9_]+"
+          ++ lib.optional (bk.history < 1 || bk.history > 64) "bnox: ${who} bucket \"${b}\" has history ${toString bk.history} (1–64)"
+          ++ lib.optional (bk.ttl != null && parseDuration bk.ttl == null) "bnox: ${who} bucket \"${b}\" has ttl \"${bk.ttl}\" (<n>s|m|h|d)"
+        ) sp.buckets
+      )
+      ++ lib.concatLists (
+        lib.mapAttrsToList (
+          c: cs:
+          lib.optional (!(lib.any (st: st.owner == owner && "${st.kind}.${st.split}" == cs.split) streams))
+            "bnox: ${who} consumer \"${c}\" is on \"${cs.split}\", which is no stored split of ${owner}"
+          ++ lib.concatMap (cellErrors owner "${who} consumer \"${c}\" filter" false) cs.filter
+        ) sp.consumers
       )
       ++ lib.concatMap (
         kind:
@@ -183,13 +224,116 @@ let
               (abs "${kind}.*.*.${owner}.${split}")
               (abs "${kind}.*.*.${owner}.${split}.>")
             ];
-            inherit (s) maxAgeDays maxBytes;
+            inherit (s) maxAgeDays maxBytes softBytes;
           }) (lib.filterAttrs (_: s: s.stored) splits)
         ) sp.splits
       )
     ) owners
   );
   streamOf = owner: kind: split: "${owner}-${kind}-${split}";
+
+  # ---- sizes and durations ----------------------------------------------
+  units = { B = 1; KiB = 1024; MiB = 1048576; GiB = 1073741824; TiB = 1099511627776; };
+  parseSize =
+    v:
+    if v == null then null
+    else if builtins.isInt v then v
+    else
+      let
+        m = builtins.match "([0-9]+)(B|KiB|MiB|GiB|TiB)" v;
+      in
+      if m == null then throw "bnox: size \"${v}\" is not <n>B|KiB|MiB|GiB|TiB" else lib.toInt (builtins.elemAt m 0) * units.${builtins.elemAt m 1};
+  secondsOf = { s = 1; m = 60; h = 3600; d = 86400; };
+  parseDuration =
+    v:
+    let
+      m = builtins.match "([0-9]+)(s|m|h|d)" v;
+    in
+    if m == null then null else lib.toInt (builtins.elemAt m 0) * secondsOf.${builtins.elemAt m 1};
+  ns = sec: sec * 1000 * 1000 * 1000;
+
+  # ---- buckets (D013) ----------------------------------------------------
+  buckets = lib.concatLists (
+    lib.mapAttrsToList (
+      owner: sp:
+      lib.mapAttrsToList (b: bk: {
+        name = "${owner}-${b}";
+        stream = "KV_${owner}-${b}";
+        inherit owner;
+        bucket = b;
+        inherit (bk) history ttl maxBytes softBytes memoryOnly;
+      }) sp.buckets
+    ) owners
+  );
+  bucketName = owner: b: "${owner}-${b}";
+
+  # ---- the file store (D015) ---------------------------------------------
+  # contracts bucket (the host's): small, history kept
+  contractsBucketEntry = {
+    name = cfg.contractsBucket;
+    stream = "KV_${cfg.contractsBucket}";
+    owner = "host";
+    bucket = "contracts";
+    history = 10;
+    ttl = null;
+    maxBytes = null;
+    softBytes = 64 * 1048576;
+    memoryOnly = false;
+  };
+  storage =
+    let
+      onDisk = map (st: st // { what = "stream ${st.name}"; }) streams
+        ++ map (bk: bk // { what = "bucket ${bk.name}"; }) (builtins.filter (bk: !bk.memoryOnly) (buckets ++ [ contractsBucketEntry ]));
+      sizeOf = x: if x.maxBytes != null then x.maxBytes else if x.softBytes != null then x.softBytes else 0;
+      declared = lib.foldl' (acc: x: acc + sizeOf x) 0 onDisk;
+      max = parseSize cfg.storeMax;
+      headroom = parseSize cfg.storeHeadroom;
+    in
+    {
+      inherit declared headroom max;
+      need = declared + headroom;
+      uncapped = map (x: x.what) (builtins.filter (x: x.maxBytes == null && x.softBytes == null) onDisk);
+      soft = map (x: { inherit (x) what; stream = x.stream or x.name; softBytes = x.softBytes; }) (
+        builtins.filter (x: x.softBytes != null) onDisk
+      );
+      fits = max == null || declared + headroom <= max;
+    };
+  gib = b: "${toString (b / 1073741824)} GiB (${toString b} bytes)";
+  storageErrors =
+    lib.optional (natsEnabled && cfg.storeMax == null)
+      "bnox: set bnox.nats.storeMax, JetStream's fixed file store (bnox D015), e.g. \"40GiB\""
+    ++ lib.optional (natsEnabled && !storage.fits && cfg.storeFit == "refuse")
+      "bnox: the declared streams and buckets need ${gib storage.need} with headroom, above storeMax ${gib storage.max}: raise bnox.nats.storeMax or lower a cap (bnox D015; storeFit = \"warn\" switches anyway)";
+  storageWarnings =
+    lib.optional (!storage.fits && cfg.storeFit == "warn")
+      "bnox: the declared streams and buckets need ${gib storage.need} with headroom, above storeMax ${gib storage.max} (bnox D015)"
+    ++ map (w: "bnox: ${w} has neither maxBytes nor softBytes: it counts as zero (bnox D015)") storage.uncapped;
+
+  # the owner's own access to its buckets: read, write, delete, watch
+  ownBucketCells =
+    owner:
+    lib.concatMap (bk: [
+      "$KV.${bk.name}.>"
+      "$JS.API.STREAM.INFO.${bk.stream}"
+      "$JS.API.DIRECT.GET.${bk.stream}.>"
+      "$JS.FC.${bk.stream}.>"
+    ] ++ consumeCells bk.stream) (builtins.filter (bk: bk.owner == owner) buckets);
+
+  # ---- offers: consume and buckets (D014, D027) ---------------------------
+  # consume = [ "<kind>.<split>" | { split; ephemeral = true; } ]
+  offerConsumes =
+    of:
+    map (c: if builtins.isString c then { split = c; ephemeral = false; } else { inherit (c) split; ephemeral = c.ephemeral or false; }) of.consume;
+  # an offer's subscribe cells on one split (the consumer's filter)
+  offerFilter =
+    owner: of: split:
+    builtins.filter (
+      c:
+      let
+        t = lib.splitString "." c;
+      in
+      builtins.length t >= 5 && "${builtins.elemAt t 0}.${builtins.elemAt t 4}" == split
+    ) of.subscribe;
 
   # JetStream cells to consume one stream with durable pull consumers
   consumeCells = s: [
@@ -255,9 +399,24 @@ let
       };
       consume = [ ];
       extra = {
-        publish = [ "$JS.API.>" ];
+        # streams, buckets, consumers; the contracts it publishes (D038)
+        publish = [
+          "$JS.API.>"
+          "$KV.${cfg.contractsBucket}.>"
+        ];
         subscribe = [ ];
       };
+    };
+    # D015: publishes the storage attention events
+    bnox-store = {
+      type = "host";
+      readers = null;
+      owner = "host";
+      own = {
+        publish = [ "event.bnox-store.-.host.attention.>" ];
+        subscribe = [ ];
+      };
+      consume = [ ];
     };
   }
   // deployActors;
@@ -346,9 +505,101 @@ let
       }
     else
       {
-        publish = lib.concatMap (org: map (c: abs (fill org c)) offer.publish) orgs;
+        publish =
+          lib.concatMap (org: map (c: abs (fill org c)) offer.publish) orgs
+          # buckets through the offer, keys filled (D014)
+          ++ lib.concatLists (
+            lib.mapAttrsToList (
+              b: ba:
+              let
+                B = bucketName g.owner b;
+                keys = lib.unique (map (org: fill org ba.keys) orgs);
+              in
+              [
+                "$JS.API.STREAM.INFO.KV_${B}"
+                "$JS.FC.KV_${B}.>"
+              ]
+              ++ map (k: "$JS.API.DIRECT.GET.KV_${B}.$KV.${B}.${k}") keys
+              ++ map (k: "$JS.API.CONSUMER.CREATE.KV_${B}.*.$KV.${B}.${k}") keys
+              ++ lib.optionals (ba.access == "write") (map (k: "$KV.${B}.${k}") keys)
+            ) offer.buckets
+          )
+          # consumers through the offer (D014): a bnox-made durable the
+          # grantee pulls and acks; or filtered push (ephemeral) consumers
+          ++ lib.concatMap (
+            c:
+            let
+              kv = lib.splitString "." c.split;
+              S = streamOf g.owner (builtins.elemAt kv 0) (builtins.elemAt kv 1);
+              D = "${actor}-${g.offer}";
+              filters = lib.concatMap (org: map (x: abs (fill org x)) (offerFilter g.owner offer c.split)) orgs;
+            in
+            if c.ephemeral then
+              [ "$JS.API.STREAM.INFO.${S}" "$JS.FC.${S}.>" ] ++ map (f: "$JS.API.CONSUMER.CREATE.${S}.*.${f}") filters
+            else
+              [
+                "$JS.API.STREAM.INFO.${S}"
+                "$JS.API.CONSUMER.INFO.${S}.${D}"
+                "$JS.API.CONSUMER.MSG.NEXT.${S}.${D}"
+                "$JS.ACK.${S}.${D}.>"
+              ]
+          ) (offerConsumes offer);
         subscribe = lib.concatMap (org: map (c: abs (fill org c)) offer.subscribe) orgs;
       };
+
+  # the durables bnox makes for grantees (D014): one per grant, offer and
+  # consumed split
+  grantedConsumers = lib.concatLists (
+    lib.mapAttrsToList (
+      actor: _:
+      lib.concatMap (
+        g:
+        let
+          offer = (owners.${g.owner} or { offers = { }; }).offers.${g.offer} or null;
+          orgs = g.filledOrgs or (grantOrgs actor g);
+          fill = org: c: builtins.replaceStrings [ "{actor}" "{org}" ] [ actor org ] c;
+        in
+        if offer == null then
+          [ ]
+        else
+          map (
+            c:
+            let
+              kv = lib.splitString "." c.split;
+            in
+            {
+              stream = streamOf g.owner (builtins.elemAt kv 0) (builtins.elemAt kv 1);
+              durable = "${actor}-${g.offer}";
+              owner = g.owner;
+              filters = lib.concatMap (org: map (x: abs (fill org x)) (offerFilter g.owner offer c.split)) orgs;
+              deliver = "all";
+              ackWaitSec = 60;
+              maxDeliver = -1;
+              maxAckPending = 1000;
+            }
+          ) (builtins.filter (c: !c.ephemeral) (offerConsumes offer))
+      ) (grantsOf actor)
+    ) actors
+  );
+  # an owner's own durables on its own streams
+  ownConsumers = lib.concatLists (
+    lib.mapAttrsToList (
+      owner: sp:
+      lib.mapAttrsToList (
+        c: cs:
+        let
+          kv = lib.splitString "." cs.split;
+        in
+        {
+          stream = streamOf owner (builtins.elemAt kv 0) (builtins.elemAt kv 1);
+          durable = c;
+          inherit owner;
+          filters = if cs.filter == [ ] then [ ] else map abs cs.filter;
+          inherit (cs) deliver ackWaitSec maxDeliver maxAckPending;
+        }
+      ) sp.consumers
+    ) owners
+  );
 
   # a mode's grants are its person's, named in the packet and filled for the
   # mode's orgs (D028); host config grants base actors only
@@ -478,6 +729,7 @@ let
       publish = lib.unique (
         map abs a.own.publish
         ++ lib.concatMap consumeCells a.consume
+        ++ lib.optionals (a.type != "person" && a.owner == name) (ownBucketCells name)
         ++ lib.optionals (a.type != "host" || a.contracts or false) contractsCells
         ++ lib.concatMap (g: g.publish) gs
         ++ extra.publish
@@ -486,8 +738,13 @@ let
         [ (abs "inbox.${name}.>") ] ++ map abs a.own.subscribe ++ lib.concatMap (g: g.subscribe) gs ++ extra.subscribe
       );
       publishDeny = [ ];
-      # answer a request on its reply subject, whoever's inbox it is
-      allowResponses = true;
+      # answer a request on its reply subject, whoever's inbox it is; a
+      # thing may declare many replies per request (D029)
+      allowResponses =
+        let
+          r = (owners.${name} or { responses = null; }).responses or null;
+        in
+        if r != null && a.owner == name then { max = r.max; expires = "${toString r.expiresSec}s"; } else true;
     };
 
   identities = lib.mapAttrs grammarIdentity actors;
@@ -535,7 +792,7 @@ let
       builtins.filter (t: t.space == null) natsThings
     );
 
-  errors = ownerErrors ++ grantErrors ++ actorErrors ++ packetErrors;
+  errors = ownerErrors ++ grantErrors ++ actorErrors ++ packetErrors ++ storageErrors;
 
   permissionsJson = pkgs.writeText "bnox-nats-permissions.json" (
     builtins.toJSON (
@@ -547,30 +804,6 @@ let
 
   # ---- streams' config ---------------------------------------------------
   # complete and explicit (G8): natscli applies no defaults for absent fields
-  streamConfig =
-    s:
-    pkgs.writeText "${s.name}.json" (
-      builtins.toJSON {
-        inherit (s) name subjects;
-        retention = "limits";
-        max_consumers = -1;
-        max_msgs_per_subject = -1;
-        max_msgs = -1;
-        max_bytes = if s.maxBytes == null then -1 else s.maxBytes;
-        max_age =
-          let
-            cap = cfg.streamMaxAgeDaysCap;
-            days = if cap == null || cap == 0 then s.maxAgeDays else if s.maxAgeDays == 0 || s.maxAgeDays > cap then cap else s.maxAgeDays;
-          in
-          days * 24 * 60 * 60 * 1000 * 1000 * 1000;
-        max_msg_size = -1;
-        storage = "file";
-        discard = if s.maxBytes == null then "old" else "new";
-        num_replicas = 1;
-        duplicate_window = 2 * 60 * 1000 * 1000 * 1000;
-      }
-    );
-
   settingsFile = (pkgs.formats.json { }).generate "nats-settings.json" config.services.nats.settings;
 
   # ---- bnox-validate (bnox-bg D637 point 2) ------------------------------
@@ -664,6 +897,53 @@ let
         default = null;
         description = "A cap; at the cap new writes are refused (nothing dropped).";
       };
+      softBytes = lib.mkOption {
+        type = lib.types.nullOr lib.types.int;
+        default = null;
+        description = "The expected size: crossing it raises attention, never refuses (bnox D015).";
+      };
+    };
+  };
+  bucketModule = {
+    options = {
+      history = lib.mkOption { type = lib.types.int; default = 1; };
+      ttl = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; description = "<n>s|m|h|d; null: no expiry."; };
+      maxBytes = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; };
+      softBytes = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; };
+      memoryOnly = lib.mkOption { type = lib.types.bool; default = false; description = "In memory: lost when the broker restarts (bnox D013)."; };
+    };
+  };
+  consumerModule = {
+    options = {
+      split = lib.mkOption { type = lib.types.str; description = "<kind>.<split> of the owner's."; };
+      filter = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; description = "Cells in that split; empty: all of it."; };
+      deliver = lib.mkOption { type = lib.types.enum [ "all" "new" "last" ]; default = "all"; };
+      ackWaitSec = lib.mkOption { type = lib.types.int; default = 30; };
+      maxDeliver = lib.mkOption { type = lib.types.int; default = -1; };
+      maxAckPending = lib.mkOption { type = lib.types.int; default = 1000; };
+    };
+  };
+  offerModule = {
+    options = cellsModule.options // {
+      watch = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "Subscribe-only; \"*\" may stand in the actor slot (bnox D027).";
+      };
+      consume = lib.mkOption {
+        type = lib.types.listOf (lib.types.either lib.types.str (lib.types.attrsOf lib.types.anything));
+        default = [ ];
+        description = "Splits a grantee consumes: \"<kind>.<split>\" (a bnox-made durable) or { split; ephemeral = true; } (bnox D014).";
+      };
+      buckets = lib.mkOption {
+        type = lib.types.attrsOf (lib.types.submodule {
+          options = {
+            access = lib.mkOption { type = lib.types.enum [ "read" "write" ]; default = "read"; };
+            keys = lib.mkOption { type = lib.types.str; default = ">"; description = "A key pattern; {actor} and {org} filled by the grant."; };
+          };
+        });
+        default = { };
+      };
     };
   };
 
@@ -679,8 +959,28 @@ let
         default = { };
         description = "Cells the owner's own identity uses, in its space.";
       };
+      buckets = lib.mkOption {
+        type = lib.types.attrsOf (lib.types.submodule bucketModule);
+        default = { };
+        description = "The owner's KV buckets, named <owner>-<bucket> on the broker (bnox D013).";
+      };
+      consumers = lib.mkOption {
+        type = lib.types.attrsOf (lib.types.submodule consumerModule);
+        default = { };
+        description = "The owner's durable consumers on its own streams.";
+      };
+      responses = lib.mkOption {
+        type = lib.types.nullOr (lib.types.submodule {
+          options = {
+            max = lib.mkOption { type = lib.types.ints.positive; };
+            expiresSec = lib.mkOption { type = lib.types.ints.positive; default = 600; };
+          };
+        });
+        default = null;
+        description = "Many replies per request (bnox D029); null: one.";
+      };
       offers = lib.mkOption {
-        type = lib.types.attrsOf (lib.types.submodule cellsModule);
+        type = lib.types.attrsOf (lib.types.submodule offerModule);
         default = { };
         description = "Named sets of cells others may be granted; {actor} and {org} in their slots.";
       };
@@ -728,7 +1028,10 @@ let
   natsThingSlots = builtins.filter (t: identities ? ${t.name}) natsThings;
 in
 {
-  imports = [ ./identity.nix ];
+  imports = [
+    ./identity.nix
+    ./space.nix
+  ];
 
   options.bnox.nats = {
     root = lib.mkOption {
@@ -761,6 +1064,27 @@ in
       default = { };
       description = "grants.<actor> = [ { owner; offer; orgs; } ].";
     };
+    # v0.6.0 (bnox D015): JetStream's file store
+    storeMax = lib.mkOption {
+      type = lib.types.nullOr (lib.types.either lib.types.int lib.types.str);
+      default = null;
+      example = "40GiB";
+      description = "JetStream's max_file_store, fixed (bnox D015). Required when the host has streams or buckets.";
+    };
+    storeHeadroom = lib.mkOption {
+      type = lib.types.either lib.types.int lib.types.str;
+      default = "10GiB";
+    };
+    storeFit = lib.mkOption {
+      type = lib.types.enum [ "refuse" "warn" ];
+      default = "refuse";
+      description = "When the declared need exceeds storeMax: refuse the switch, or warn and raise attention.";
+    };
+    attention = {
+      soft = lib.mkOption { type = lib.types.listOf lib.types.float; default = [ 1.0 1.5 2.0 ]; description = "usage / softBytes levels: notice, warning, urgent."; };
+      host = lib.mkOption { type = lib.types.listOf lib.types.float; default = [ 0.70 0.85 0.95 ]; description = "total usage / storeMax levels."; };
+      intervalMin = lib.mkOption { type = lib.types.ints.positive; default = 15; };
+    };
     streamMaxAgeDaysCap = lib.mkOption {
       type = lib.types.nullOr lib.types.int;
       default = null;
@@ -789,7 +1113,15 @@ in
   config = lib.mkMerge [
     {
       bnox.nats.computed = {
-        inherit identities streams errors checks;
+        inherit identities streams errors checks buckets grantedConsumers ownConsumers storage owners;
+        maxAgeDays =
+          st:
+          let
+            cap = cfg.streamMaxAgeDaysCap;
+          in
+          if cap == null || cap == 0 then st.maxAgeDays else if st.maxAgeDays == 0 || st.maxAgeDays > cap then cap else st.maxAgeDays;
+        contractsBucket = contractsBucketEntry;
+        opsInbox = identities.ops.inbox;
       };
     }
     (lib.mkIf natsEnabled {
@@ -799,17 +1131,23 @@ in
       }) errors;
 
       services.nats.settings.host = lib.mkDefault "127.0.0.1";
+      # D015: the file store is the host's fixed storeMax
+      services.nats.settings.jetstream.max_file_store = lib.mkIf (cfg.storeMax != null) (parseSize cfg.storeMax);
+      warnings = storageWarnings;
 
       environment.systemPackages = [ validate ];
 
       # host config default: the deploy events' split
       bnox.nats.host.splits.event.deploy = lib.mkDefault { maxAgeDays = 30; };
+      bnox.nats.host.splits.event.attention = lib.mkDefault { maxAgeDays = 30; softBytes = 16 * 1048576; };
 
       systemd.services = {
         nats = {
           after = [ "bnox-nats-auth.service" ];
           requires = [ "bnox-nats-auth.service" ];
           serviceConfig.ExecStart = lib.mkForce "${pkgs.nats-server}/bin/nats-server -c ${stateDir}/nats.conf";
+          # D022: a reload applies new users and permissions without a restart
+          serviceConfig.ExecReload = lib.mkForce "${pkgs.coreutils}/bin/kill -HUP $MAINPID";
         };
 
         bnox-nats-keygen = {
@@ -916,7 +1254,8 @@ in
                    permissions: ({publish: ({allow: .value.publish}
                                            + (if (.value.publishDeny | length) > 0 then {deny: .value.publishDeny} else {} end)),
                                  subscribe: {allow: .value.subscribe}}
-                                + (if .value.allowResponses then {allow_responses: true} else {} end))} ]}}
+                                + (if (.value.allowResponses | type) == "object" then {allow_responses: .value.allowResponses}
+                                   elif .value.allowResponses then {allow_responses: true} else {} end))} ]}}
             ' > "$dir/auth.json.new"
             chown root:nats "$dir/auth.json.new"
             chmod 0640 "$dir/auth.json.new"
@@ -931,54 +1270,30 @@ in
             rm -f "$dir/nats.conf.check"
             mv "$dir/auth.json.new" "$dir/auth.json"
 
-            # restart nats iff auth or settings changed since the last applied state
-            # (a rebuild may report this restart as a failed unit — G59)
-            newstate="settings=$(readlink "$dir/settings.json") auth=$(sha256sum "$dir/auth.json" | cut -d' ' -f1)"
-            oldstate=$(cat "$dir/.applied" 2>/dev/null || true)
-            if [ "$newstate" != "$oldstate" ]; then
-              echo "auth state changed, restarting nats"
+            # v0.6.0 (D022): reload when only users or permissions changed,
+            # restart only when the settings did (or a reload is refused)
+            newset="settings=$(readlink "$dir/settings.json")"
+            newauth="auth=$(sha256sum "$dir/auth.json" | cut -d' ' -f1)"
+            old=$(cat "$dir/.applied" 2>/dev/null || true)
+            oldset=$(printf '%s' "$old" | cut -d' ' -f1)
+            oldauth=$(printf '%s' "$old" | cut -d' ' -f2)
+            if [ "$newset" != "$oldset" ]; then
+              echo "bnox: nats settings changed: restarting the broker"
               systemctl try-restart nats.service
-              printf '%s' "$newstate" > "$dir/.applied"
+            elif [ "$newauth" != "$oldauth" ]; then
+              echo "bnox: nats users or permissions changed: reloading the broker"
+              if ! systemctl is-active --quiet nats.service; then
+                echo "bnox: the broker is not running: nothing to reload"
+              elif ! systemctl reload nats.service; then
+                echo "bnox: the reload was refused: restarting the broker instead" >&2
+                systemctl try-restart nats.service
+              fi
             fi
+            printf '%s %s' "$newset" "$newauth" > "$dir/.applied"
           '';
         };
 
-        bnox-nats-streams = lib.mkIf (config.services.nats.jetstream && streams != [ ]) {
-          description = "bnox: one JetStream stream per (kind, owner, split)";
-          wantedBy = [ "multi-user.target" ];
-          after = [ "nats.service" ];
-          requires = [ "nats.service" ];
-          restartTriggers = map streamConfig streams;
-          environment.NATS_NKEY = seedPath "ops";
-          path = [ natscli ];
-          serviceConfig = {
-            Type = "oneshot";
-            RemainAfterExit = true;
-          }
-          // (hardening.bundle {
-            writablePaths = [ ];
-            ipAddressAllow = [ "127.0.0.1" ];
-          });
-          script = ''
-            set -uo pipefail
-            ensure() {
-              for _ in $(seq 1 15); do
-                if nats --inbox-prefix ${identities.ops.inbox} stream info "$1" >/dev/null 2>&1; then
-                  nats --inbox-prefix ${identities.ops.inbox} stream update "$1" --config "$2" --force >/dev/null 2>&1 && return 0
-                elif nats --inbox-prefix ${identities.ops.inbox} stream add "$1" --config "$2" --defaults >/dev/null 2>&1; then
-                  echo "created stream $1"
-                  return 0
-                fi
-                sleep 1
-              done
-              echo "stream $1 could not be created/updated" >&2
-              return 1
-            }
-            rc=0
-            ${lib.concatMapStringsSep "\n" (s: "ensure ${s.name} ${streamConfig s} || rc=1") streams}
-            exit $rc
-          '';
-        };
+        # v0.6.0 (D035): one setup unit per owner, ./space.nix
       };
     })
   ];

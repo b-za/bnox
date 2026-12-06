@@ -18,6 +18,7 @@ let
           fileSystems."/" = { device = "/dev/null"; fsType = "ext4"; };
           boot.loader.grub.enable = false;
           bnox.nats.root = "test";
+          bnox.nats.storeMax = "20GiB";
           bnox.things.shop = { enable = true; fixture = true; source = "${fx}/shop"; components.main = { }; };
           bnox.things.agentbox = {
             enable = true;
@@ -54,6 +55,7 @@ let
               { owner = "shop"; offer = "buyer"; orgs = [ "bg" "speirs" ]; }
             ];
             kiem = [ { owner = "shop"; offer = "buyer"; orgs = [ "bg" ]; } ];
+            p_kiem = [ { owner = "shop"; offer = "watch"; orgs = "own"; } ];
           };
         }
         extra
@@ -67,6 +69,10 @@ let
   }).config;
 
   # v0.6.0: the removed options and an unpinned thing
+  # D015: storage
+  tight = (host { bnox.nats.storeMax = lib.mkForce "10GiB"; }).config;
+  tightWarn = (host { bnox.nats.storeMax = lib.mkForce "10GiB"; bnox.nats.storeFit = "warn"; }).config;
+  noMax = (host { bnox.nats.storeMax = lib.mkForce null; }).config;
   # v0.6.0: a broken packet and grants against it
   packetBad = (host {
     bnox.identity.packet = lib.mkForce "${fx}/packet-bad.json";
@@ -114,7 +120,7 @@ let
     "a stream's subjects are its (kind, owner, split)" =
       (lib.findFirst (s: s.name == "shop-event-journal") null good.bnox.nats.computed.streams).subjects
       == [ "test.event.*.*.shop.journal" "test.event.*.*.shop.journal.>" ];
-    "ops: platform cells only, never >" = ids.ops.publish == [ "$JS.API.>" ] && !(has ids.ops.subscribe ">");
+    "ops: platform cells only, never >" = ids.ops.publish == [ "$JS.API.>" "$KV.test-contracts.>" ] && !(has ids.ops.subscribe ">");
     "deploy unit: its events in the host space" = has ids.bnox-deploy-shop.publish "test.event.bnox-deploy-shop.-.host.deploy.shop.>";
     "kiem (instance) is an agent actor" = good.bnox.nats.partActors.kiem.type == "agent";
     "kiem gets only its grant, nothing on tamper" =
@@ -169,6 +175,59 @@ let
       !(good.systemd.services ? "bnox-webhook-receiver") && !(good.systemd.services ? "bnox-deploy-dispatcher") && !(good.systemd.services ? "shop-sync");
     "v0.6.0: no pipeline actors" = !(ids ? "bnox-webhook-receiver") && !(ids ? "bnox-deploy-dispatcher");
     "v0.6.0: a deploy actor publishes only its grammar events" = ids.bnox-deploy-shop.publish == [ "test.event.bnox-deploy-shop.-.host.deploy.shop.>" ];
+    "buckets: named <owner>-<bucket>, a KV stream each" =
+      lib.all (n: lib.any (b: b.name == n) good.bnox.nats.computed.buckets) [ "shop-prices" "shop-carts" "shop-presence" ];
+    "buckets: the owner reads, writes and watches its own" =
+      has ids.shop.publish "$KV.shop-prices.>" && has ids.shop.publish "$JS.API.DIRECT.GET.KV_shop-prices.>"
+      && has ids.shop.publish "$JS.API.CONSUMER.CREATE.KV_shop-prices.>";
+    "buckets: a grant reads only its orgs' keys" =
+      has ids.che.publish "$JS.API.DIRECT.GET.KV_shop-prices.$KV.shop-prices.bg.>"
+      && has ids.che.publish "$JS.API.DIRECT.GET.KV_shop-prices.$KV.shop-prices.speirs.>"
+      && !(has ids.che.publish "$KV.shop-prices.bg.>") && !(has ids.che.publish "$JS.API.DIRECT.GET.KV_shop-prices.>");
+    "buckets: a memory-only bucket, a ttl" =
+      (lib.findFirst (b: b.name == "shop-presence") null good.bnox.nats.computed.buckets).memoryOnly
+      && (lib.findFirst (b: b.name == "shop-carts") null good.bnox.nats.computed.buckets).ttl == "2h";
+    "consumers: the owner's own durable" = lib.any (k: k.durable == "audit" && k.stream == "shop-event-journal") good.bnox.nats.computed.ownConsumers;
+    "consumers: a bnox-made durable per grantee, filtered to the grant" =
+      lib.any (k: k.durable == "kiem-buyer" && k.stream == "shop-event-main" && k.filters == [ "test.event.kiem.bg.shop.main.>" ]) good.bnox.nats.computed.grantedConsumers;
+    "consumers: the grantee pulls and acks its durable, never creates" =
+      has ids.kiem.publish "$JS.API.CONSUMER.MSG.NEXT.shop-event-main.kiem-buyer"
+      && has ids.kiem.publish "$JS.ACK.shop-event-main.kiem-buyer.>"
+      && !(lib.any (c: lib.hasPrefix "$JS.API.CONSUMER.CREATE.shop-event-main" c) ids.kiem.publish);
+    "consumers: a mode's durable is its own" = lib.any (k: k.durable == "bh_admin-buyer") good.bnox.nats.computed.grantedConsumers;
+    "watch: \"*\" in the actor slot, subscribe-only" =
+      has ids.p_kiem.subscribe "test.event.*.bg.shop.main.>" && !(lib.any (c: lib.hasInfix ".shop.main." c && lib.hasPrefix "test." c) ids.p_kiem.publish);
+    "watch: ephemeral push consumers only within the filter" =
+      has ids.p_kiem.publish "$JS.API.CONSUMER.CREATE.shop-event-main.*.test.event.*.bg.shop.main.>"
+      && !(lib.any (c: lib.hasPrefix "$JS.API.CONSUMER.MSG.NEXT.shop-event-main" c) ids.p_kiem.publish);
+    "responses: a declared count of replies" = ids.shop.allowResponses == { max = 100; expires = "300s"; } && ids.che.allowResponses == true;
+    "storage: storeMax is the broker's max_file_store" = good.services.nats.settings.jetstream.max_file_store == 21474836480;
+    "storage: the need counts caps and soft caps plus headroom" =
+      good.bnox.nats.computed.storage.declared == 1048576 + 2097152 + 1048576 + 64 * 1048576 + 16 * 1048576;
+    "storage: uncapped streams and buckets are warned" = lib.any (w: lib.hasInfix "stream shop-command-main has neither" w) good.warnings;
+    "storage: a misfit is refused by default" = anyErr tight "above storeMax";
+    "storage: a misfit with storeFit = warn switches" = !(anyErr tightWarn "above storeMax") && lib.any (w: lib.hasInfix "above storeMax" w) tightWarn.warnings;
+    "storage: storeMax is required" = anyErr noMax "set bnox.nats.storeMax";
+    "space units: one per owner, the thing's after the host's" =
+      good.systemd.services ? "bnox-nats-space-shop" && good.systemd.services ? "bnox-nats-space-host"
+      && has good.systemd.services."bnox-nats-space-shop".after "bnox-nats-space-host.service"
+      && !(good.systemd.services ? "bnox-nats-streams");
+    "space units: the contract, version and playbooks are published" =
+      let sc = good.systemd.services."bnox-nats-space-shop".script; in
+      lib.hasInfix "put shop.contract" sc && lib.hasInfix "put shop.version" sc
+      && lib.hasInfix "put shop.playbook.buy" sc && lib.hasInfix "put shop.playbook.price" sc;
+    "space units: durables made, the grantee's included" =
+      lib.hasInfix "consumer shop-event-main kiem-buyer" good.systemd.services."bnox-nats-space-shop".script;
+    "attention: a timer and its actor" = good.systemd.timers ? "bnox-store-attention" && has ids.bnox-store.publish "test.event.bnox-store.-.host.attention.>";
+    "reload: users and permissions reload the broker" =
+      lib.hasInfix "systemctl reload nats.service" good.systemd.services.bnox-nats-auth.script
+      && good.systemd.services.nats.serviceConfig.ExecReload != null;
+    "bad host: a watch offer may not publish" = anyMsg bad "is a watch offer and lists publish cells";
+    "bad host: a watch offer may not write a bucket" = anyMsg bad "grants write on bucket \"ok\"";
+    "bad host: consume names a split the owner lacks" = anyMsg bad "consume \"event.gone\"";
+    "bad host: a consumer on a split the owner lacks" = anyMsg bad "consumer \"lost\" is on \"event.gone\"";
+    "bad host: a bucket name, history and ttl" =
+      anyMsg bad "bucket \"Bad-Name\" is not" && anyMsg bad "has history 99" && anyMsg bad "has ttl \"soon\"";
     "bad host: a cell outside the space is refused" = anyMsg bad "is outside rogue's space";
     "bad host: an offer without {actor} and {org} is refused" = anyMsg bad "without {actor} and {org}";
     "bad host: an undeclared split is refused" = anyMsg bad "does not declare under command";

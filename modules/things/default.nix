@@ -201,6 +201,17 @@ let
           type = lib.types.enum [ "thing" "agent" ];
           default = "thing";
         };
+        # v0.6.0 (D038, bnox-bg D657): the release's named artifacts, all from
+        # the pinned commit; "contract" and "playbooks" are published by bnox
+        artifacts = lib.mkOption {
+          type = lib.types.attrsOf (lib.types.submodule {
+            options = {
+              path = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; description = "A path in the pinned commit, relative to the .bnox folder's parent."; };
+              package = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; description = "packages.<system>.<name> of the thing's flake, built at the pinned commit."; };
+            };
+          });
+          default = { };
+        };
         # v0.6.0 (D031): the thing asks for bnox_id's packet; the host grants
         # it in bnox.identity.readers
         identityPacket = lib.mkOption {

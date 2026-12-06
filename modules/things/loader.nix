@@ -37,6 +37,7 @@ let
         outbound = lib.mkDefault (manifest.outbound or [ ]);
         actorType = lib.mkDefault (manifest.actorType or "thing");
         identityPacket = lib.mkDefault (manifest.identityPacket or false);
+        artifacts = lib.mkDefault (manifest.artifacts or { });
       };
     };
 
