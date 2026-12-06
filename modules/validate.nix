@@ -43,8 +43,11 @@ let
     got=$(NATS_NKEY=/var/lib/bnox/nats/bnox-validate.seed nats --inbox-prefix ${root}.inbox.bnox-validate \
       request ${root}.request.bnox-validate.-.bnox_echo.ping.validate "$body" --raw --timeout 5s 2>&1 || true)
     if [ "$got" = "$body" ]; then ok "echo answers a granted caller"; else bad "echo: a granted caller got: $got"; fi
-    if NATS_NKEY=/var/lib/bnox/nats/ops.seed nats --inbox-prefix ${root}.inbox.ops \
-      request ${root}.request.ops.-.bnox_echo.ping.validate x --timeout 3s >/dev/null 2>&1; then
+    # natscli exits 0 even when the broker refuses its publish: only the
+    # echoed body counts as an answer (rc.3 on bghubtest)
+    got=$(NATS_NKEY=/var/lib/bnox/nats/ops.seed nats --inbox-prefix ${root}.inbox.ops \
+      request ${root}.request.ops.-.bnox_echo.ping.validate "$body" --raw --timeout 3s 2>/dev/null || true)
+    if [ "$got" = "$body" ]; then
       bad "echo: an ungranted caller (ops) was answered"
     else
       ok "echo refuses an ungranted caller"
