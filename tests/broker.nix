@@ -89,6 +89,10 @@ let
     bnox.things.agentbox.components.sandbox.partConsumers = lib.mkForce [ "nope" ];
     bnox.things.agentbox.components.sandbox.partBuckets = lib.mkForce { nope = "read"; };
   }).config;
+  gwc = (host {
+    bnox.identity.packet = lib.mkForce "${fx}/packet-gwc.json";
+    bnox.things.gwc = { enable = true; fixture = true; source = "${fx}/gateway-container"; components.main = { }; gateway.enable = true; };
+  }).config;
   keysBad = (host { bnox.things.gw.heldKeys = [ "bh_admin" ]; }).config;
   agentsBad = (host {
     bnox.things.che.uses.toys.x = { thing = "shop"; artifact = "plugin"; };
@@ -276,6 +280,10 @@ let
       && good.systemd.services.che-main.environment.BNOX_PEOPLE == "[\"bh_mcp\"]";
     "keys: a gateway gets its mode's consented keys" =
       has good.systemd.services.gw-main.serviceConfig.LoadCredential "person-bh_mcp:/var/lib/bnox/nats/bh_mcp.seed";
+    "keys: a container gateway's people reach inside the container (2UVA)" =
+      gwc.virtualisation.oci-containers.containers.gwc-main.environment.BNOX_PEOPLE == "[\"bh_mcp\"]"
+      && gwc.virtualisation.oci-containers.containers.gwc-main.environment.BNOX_PEOPLE_KEYS == "/run/bnox/credentials"
+      && has gwc.virtualisation.oci-containers.containers.gwc-main.volumes "/run/credentials/podman-gwc-main.service:/run/bnox/credentials:ro";
     "keys: a placement without consent is refused" = anyErr keysBad "does not let it hold";
     "packages: {package} in execStart" =
       good.systemd.services.shop-front.serviceConfig.ExecStart == "/var/lib/bnox/packages/shop/front.current/bin/front --port 18300";

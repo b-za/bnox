@@ -179,7 +179,15 @@ let
         map (
           u:
           lib.nameValuePair "${n}-${u.cn}" (
-            lib.optionalAttrs (keys != [ ]) { volumes = [ "/run/credentials/${u.service}.service:/run/bnox/credentials:ro" ]; }
+            lib.optionalAttrs (keys != [ ]) {
+              volumes = [ "/run/credentials/${u.service}.service:/run/bnox/credentials:ro" ];
+              # the container's own environment (bnox-mcp 2UVA: the unit's
+              # environment does not reach inside)
+              environment = {
+                BNOX_PEOPLE = builtins.toJSON keys;
+                BNOX_PEOPLE_KEYS = "/run/bnox/credentials";
+              };
+            }
             // lib.optionalAttrs t.stopped { autoStart = false; }
           )
         ) (builtins.filter (u: u.container) units)

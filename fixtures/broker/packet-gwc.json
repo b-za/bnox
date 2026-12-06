@@ -1,0 +1,132 @@
+{
+  "packetVersion": 1,
+  "orgs": {
+    "bg": {},
+    "speirs": {}
+  },
+  "actors": {
+    "bh": {
+      "type": "person",
+      "orgs": [
+        "bg",
+        "speirs"
+      ],
+      "bnoxId": "0b6f4c1e-7c3a-4b8e-9a51-2f1d3c4b5a69",
+      "modes": {
+        "admin": {
+          "orgs": [
+            "bg"
+          ],
+          "grants": [
+            "shop.buyer"
+          ]
+        },
+        "mcp": {
+          "orgs": [
+            "bg"
+          ],
+          "grants": [
+            "shop.buyer"
+          ],
+          "heldBy": [
+            "che",
+            "gw",
+            "gwc"
+          ]
+        }
+      }
+    },
+    "antonie": {
+      "type": "person",
+      "orgs": [
+        "speirs"
+      ]
+    },
+    "che": {
+      "type": "agent",
+      "orgs": [
+        "bg",
+        "speirs"
+      ]
+    },
+    "shop": {
+      "type": "thing",
+      "orgs": [
+        "bg",
+        "speirs"
+      ]
+    },
+    "agentbox": {
+      "type": "thing",
+      "orgs": [
+        "bg"
+      ]
+    },
+    "kiem": {
+      "type": "agent",
+      "orgs": [
+        "bg"
+      ]
+    },
+    "p_kiem": {
+      "type": "thing",
+      "orgs": [
+        "bg"
+      ]
+    },
+    "p_zed": {
+      "type": "thing",
+      "orgs": [
+        "speirs"
+      ]
+    },
+    "p_kiem-sandbox": {
+      "type": "agent",
+      "orgs": [
+        "bg"
+      ]
+    },
+    "p_zed-sandbox": {
+      "type": "agent",
+      "orgs": [
+        "speirs"
+      ]
+    },
+    "echo": {
+      "type": "host",
+      "orgs": [
+        "bg"
+      ]
+    },
+    "gw": {
+      "type": "thing",
+      "orgs": [
+        "bg"
+      ]
+    },
+    "caller": {
+      "type": "thing",
+      "orgs": [
+        "bg"
+      ]
+    },
+    "bnox_echo": {
+      "type": "thing",
+      "orgs": [
+        "bg"
+      ]
+    },
+    "allparts": {
+      "type": "thing",
+      "orgs": [
+        "bg"
+      ]
+    },
+    "gwc": {
+      "type": "thing",
+      "orgs": [
+        "bg"
+      ]
+    }
+  }
+}

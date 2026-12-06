@@ -92,7 +92,8 @@ This kexecs the target into a NixOS installer, wipes and repartitions the disks 
 <summary><strong>Ubuntu targets — quirks found on real installs (tested on 26.04)</strong></summary>
 
 1. **The target needs `cpio` installed** (`apt-get install cpio`) or nixos-anywhere aborts during fact-gathering.
-2. **Ubuntu 7.x kernels reject the unsigned NixOS kexec image** via `kexec_file_load` (`PEFILE: Unsigned PE binary` kernel log). Pass `--kexec-extra-flags '--kexec-syscall'` so kexec uses the legacy syscall, which skips signature verification:
+2. **Have your SSH key in ssh-agent** (`ssh-add`) before nixos-anywhere: its "Uploading install SSH keys" step runs ssh-copy-id, which loops when the agent holds no key (bghubtest's install, 2026-12-06).
+3. **Ubuntu 7.x kernels reject the unsigned NixOS kexec image** via `kexec_file_load` (`PEFILE: Unsigned PE binary` kernel log). Pass `--kexec-extra-flags '--kexec-syscall'` so kexec uses the legacy syscall, which skips signature verification:
 
    ```bash
    nix run github:numtide/nixos-anywhere -- root@<ip> --flake .#myserver \
