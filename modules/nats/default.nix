@@ -379,9 +379,14 @@ let
     ) of.subscribe;
 
   # JetStream cells to consume one stream with durable pull consumers
+  # (v0.6.0, bnox-graph C1T9: an owner also gets single messages from its
+  # own streams, by sequence or last-per-subject)
   consumeCells = s: [
     "$JS.API.INFO"
     "$JS.API.STREAM.INFO.${s}"
+    "$JS.API.STREAM.MSG.GET.${s}"
+    "$JS.API.DIRECT.GET.${s}"
+    "$JS.API.DIRECT.GET.${s}.>"
     "$JS.API.CONSUMER.CREATE.${s}"
     "$JS.API.CONSUMER.CREATE.${s}.>"
     "$JS.API.CONSUMER.DURABLE.CREATE.${s}.>"

@@ -133,6 +133,9 @@ let
       has ids.che.publish "test.command.che.bg.shop.main.buy" && has ids.che.publish "test.command.che.speirs.shop.main.buy";
     "grant on the host space (che → echo, no org)" = has ids.che.publish "test.command.che.-.host.echo.>";
     "every grammar actor has its own inbox" = has ids.shop.subscribe "test.inbox.shop.>" && has ids.kiem.subscribe "test.inbox.kiem.>";
+    "an owner gets single messages from its own streams (C1T9)" =
+      has ids.shop.publish "$JS.API.STREAM.MSG.GET.shop-event-journal" && has ids.shop.publish "$JS.API.DIRECT.GET.shop-event-journal.>"
+      && !(lib.any (c: lib.hasPrefix "$JS.API.STREAM.MSG.GET.shop-" c) ids.kiem.publish);
     "an owner consumes its own streams" = has ids.shop.publish "$JS.API.CONSUMER.MSG.NEXT.shop-command-main.>";
     "a host actor consumes its declared host stream" = has ids.echo.publish "$JS.ACK.host-command-echo.>";
     "{thing}: one repo under two names, each its own owner and stream" =

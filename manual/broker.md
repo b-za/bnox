@@ -59,7 +59,7 @@ space = {
 
 Every cell must be in the owner's space and name a declared split; anything else fails evaluation. bnox adds the rest: the owner's JetStream cells, its bucket access, its inbox, reading the contracts bucket.
 
-A grantee of a `consume` offer pulls and acks its own durable `<grantee>-<offer>`, filtered to its grant; it never creates, changes or deletes consumers on another owner's stream. An ephemeral reader gets only NATS's filtered create subject, within the offer's cells.
+A grantee of a `consume` offer pulls and acks its own durable `<grantee>-<offer>`, filtered to its grant; it never creates, changes or deletes consumers on another owner's stream. An ephemeral reader gets only NATS's filtered create subject, within the offer's cells. Use **one filter per ephemeral consumer**: nats.go's ordered consumer with several filters uses the unfiltered create subject, which is refused (bnox-graph C1T9). An owner reads its own streams fully, single messages included (`STREAM.MSG.GET`, `DIRECT.GET`).
 
 ## The host
 
