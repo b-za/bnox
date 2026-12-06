@@ -6,13 +6,13 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** none
+**Current session:** [[261206115630-TWCH|bnox v0.6.0 design for bghub (bnox-bg S080)]]
 
-**Latest session:** [[261205120455-S6UC|bnox-bg J064: bnox v0.5.1, a container part's sandbox]]
+**Latest session:** [[261206115630-TWCH|bnox v0.6.0 design for bghub (bnox-bg S080)]]
 
 **Open jobs:**
 
-- none
+- [[261206115558-LGH5|J006]] — `in-progress`
 
 **Handover** (from [[261205120455-S6UC|bnox-bg J064: bnox v0.5.1, a container part's sandbox]]):
 
