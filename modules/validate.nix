@@ -88,8 +88,9 @@ let
   loopbackPart = ''
     echo "== loopback"
     reach() { # user port → 0 reached, 1 dropped
-      ${asUser "$1"} timeout 3 bash -c "exec 3<>/dev/tcp/127.0.0.1/$2" >/dev/null 2>&1
-      [ $? -ne 124 ]
+      rc=0
+      setpriv --reuid="$1" --regid="$1" --clear-groups -- timeout 3 bash -c "exec 3<>/dev/tcp/127.0.0.1/$2" >/dev/null 2>&1 || rc=$?
+      [ "$rc" -ne 124 ]
     }
     ${lib.concatMapStrings (
       l:
@@ -125,7 +126,7 @@ let
         curl -sk -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$1:443:127.0.0.1" "https://$1$2" 2>/dev/null || true
       fi
     }
-    outside=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1) }' | head -1)
+    ${lib.optionalString (lib.any (e: e.level != "public" && e.sources == [ ]) entries) "outside=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == \"src\") print $(i + 1) }' | head -1)"}
     ${lib.concatMapStrings (e: if e.sources != [ ] then ''
       skip "${e.host}${e.route}: it answers only its listed sources"
     '' else ''
