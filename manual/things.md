@@ -104,7 +104,7 @@ A separate part gets the slots its own file declares and its own seed, never its
 
 ## What every unit is told (D038)
 
-`BNOX_THING`, `BNOX_PART`, `BNOX_INSTANCE`, `BNOX_HOME`; for NATS things `NATS_URL`, `BNOX_NATS_ROOT`, `BNOX_NATS_ACTOR`, `BNOX_NATS_INBOX`, `BNOX_NATS_CONTRACTS`; `BNOX_ORGS` (its orgs from the packet, JSON), `BNOX_DEPS` (its declared ranges, JSON); when they apply: `BNOX_BASE_URL` and `BNOX_INBOUND` (its granted addresses, D024), `BNOX_STATE_<NAME>`, `HTTPS_PROXY`, `BNOX_IDENTITY_PACKET`, `BNOX_PEOPLE` and `BNOX_PEOPLE_KEYS`; then its declared env.
+`BNOX_THING`, `BNOX_PART`, `BNOX_INSTANCE`, `BNOX_HOME`; for NATS things `NATS_URL`, `BNOX_NATS_ROOT`, `BNOX_NATS_ACTOR`, `BNOX_NATS_INBOX`, `BNOX_NATS_CONTRACTS`; `BNOX_ORGS` (its orgs from the packet, JSON), `BNOX_GRANTS` (each of its grants and the orgs it covers, JSON, D050), `BNOX_DEPS` (its declared ranges, JSON); when they apply: `BNOX_BASE_URL` and `BNOX_INBOUND` (its granted addresses, D024), `BNOX_STATE_<NAME>`, `HTTPS_PROXY`, `BNOX_IDENTITY_PACKET`, `BNOX_PEOPLE` and `BNOX_PEOPLE_KEYS`; then its declared env.
 
 ## Start order and the start check
 

@@ -146,6 +146,7 @@ let
       && web.environment.NATS_URL == "nats://10.0.2.2:4222" && web.environment.BNOX_NATS_ACTOR == "decl"
       && web.environment.BNOX_NATS_CONTRACTS == "test-contracts" && web.environment.BNOX_ORGS == "[\"bg\",\"speirs\"]"
       && web.environment.BNOX_DEPS == "{}";
+    "declared: BNOX_GRANTS, an empty table without grants (D050)" = web.environment.BNOX_GRANTS == "{}";
     "declared: the granted address (D024)" =
       web.environment.BNOX_BASE_URL == "https://decl.test" && lib.hasInfix "https://decl.test/app" web.environment.BNOX_INBOUND;
     "declared: state under the user's home, mounted" =

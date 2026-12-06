@@ -91,6 +91,8 @@ let
           BNOX_NATS_ACTOR = actor;
           BNOX_NATS_INBOX = "${root}.inbox.${actor}";
           BNOX_NATS_CONTRACTS = natsCfg.contractsBucket;
+          # D050: its grants and the orgs each covers
+          BNOX_GRANTS = builtins.toJSON (natsCfg.computed.grantsTable actor);
         }
         // lib.optionalAttrs (addrs != [ ]) { BNOX_INBOUND = builtins.toJSON addrs; }
         // lib.optionalAttrs (builtins.length hosts == 1) { BNOX_BASE_URL = "https://${builtins.head hosts}"; }

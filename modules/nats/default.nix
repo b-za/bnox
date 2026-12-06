@@ -1218,6 +1218,8 @@ in
           if cap == null || cap == 0 then st.maxAgeDays else if st.maxAgeDays == 0 || st.maxAgeDays > cap then cap else st.maxAgeDays;
         contractsBucket = contractsBucketEntry;
         inherit orgsOf brokerProbe;
+        # D050: an actor's grants, name -> the orgs each covers
+        grantsTable = actor: builtins.listToAttrs (map (g: lib.nameValuePair (grantName g) (g.filledOrgs or (grantOrgs actor g))) (grantsOf actor));
         opsInbox = identities.ops.inbox;
       };
     }
