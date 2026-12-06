@@ -174,9 +174,13 @@ let
     "validate: an accept probe on a request cell" =
       lib.any (c: c.expect == "accept" && lib.hasPrefix "test.request.che.bg.shop.price." c.subject) good.bnox.nats.computed.checks.che;
     "packet: persons and modes are actors" =
-      ids ? bh && ids ? antonie && ids ? bh_admin && ids ? bh_mcp && good.bnox.nats.computed.identities.bh_admin.readers == "bh";
+      ids ? bh && ids ? antonie && ids ? bh_admin && ids ? bh_mcp && good.bnox.nats.computed.identities.bh_admin.readers == "bnox-person-bh";
     "packet: a held mode's seed is not the person's to read" = ids.bh_mcp.readers == null;
-    "packet: a person who is a host user reads their own seed" = ids.bh.readers == "bh" && ids.antonie.readers == null;
+    "packet: a person who is a host user reads their own seed, through a group of their own" =
+      ids.bh.readers == "bnox-person-bh" && ids.antonie.readers == null
+      && good.users.groups ? "bnox-person-bh" && builtins.elem "bnox-person-bh" good.users.users.bh.extraGroups;
+    "every seed's reader group exists (rc.2's keygen failure)" =
+      lib.all (g: good.users.groups ? ${g}) (lib.unique (builtins.filter (r: r != null) (map (i: i.readers) (builtins.attrValues ids))));
     "packet: \"own\" fills the person's orgs" =
       has ids.bh.publish "test.command.bh.bg.shop.main.buy" && has ids.bh.publish "test.command.bh.speirs.shop.main.buy";
     "packet: \"*\" is the grantee's own orgs, not every org" =

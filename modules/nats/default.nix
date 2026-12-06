@@ -486,6 +486,10 @@ let
   # ---- persons and modes (bnox_id's packet; D025, D028) ------------------
   idc = config.bnox.identity.computed;
   hostUsers = builtins.attrNames (config.bnox.users or { });
+  # a person who is a host user reads their own seeds through a group that
+  # holds only them (D038)
+  personGroup = p: "bnox-person-${p}";
+  shellPersons = builtins.filter (p: builtins.elem p hostUsers) idc.persons;
   personActors =
     builtins.listToAttrs (
       map (
@@ -493,7 +497,9 @@ let
         lib.nameValuePair p {
           type = "person";
           # a person's shell sends as them (D038): the seed is theirs to read
-          readers = if builtins.elem p hostUsers then p else null;
+          # (rc.3: a person's own group; a NixOS user's primary group is the
+          # shared "users", and there is no group named after the user)
+          readers = if builtins.elem p hostUsers then personGroup p else null;
           owner = "host";
           own = { publish = [ ]; subscribe = [ ]; };
           consume = [ ];
@@ -504,7 +510,7 @@ let
       n: a:
       {
         type = "person";
-        readers = if a.mode.heldBy == [ ] && builtins.elem a.mode.person hostUsers then a.mode.person else null;
+        readers = if a.mode.heldBy == [ ] && builtins.elem a.mode.person hostUsers then personGroup a.mode.person else null;
         owner = "host";
         own = { publish = [ ]; subscribe = [ ]; };
         consume = [ ];
@@ -1230,6 +1236,8 @@ in
       }) errors;
 
       services.nats.settings.host = lib.mkDefault "127.0.0.1";
+      users.groups = builtins.listToAttrs (map (p: lib.nameValuePair (personGroup p) { }) shellPersons);
+      users.users = builtins.listToAttrs (map (p: lib.nameValuePair p { extraGroups = [ (personGroup p) ]; }) shellPersons);
       # D015: the file store is the host's fixed storeMax
       services.nats.settings.jetstream.max_file_store = lib.mkIf (cfg.storeMax != null) (parseSize cfg.storeMax);
       warnings = storageWarnings;

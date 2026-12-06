@@ -24,7 +24,7 @@ bnox.identity.packet = ./bnox-id/packet.json;
 - **Things, agents and host services** exist because bnox registers them; their entry only gives their orgs, and its `type` must match. Every thing and agent needs an entry (no entry: no orgs, refused). A separate part takes its thing's orgs unless its own entry narrows them; a part typed agent needs its own entry (D032). Org-less host services need none.
 - **Modes' grants**: the host grants base actors only. A mode names the grants it keeps (`<owner>.<offer>`), filled for its own orgs, and bnox checks, cell by cell, that its person's grants cover them (D028).
 - **Keys** (D018): a mode's key goes to a thing only when the packet consents (`heldBy`) and the host places it (`bnox.things.<t>.gateway.enable` for a thing whose `.bnox` declares `gateway.mode`, or `heldKeys`). It arrives as the credential `person-<actor>` (`BNOX_PEOPLE`, `BNOX_PEOPLE_KEYS`), with `BNOX_PEOPLE_GRANTS` telling each held mode's orgs and grants (D051), so the holder needs no packet.
-- **A person's shell**: a person who is also a host user (`bnox.users.<p>`) can read their own seed and their person-held modes' seeds (`/var/lib/bnox/nats/<actor>.seed`), so their admin CLIs send as them, not `ops`.
+- **A person's shell**: a person who is also a host user (`bnox.users.<p>`) can read their own seed and their person-held modes' seeds (`/var/lib/bnox/nats/<actor>.seed`, 0440, group `bnox-person-<p>`, which holds only them), so their admin CLIs send as them, not `ops`.
 
 ## Orgs in grants
 
