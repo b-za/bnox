@@ -163,22 +163,31 @@ let
       script = ''
         set -uo pipefail
         n() { nats --inbox-prefix ${c.opsInbox} "$@"; }
+        # the JetStream API directly (rc.4 on bghubtest): natscli refuses to
+        # update a KV bucket's stream without a terminal to confirm on
+        api() { # subject body → 0, or the error on stderr
+          r=$(n req "$1" "$2" --raw 2>/dev/null) || { echo "$1: no answer" >&2; return 2; }
+          e=$(printf '%s' "$r" | jq -r '.error.description // empty' 2>/dev/null)
+          [ -z "$e" ] || { echo "$1: $e" >&2; return 1; }
+        }
         ensure() { # name config
           for _ in $(seq 1 15); do
-            if n stream info "$1" >/dev/null 2>&1; then
-              n stream update "$1" --config "$2" --force >/dev/null 2>&1 && return 0
-            elif n stream add "$1" --config "$2" --defaults >/dev/null 2>&1; then
+            if api "\$JS.API.STREAM.INFO.$1" '{}' 2>/dev/null; then
+              api "\$JS.API.STREAM.UPDATE.$1" "$(cat "$2")" && return 0
+              echo "$1 could not be updated" >&2
+              return 1
+            elif api "\$JS.API.STREAM.CREATE.$1" "$(cat "$2")"; then
               echo "created $1"
               return 0
             fi
             sleep 1
           done
-          echo "$1 could not be created or updated" >&2
+          echo "$1 could not be created" >&2
           return 1
         }
         consumer() { # stream durable config
-          if n consumer info "$1" "$2" >/dev/null 2>&1; then return 0; fi
-          n consumer add "$1" --config "$3" >/dev/null 2>&1 && echo "created consumer $1/$2" && return 0
+          if api "\$JS.API.CONSUMER.INFO.$1.$2" '{}' 2>/dev/null; then return 0; fi
+          api "\$JS.API.CONSUMER.CREATE.$1.$2" "{\"stream_name\":\"$1\",\"config\":$(cat "$3")}" && echo "created consumer $1/$2" && return 0
           echo "consumer $1/$2 could not be created" >&2
           return 1
         }
