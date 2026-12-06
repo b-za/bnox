@@ -1,16 +1,16 @@
 {
-  "generated_at": "2026-12-06T13:43:23Z",
-  "notes_total": 75,
+  "generated_at": "2026-12-06T23:29:29Z",
+  "notes_total": 91,
   "by_type": {
-    "project": 1, "decision-corpus": 50, "job": 7, "alternative-how": 3, "spec": 1, "decision-how": 6, "session": 6, "guide": 1
+    "project": 1, "finding-corpus": 1, "decision-corpus": 64, "job": 7, "alternative-how": 3, "spec": 1, "decision-how": 6, "session": 7, "guide": 1
   },
   "by_tag": {
-    "versioning": 1, "env": 1, "egress": 2, "validation": 1, "sebig": 13, "things": 3, "sudo": 1, "versions": 2, "host-repos": 1, "hermes": 1, "identity": 1, "install": 1, "secrets": 3, "firewall": 1, "naming": 1, "images": 2, "networking": 1, "deployment": 30, "containers": 2, "migration": 1, "keys": 1, "nats": 31, "architecture": 1, "process": 15, "scope": 1, "inbound": 1, "nixpkgs": 1, "host-install": 1
+    "versioning": 1, "env": 1, "egress": 2, "validation": 1, "sebig": 13, "things": 3, "sudo": 1, "versions": 2, "host-repos": 1, "hermes": 1, "identity": 1, "install": 1, "secrets": 3, "firewall": 1, "naming": 1, "images": 2, "networking": 1, "deployment": 37, "containers": 2, "migration": 1, "keys": 1, "nats": 43, "architecture": 1, "process": 15, "scope": 1, "inbound": 1, "nixpkgs": 1, "host-install": 1
   },
-  "by_field": {"authority": {"judgement-by-agent": 5, "ruled-by-person": 51}, "status": {"draft": 1, "active": 2, "completed": 5, "done": 6, "open": 1}, "priority": {"medium": 1, "low": 1, "high": 5}, "severity": {}, "category": {}},
+  "by_field": {"authority": {"judgement-by-agent": 6, "ruled-by-person": 64}, "status": {"draft": 1, "resolved": 1, "active": 2, "completed": 6, "done": 7}, "priority": {"medium": 1, "low": 1, "high": 5}, "severity": {"low": 1}, "category": {"concern": 1}},
   "links": {
-    "total": 493,
-    "checkable": 493,
+    "total": 575,
+    "checkable": 575,
     "dangling": 0
   }
 }

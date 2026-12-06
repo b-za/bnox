@@ -6,19 +6,19 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** [[261206134412-NLGB|bnox v0.6.0 build (J007)]]
+**Current session:** none
 
 **Latest session:** [[261206134412-NLGB|bnox v0.6.0 build (J007)]]
 
 **Open jobs:**
 
-- [[261206134257-ELZG|J007]] — `open`
+- none
 
-**Handover** (from [[261206115630-TWCH|bnox v0.6.0 design for bghub (bnox-bg S080)]]):
+**Handover** (from [[261206134412-NLGB|bnox v0.6.0 build (J007)]]):
 
-1. Confirm [[261206134257-ELZG|J007]]'s scope with bza (from bnox-bg D663), then build bnox v0.6.0 against [[261206115859-FAA8|SP-v0.6.0]] and D012–D038, tests first.
-2. During the build, tell bnox-bg-9b of any changed shape. Take H2 (bnox_backup's grant) to bza if it's settled, and watch bnox-media-db for H1's bucket or object-store shape.
-3. When rc.1 is near, tell bnox-bg-9b, and agree bgtest's wipe into bghubtest and the install route with bza (bnox-bg D660, D663).
+1. **v0.6.x fixes from installs:** as the other things' rcs install on bghubtest (bnox-auth, bnox-gm, …, through bnox-bg-9b), take what they find into v0.6.x. Same route: fix with an evaluation expectation, shellcheck, both `testSystems` built on bghubtest, bza's OK, tag, switch, `bnox-validate`. Start from [[261206134257-ELZG|J007]]'s outcome and this note's record.
+2. **Post-0.6 follow-ups, design only:** bnox-stock's richer `deps` (the offers a caller needs per callee, so a missing grant shows at build; ZU9F point 2); a thing's fixed name (ZU9F points 3–4); partial-token wildcards (C1T9 point 5). Open a job with bza.
+3. **When their shapes arrive:** H1 (bnox-media's storage, chat bnox-media-db) and H2 (bnox_backup's grant, its repo's NJ2G question 8), into v0.6.x. Spec [[261206115859-FAA8|SP-v0.6.0]] §13.
 
 ## Orientation
 
