@@ -21,7 +21,7 @@ Inboxes are `<root>.inbox.<actor>.>` (`BNOX_NATS_INBOX`); no other inbox prefix 
 
 ## Names (D038)
 
-Everything derives from the owner's name: actor `<owner>`, streams `<owner>-<kind>-<split>`, buckets `<owner>-<bucket>` (stream `KV_<owner>-<bucket>`), the durables bnox makes for grantees `<grantee>-<offer>`.
+Everything derives from the owner's name: actor `<owner>`, streams `<owner>-<kind>-<split>` (each over two subjects, the bare split `<root>.<kind>.*.*.<owner>.<split>` and `<root>.<kind>.*.*.<owner>.<split>.>`, so a message to the bare split is stored too), buckets `<owner>-<bucket>` (stream `KV_<owner>-<bucket>`), the durables bnox makes for grantees `<grantee>-<offer>`.
 
 ## A thing's space (`.bnox/thing.nix`)
 
