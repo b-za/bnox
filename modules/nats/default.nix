@@ -267,6 +267,49 @@ let
   );
   bucketName = owner: b: "${owner}-${b}";
 
+  # D039, D042: a separate part pulls and acks the durables it names and
+  # reads or writes the buckets it names, all of its thing's
+  partUseCells =
+    a:
+    lib.concatMap (
+      d:
+      let
+        k = lib.findFirst (k: k.owner == a.owner && k.durable == d) null ownConsumers;
+      in
+      lib.optionals (k != null) [
+        "$JS.API.STREAM.INFO.${k.stream}"
+        "$JS.API.CONSUMER.INFO.${k.stream}.${d}"
+        "$JS.API.CONSUMER.MSG.NEXT.${k.stream}.${d}"
+        "$JS.ACK.${k.stream}.${d}.>"
+      ]
+    ) (a.consumersUsed or [ ])
+    ++ lib.concatLists (
+      lib.mapAttrsToList (
+        b: access:
+        let
+          B = bucketName a.owner b;
+        in
+        [
+          "$JS.API.STREAM.INFO.KV_${B}"
+          "$JS.API.DIRECT.GET.KV_${B}.>"
+          "$JS.API.CONSUMER.CREATE.KV_${B}.*.$KV.${B}.>"
+          "$JS.FC.KV_${B}.>"
+        ]
+        ++ lib.optional (access == "write") "$KV.${B}.>"
+      ) (a.bucketsUsed or { })
+    );
+  partUseErrors = lib.concatLists (
+    lib.mapAttrsToList (
+      n: a:
+      map (d: "bnox: part \"${n}\" uses durable \"${d}\", which ${a.owner} does not declare in space.consumers (bnox D039)") (
+        builtins.filter (d: !(lib.any (k: k.owner == a.owner && k.durable == d) ownConsumers)) (a.consumersUsed or [ ])
+      )
+      ++ map (b: "bnox: part \"${n}\" uses bucket \"${b}\", which ${a.owner} does not declare (bnox D042)") (
+        builtins.filter (b: !(lib.any (bk: bk.owner == a.owner && bk.bucket == b) buckets)) (builtins.attrNames (a.bucketsUsed or { }))
+      )
+    ) cfg.partActors
+  );
+
   # ---- the file store (D015) ---------------------------------------------
   # contracts bucket (the host's): small, history kept
   contractsBucketEntry = {
@@ -364,7 +407,13 @@ let
         readers = t.name;
         owner = t.name;
         own = t.space.own;
-        consume = map (s: s.name) (builtins.filter (s: s.owner == t.name) streams);
+        # D040: a thing whose every component is a separate part runs no
+        # process as itself: no consumer rights on its streams
+        consume =
+          if lib.any (c: c.enable && !c.separate) (builtins.attrValues t.components) then
+            map (s: s.name) (builtins.filter (s: s.owner == t.name) streams)
+          else
+            [ ];
       }
     ) grammarThings
   );
@@ -729,6 +778,7 @@ let
       publish = lib.unique (
         map abs a.own.publish
         ++ lib.concatMap consumeCells a.consume
+        ++ partUseCells a
         ++ lib.optionals (a.type != "person" && a.owner == name) (ownBucketCells name)
         ++ lib.optionals (a.type != "host" || a.contracts or false) contractsCells
         ++ lib.concatMap (g: g.publish) gs
@@ -792,7 +842,7 @@ let
       builtins.filter (t: t.space == null) natsThings
     );
 
-  errors = ownerErrors ++ grantErrors ++ actorErrors ++ packetErrors ++ storageErrors;
+  errors = ownerErrors ++ grantErrors ++ actorErrors ++ packetErrors ++ storageErrors ++ partUseErrors;
 
   permissionsJson = pkgs.writeText "bnox-nats-permissions.json" (
     builtins.toJSON (

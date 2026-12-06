@@ -56,6 +56,7 @@ let
           bnox.things.gw = { enable = true; fixture = true; source = "${fx}/gateway"; components.main = { }; gateway.enable = true; };
           bnox.fixtures.echo.enable = true;
           bnox.validate.checks = [ (nixpkgs.legacyPackages.${system}.writeShellScriptBin "host-ok" "exit 0") ];
+          bnox.things.allparts = { enable = true; fixture = true; source = "${fx}/allparts"; components.worker = { }; };
           bnox.things.caller = { enable = true; fixture = true; source = "${fx}/caller"; components.main = { }; };
           bnox.things.site = { enable = true; fixture = true; source = "${fx}/site"; components.web = { }; };
           bnox.inbound.grants = [ { thing = "site"; component = "web"; host = "site.test"; level = "public"; } ];
@@ -83,6 +84,10 @@ let
   cycle = (host {
     bnox.things.loopa = { enable = true; fixture = true; source = "${fx}/loopa"; components.main = { }; };
     bnox.things.loopb = { enable = true; fixture = true; source = "${fx}/loopb"; components.main = { }; };
+  }).config;
+  partsBad = (host {
+    bnox.things.agentbox.components.sandbox.partConsumers = lib.mkForce [ "nope" ];
+    bnox.things.agentbox.components.sandbox.partBuckets = lib.mkForce { nope = "read"; };
   }).config;
   keysBad = (host { bnox.things.gw.heldKeys = [ "bh_admin" ]; }).config;
   agentsBad = (host {
@@ -224,7 +229,9 @@ let
     "responses: a declared count of replies" = ids.shop.allowResponses == { max = 100; expires = "300s"; } && ids.che.allowResponses == true;
     "storage: storeMax is the broker's max_file_store" = good.services.nats.settings.jetstream.max_file_store == 21474836480;
     "storage: the need counts caps and soft caps plus headroom" =
-      good.bnox.nats.computed.storage.declared == 1048576 + 2097152 + 1048576 + 64 * 1048576 + 16 * 1048576 + 16 * 1048576;
+      good.bnox.nats.computed.storage.declared == 1048576 + 2097152 + 1048576 + 64 * 1048576 + 16 * 1048576 + 16 * 1048576
+      # agentbox tamper, tasks and notes; allparts' work
+      + 4 * 1048576;
     "storage: uncapped streams and buckets are warned" = lib.any (w: lib.hasInfix "stream shop-command-main has neither" w) good.warnings;
     "storage: a misfit is refused by default" = anyErr tight "above storeMax";
     "storage: a misfit with storeFit = warn switches" = !(anyErr tightWarn "above storeMax") && lib.any (w: lib.hasInfix "above storeMax" w) tightWarn.warnings;
@@ -307,6 +314,21 @@ let
     "fixtures: echo from bnox's own source, granted to bnox-validate" =
       good.bnox.things.bnox_echo.fixture && has ids.bnox-validate.publish "test.request.bnox-validate.-.bnox_echo.ping.>"
       && lib.hasInfix "bnox-echo" good.systemd.services.bnox_echo-main.serviceConfig.ExecStart;
+    "parts: a part pulls and acks the durables it names (D039)" =
+      has ids.kiem.publish "$JS.API.CONSUMER.MSG.NEXT.agentbox-command-tasks.tasks"
+      && has ids.kiem.publish "$JS.ACK.agentbox-command-tasks.tasks.>"
+      && !(lib.any (c: lib.hasPrefix "$JS.API.CONSUMER.CREATE.agentbox-command-tasks" c) ids.kiem.publish);
+    "parts: a part reads and writes the buckets it names (D042)" =
+      has ids.kiem.publish "$KV.agentbox-notes.>" && has ids.kiem.publish "$JS.API.DIRECT.GET.KV_agentbox-notes.>";
+    "parts: a part gets its own slots, not the thing's (D041)" =
+      has svc.EnvironmentFile "-/var/lib/bnox/secrets/agentbox/sandbox_key"
+      && !(has svc.EnvironmentFile "-/var/lib/bnox/secrets/agentbox/proxy_key");
+    "parts: a thing with a non-separate component keeps its consumer rights" =
+      has ids.agentbox.publish "$JS.API.CONSUMER.MSG.NEXT.agentbox-event-tamper.>";
+    "parts: an all-parts thing's actor has no consumer rights (D040)" =
+      !(lib.any (c: lib.hasPrefix "$JS.API.CONSUMER" c && lib.hasInfix "allparts-" c) ids.allparts.publish)
+      && has ids.allparts.publish "$JS.API.DIRECT.GET.KV_test-contracts.>";
+    "parts bad: a durable or bucket the thing does not declare" = anyErr partsBad "uses durable \"nope\"" && anyErr partsBad "uses bucket \"nope\"";
     "bad host: a cell outside the space is refused" = anyMsg bad "is outside rogue's space";
     "bad host: an offer without {actor} and {org} is refused" = anyMsg bad "without {actor} and {org}";
     "bad host: an undeclared split is refused" = anyMsg bad "does not declare under command";

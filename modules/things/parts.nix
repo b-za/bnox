@@ -46,7 +46,8 @@ let
         serviceName = if i == null then "${thing.name}-${compName}" else "${thing.name}-${compName}-${i}";
         home = "/var/lib/${user}";
         nats = thing.hardening.network.nats;
-        slots = thing.secrets ++ comp.secrets;
+        # v0.6.0 (D041): a part gets its own slots, not the thing's
+        slots = comp.secrets;
         decl = bnoxDeclared.unit {
           thing = thing.name;
           inherit compName comp user;
@@ -243,6 +244,8 @@ in
           readers = null;
           owner = p.thing;
           inherit (p) thing;
+          consumersUsed = p.comp.partConsumers;
+          bucketsUsed = p.comp.partBuckets;
           own = {
             publish = p.comp.own.publish or [ ];
             subscribe = p.comp.own.subscribe or [ ];

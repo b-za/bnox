@@ -73,6 +73,9 @@ let
           default = { };
         };
         package = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; };
+        # v0.6.0 (D039, D042): a separate part's durables and buckets of its thing
+        partConsumers = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; };
+        partBuckets = lib.mkOption { type = lib.types.attrsOf (lib.types.enum [ "read" "write" ]); default = { }; };
         site = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; };
         # v0.5.0 (D009 point 5): the routes the component serves (path
         # prefixes) and the most exposure it accepts (modules/things/inbound.nix)

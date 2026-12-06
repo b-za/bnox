@@ -114,6 +114,12 @@
       "orgs": [
         "bg"
       ]
+    },
+    "allparts": {
+      "type": "thing",
+      "orgs": [
+        "bg"
+      ]
     }
   }
 }

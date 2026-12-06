@@ -193,7 +193,8 @@ let
       good.users.users."pod-alice".linger && good.users.users."pod-alice".autoSubUidGidRange && good.users.users."pod-alice".home == "/var/lib/pod-alice";
     "container part: its home mounted at the same path" = has alice.volumes "/var/lib/pod-alice:/var/lib/pod-alice";
     "container part: told who it is" = alice.environment.BNOX_INSTANCE == "alice" && alice.environment.BNOX_PART == "worker";
-    "container part: the thing's slots as credentials" = has aliceSvc.serviceConfig.LoadCredential "token:/var/lib/bnox/secrets/pod/token";
+    # v0.6.0 (D041): a part gets its own slots, not the thing's
+    "container part: not the thing's slots" = !(has aliceSvc.serviceConfig.LoadCredential "token:/var/lib/bnox/secrets/pod/token");
     "container part: its declared memory and task caps" = aliceSvc.serviceConfig.MemoryMax == "1024M" && aliceSvc.serviceConfig.TasksMax == "128";
     "container part: the host may tighten network to none" = has alice.extraOptions "--network=none";
     "container part: its own runtime dir" = aliceSvc.environment.XDG_RUNTIME_DIR == "/run/bnox/rootless/pod-alice";

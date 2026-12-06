@@ -77,7 +77,8 @@ let
             home = "/var/lib/${user}";
             part = true;
             inherit (comp) ingressPort;
-            allSlots = thing.secrets ++ comp.secrets ++ lib.optional nats "nats_seed_${actor}";
+            # v0.6.0 (D041): a part gets its own slots, not the thing's
+            allSlots = comp.secrets ++ lib.optional nats "nats_seed_${actor}";
             outboundHTTPS = false;
             inherit nats;
             rootless = true;

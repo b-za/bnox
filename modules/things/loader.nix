@@ -83,6 +83,8 @@ let
         shared = lib.mkDefault (comp.shared or { });
         hostInstall = lib.mkDefault (comp.hostInstall or { });
         package = lib.mkDefault (comp.package or null);
+        partConsumers = lib.mkDefault (comp.consumers or [ ]);
+        partBuckets = lib.mkDefault (comp.buckets or { });
         site = lib.mkDefault (comp.site or null);
       };
     };
