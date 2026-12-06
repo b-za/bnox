@@ -283,6 +283,12 @@ let
           });
           default = { };
         };
+        # v0.6.0 (D019): the thing's own checks, a package of its flake built at
+        # the pinned commit; bnox-validate runs each executable in its bin/
+        checks = lib.mkOption {
+          type = lib.types.nullOr (lib.types.submodule { options.package = lib.mkOption { type = lib.types.str; }; });
+          default = null;
+        };
         # v0.6.0 (D031): the thing asks for bnox_id's packet; the host grants
         # it in bnox.identity.readers
         identityPacket = lib.mkOption {

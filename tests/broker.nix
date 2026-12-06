@@ -54,6 +54,8 @@ let
             stopped = true;
           };
           bnox.things.gw = { enable = true; fixture = true; source = "${fx}/gateway"; components.main = { }; gateway.enable = true; };
+          bnox.fixtures.echo.enable = true;
+          bnox.validate.checks = [ (nixpkgs.legacyPackages.${system}.writeShellScriptBin "host-ok" "exit 0") ];
           bnox.things.caller = { enable = true; fixture = true; source = "${fx}/caller"; components.main = { }; };
           bnox.things.site = { enable = true; fixture = true; source = "${fx}/site"; components.web = { }; };
           bnox.inbound.grants = [ { thing = "site"; component = "web"; host = "site.test"; level = "public"; } ];
@@ -285,6 +287,26 @@ let
       builtins.isList pre && lib.any (x: lib.hasPrefix "+/nix/store/" x && lib.hasInfix "bnox-start-check-caller-main" x) pre;
     "start check: none without a ranged callee" = !(good.systemd.services.shop-main.serviceConfig ? ExecStartPre);
     "order: a callee cycle is refused" = anyErr cycle "a callee cycle: loopa → loopb → loopa";
+    "validate: subscriptions probed, a watch grant accepted, another org refused" =
+      let sc = good.bnox.nats.computed.subChecks.p_kiem; in
+      lib.any (c: c.subject == "test.event._bnox_validate_.bg.shop.main._bnox_validate_" && c.expect == "accept") sc
+      && lib.any (c: c.subject == "test.event.che.speirs.shop.main._bnox_validate_" && c.expect == "reject") sc;
+    "validate: a streamed-replies check for an owner that answers many times" =
+      lib.any (r: r.responder == "shop" && r.replies == 3 && lib.hasPrefix "test.request." r.subject) good.bnox.nats.computed.responseChecks;
+    "validate: one script, every part" =
+      let v = good.bnox.validate.text; in
+      lib.all (p: lib.hasInfix p v) [ "== broker" "== the echo fixture" "== outbound" "== loopback" "== inbound" "== things' checks" ];
+    "validate: the echo round trip and an ungranted caller" =
+      let v = good.bnox.validate.text; in
+      lib.hasInfix "request test.request.bnox-validate.-.bnox_echo.ping.validate" v && lib.hasInfix "request test.request.ops.-.bnox_echo.ping.validate" v;
+    "validate: a thing's checks run as it, from its pinned build" =
+      let v = good.bnox.validate.text; in
+      lib.hasInfix "/var/lib/bnox/packages/shop/checks.current/bin" v && lib.hasInfix "run_check \"shop/$(basename \"$exe\")\" shop" v;
+    "validate: the host's checks" = lib.hasInfix "host-ok/bin/*" good.bnox.validate.text;
+    "validate: the static site answers through Caddy" = lib.hasInfix "code site.test /" good.bnox.validate.text;
+    "fixtures: echo from bnox's own source, granted to bnox-validate" =
+      good.bnox.things.bnox_echo.fixture && has ids.bnox-validate.publish "test.request.bnox-validate.-.bnox_echo.ping.>"
+      && lib.hasInfix "bnox-echo" good.systemd.services.bnox_echo-main.serviceConfig.ExecStart;
     "bad host: a cell outside the space is refused" = anyMsg bad "is outside rogue's space";
     "bad host: an offer without {actor} and {org} is refused" = anyMsg bad "without {actor} and {org}";
     "bad host: an undeclared split is refused" = anyMsg bad "does not declare under command";

@@ -48,13 +48,16 @@ let
     t:
     t
     // {
-      pkgNames = builtins.attrNames (lib.filterAttrs (_: a: a.package != null) t.artifacts);
+      # { root = the gc root's name (the artifact's, or "checks"); output = the flake package }
+      pkgs' =
+        lib.mapAttrsToList (n: a: { root = n; output = a.package; }) (lib.filterAttrs (_: a: a.package != null) t.artifacts)
+        ++ lib.optional (t.checks != null) { root = "checks"; output = t.checks.package; };
       pkgUnits = lib.mapAttrsToList (cn: _: "${t.name}-${cn}") (
         lib.filterAttrs (_: c: c.enable && c.runtime == "host-install" && !c.separate && c.package != null) t.components
       );
     }
   ) withComps;
-  buildable = builtins.filter (t: t.compNames != [ ] || t.pkgNames != [ ]) withPkgs;
+  buildable = builtins.filter (t: t.compNames != [ ] || t."pkgs'" != [ ]) withPkgs;
   buildableNames = map (t: t.name) buildable;
 
   gitIn = name: "${pkgs.git}/bin/git -c safe.directory='*' -C /srv/${name}";
@@ -136,10 +139,10 @@ let
         ${buildLoop}
         ${lib.concatMapStrings (p: ''
           mkdir -p /var/lib/bnox/packages/${name} && chmod 0755 /var/lib/bnox/packages/${name} || fail "mkdir packages failed"
-          ${pkgs.nix}/bin/nix build --out-link "/var/lib/bnox/packages/${name}/${p}-$rev" \
-            "git+file:///srv/${name}?ref=refs/tags/$tag&rev=$rev#packages.${system}.${p}" || fail "nix build package ${p} failed"
-          ln -sfn "${p}-$rev" "/var/lib/bnox/packages/${name}/${p}.current" || fail "link package ${p} failed"
-        '') thing.pkgNames}
+          ${pkgs.nix}/bin/nix build --out-link "/var/lib/bnox/packages/${name}/${p.root}-$rev" \
+            "git+file:///srv/${name}?ref=refs/tags/$tag&rev=$rev#packages.${system}.${p.output}" || fail "nix build package ${p.output} failed"
+          ln -sfn "${p.root}-$rev" "/var/lib/bnox/packages/${name}/${p.root}.current" || fail "link package ${p.root} failed"
+        '') thing."pkgs'"}
         ev built "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true
         ${lib.optionalString (rootfulRefs != [ ]) ''
         tarpath="$imgdir/$rev.tar"

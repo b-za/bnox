@@ -848,25 +848,66 @@ let
       ) probes
     )
   ) identities;
-  checksJson = pkgs.writeText "bnox-validate-checks.json" (builtins.toJSON checks);
+  # v0.6.0 (D037): subscriptions too (they store nothing): each identity is
+  # refused where it may not subscribe and accepted where it may
+  subProbes = lib.unique (
+    map concretize (
+      builtins.filter (p: !(isInfra p)) (lib.concatMap (i: i.subscribe) (builtins.attrValues identities))
+    )
+  );
+  subChecks = lib.mapAttrs (
+    _: i: map (subject: { inherit subject; expect = if lib.any (a: covers a subject) i.subscribe then "accept" else "reject"; }) subProbes
+  ) identities;
+  # D029: an owner that answers many times is asked once by a grantee of a
+  # request cell and must reply min(3, max) times
+  responseChecks = lib.concatLists (
+    lib.mapAttrsToList (
+      owner: sp:
+      let
+        r = sp.responses or null;
+        grantees = lib.concatLists (
+          lib.mapAttrsToList (
+            actor: gs:
+            lib.concatMap (
+              g:
+              let
+                offer = sp.offers.${g.offer} or null;
+                reqs = if offer == null then [ ] else builtins.filter (c: lib.hasPrefix "request." c) offer.publish;
+              in
+              lib.optionals (g.owner == owner) (map (c: { inherit actor; subject = concretize (abs (builtins.replaceStrings [ "{actor}" "{org}" ] [ actor (builtins.head (grantOrgs actor g)) ] c)); }) reqs)
+            ) gs
+          ) cfg.grants
+        );
+      in
+      lib.optional (r != null && r.max > 1 && grantees != [ ] && identities ? ${owner}) {
+        responder = owner;
+        requester = (builtins.head grantees).actor;
+        subject = (builtins.head grantees).subject;
+        replies = lib.min 3 r.max;
+      }
+    ) owners
+  );
+  checksJson = pkgs.writeText "bnox-validate-checks.json" (
+    builtins.toJSON {
+      publish = checks;
+      subscribe = subChecks;
+      responses = responseChecks;
+    }
+  );
 
   prober = pkgs.buildGoModule {
     pname = "bnox-nats-probe";
-    version = "0.4.0";
+    version = "0.6.0";
     src = ../../pkgs/bnox-nats-probe;
     vendorHash = "sha256-nA1CVJflkPFIj2eZY/wjmDP+AN0yqXJPM+zmQmw/BqM=";
   };
 
-  validate = pkgs.writeShellApplication {
-    name = "bnox-validate";
-    runtimeInputs = [ prober ];
-    text = ''
-      if [ "$(id -u)" != 0 ]; then echo "bnox-validate: run as root (reads the NATS seeds)" >&2; exit 2; fi
-      export NATS_URL=nats://127.0.0.1:4222
-      echo "== ${toString (builtins.length (builtins.attrNames identities))} identities × ${toString (builtins.length probes)} probes"
-      exec nats-probe ${checksJson} ${stateDir}
-    '';
-  };
+  # v0.6.0 (D037): bnox-validate is assembled in ../validate.nix; the broker
+  # probe is its first part
+  brokerProbe = ''
+    echo "== broker: ${toString (builtins.length (builtins.attrNames identities))} identities × ${toString (builtins.length probes)} probes"
+    if NATS_URL=nats://127.0.0.1:4222 BNOX_VALIDATE_ROOT=${root} ${prober}/bin/nats-probe ${checksJson} ${stateDir}; then pass=$((pass + 1)); else fail=$((fail + 1)); fi
+  '';
 
   cellsModule = {
     options = {
@@ -1113,7 +1154,7 @@ in
   config = lib.mkMerge [
     {
       bnox.nats.computed = {
-        inherit identities streams errors checks buckets grantedConsumers ownConsumers storage owners;
+        inherit identities streams errors checks subChecks responseChecks buckets grantedConsumers ownConsumers storage owners;
         maxAgeDays =
           st:
           let
@@ -1121,7 +1162,7 @@ in
           in
           if cap == null || cap == 0 then st.maxAgeDays else if st.maxAgeDays == 0 || st.maxAgeDays > cap then cap else st.maxAgeDays;
         contractsBucket = contractsBucketEntry;
-        inherit orgsOf;
+        inherit orgsOf brokerProbe;
         opsInbox = identities.ops.inbox;
       };
     }
@@ -1136,7 +1177,6 @@ in
       services.nats.settings.jetstream.max_file_store = lib.mkIf (cfg.storeMax != null) (parseSize cfg.storeMax);
       warnings = storageWarnings;
 
-      environment.systemPackages = [ validate ];
 
       # host config default: the deploy events' split
       bnox.nats.host.splits.event.deploy = lib.mkDefault { maxAgeDays = 30; softBytes = 16 * 1048576; };

@@ -1,0 +1,270 @@
+# v0.6.0 — bnox-validate (bnox D019, D037; bnox-bg D651).
+#
+#   sudo bnox-validate
+#
+# runs, and counts pass, fail and skip:
+#   1. the broker: every identity refused where it is not granted, accepted
+#      on its unstored granted cells (modules/nats, the Go prober);
+#   2. the echo fixture, when on: a granted caller gets its body back, an
+#      ungranted one (ops) is refused (D026);
+#   3. outbound, as each actor's user: a granted destination through its own
+#      proxy, an ungranted one refused by the proxy, a direct connection
+#      off the host dropped;
+#   4. loopback, as each part's user with a list: each listed port reached
+#      (answered or refused, not dropped), an unlisted port dropped;
+#   5. inbound, per granted route through Caddy: it answers; a path outside
+#      the routes answers 404; a route below public refuses a request from
+#      the host's own outside address (skipped when it has none);
+#   6. each thing's own checks (its checks package, built at its pinned
+#      commit), as its user with its environment; and the host's checks.
+#      A check exits 0 (pass), 1 (fail) or 77 (skip, the reason on stderr).
+# Nothing here changes the host.
+{
+  lib,
+  config,
+  pkgs,
+  bnoxDeclared,
+  ...
+}:
+let
+  natsCfg = config.bnox.nats;
+  c = natsCfg.computed;
+  ob = config.bnox.egress.computed;
+  inb = config.bnox.inbound;
+  things = lib.filterAttrs (_: t: t.enable) config.bnox.things;
+  root = natsCfg.root;
+  q = lib.escapeShellArg;
+
+  asUser = u: "setpriv --reuid=${q u} --regid=${q u} --clear-groups --";
+
+  echoPart = lib.optionalString config.bnox.fixtures.echo.enable ''
+    echo "== the echo fixture"
+    body="bnox-validate $(date +%s)"
+    got=$(NATS_NKEY=/var/lib/bnox/nats/bnox-validate.seed nats --inbox-prefix ${root}.inbox.bnox-validate \
+      request ${root}.request.bnox-validate.-.bnox_echo.ping.validate "$body" --raw --timeout 5s 2>&1 || true)
+    if [ "$got" = "$body" ]; then ok "echo answers a granted caller"; else bad "echo: a granted caller got: $got"; fi
+    if NATS_NKEY=/var/lib/bnox/nats/ops.seed nats --inbox-prefix ${root}.inbox.ops \
+      request ${root}.request.ops.-.bnox_echo.ping.validate x --timeout 3s >/dev/null 2>&1; then
+      bad "echo: an ungranted caller (ops) was answered"
+    else
+      ok "echo refuses an ungranted caller"
+    fi
+  '';
+
+  hostOf = d: builtins.head (lib.splitString ":" d);
+  outboundPart = ''
+    echo "== outbound"
+    ${lib.concatMapStrings (
+      a:
+      let
+        port = ob.ports.${a.actor} or null;
+        dests = map (d: if d == "any" then "example.com:443" else d) a.granted;
+      in
+      lib.optionalString (port != null && a.user != null) ''
+        ${lib.concatMapStrings (d: ''
+          if ${asUser a.user} curl -sS -o /dev/null --max-time 15 -x http://127.0.0.1:${toString port} https://${d}/ 2>/dev/null; then
+            ok "${a.actor} reaches ${d} through its proxy"
+          else
+            bad "${a.actor} cannot reach ${d} through its proxy"
+          fi
+        '') dests}
+        ${lib.optionalString (!(builtins.elem "any" a.granted)) ''
+          if ${asUser a.user} curl -sS -o /dev/null --max-time 10 -x http://127.0.0.1:${toString port} https://bnox-validate-denied.example.net/ 2>/dev/null; then
+            bad "${a.actor}'s proxy let an ungranted destination through"
+          else
+            ok "${a.actor}'s proxy refuses an ungranted destination"
+          fi
+        ''}
+        if ${asUser a.user} curl -sS -o /dev/null --max-time 5 --noproxy '*' https://${hostOf (builtins.head dests)}/ 2>/dev/null; then
+          bad "${a.actor} reaches the outside without its proxy"
+        else
+          ok "${a.actor}'s direct connection off the host is dropped"
+        fi
+      ''
+    ) (builtins.filter (a: a.granted != [ ]) ob.actors)}
+  '';
+
+  # refused (closed) or answered: reached; a timeout: dropped
+  loopbackPart = ''
+    echo "== loopback"
+    reach() { # user port → 0 reached, 1 dropped
+      ${asUser "$1"} timeout 3 bash -c "exec 3<>/dev/tcp/127.0.0.1/$2" >/dev/null 2>&1
+      [ $? -ne 124 ]
+    }
+    ${lib.concatMapStrings (
+      l:
+      let
+        unlisted = lib.findFirst (p: !(builtins.elem p l.ports)) 1 [ 1 4222 8080 ];
+      in
+      lib.concatMapStrings (p: ''
+        if reach ${q l.user} ${toString p}; then ok "${l.actor} reaches loopback port ${toString p}"; else bad "${l.actor} is dropped on its listed port ${toString p}"; fi
+      '') l.ports
+      + ''
+        if reach ${q l.user} ${toString unlisted}; then bad "${l.actor} reaches unlisted loopback port ${toString unlisted}"; else ok "${l.actor} is dropped on unlisted port ${toString unlisted}"; fi
+      ''
+    ) ob.loopbackLimited}
+  '';
+
+  entries = lib.concatLists (
+    map (
+      g:
+      let
+        comp = config.bnox.things.${g.thing}.components.${g.component};
+        routes = if g.routes == null then comp.routes else g.routes;
+      in
+      map (r: { inherit (g) host level sources; route = r; }) routes
+    ) inb.grants
+  );
+  hostsWithRoot = lib.unique (map (e: e.host) (builtins.filter (e: e.route == "/") entries));
+  inboundPart = ''
+    echo "== inbound"
+    code() { # host path [source] → the HTTP status ("000" when nothing answered)
+      if [ -n "''${3:-}" ]; then
+        curl -sk -o /dev/null -w '%{http_code}' --max-time 10 --interface "$3" --resolve "$1:443:$3" "https://$1$2" 2>/dev/null || true
+      else
+        curl -sk -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$1:443:127.0.0.1" "https://$1$2" 2>/dev/null || true
+      fi
+    }
+    outside=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1) }' | head -1)
+    ${lib.concatMapStrings (e: if e.sources != [ ] then ''
+      skip "${e.host}${e.route}: it answers only its listed sources"
+    '' else ''
+      s=$(code ${q e.host} ${q e.route})
+      case "$s" in 000|403) bad "${e.host}${e.route} (${e.level}) did not answer from the host: $s";; *) ok "${e.host}${e.route} answers ($s)";; esac
+      ${lib.optionalString (e.level != "public") ''
+        if [ -z "$outside" ]; then
+          skip "${e.host}${e.route}: no outside address to test the ${e.level} level from"
+        else
+          s=$(code ${q e.host} ${q e.route} "$outside")
+          if [ "$s" = 403 ]; then ok "${e.host}${e.route} refuses a request from outside its ${e.level} level"; else bad "${e.host}${e.route} (${e.level}) answered $s from $outside"; fi
+        fi
+      ''}
+    '') entries}
+    ${lib.concatMapStrings (h: ''
+      s=$(code ${q h} /__bnox_validate_no_route__)
+      if [ "$s" = 404 ]; then ok "${h}: a path outside its routes answers 404"; else bad "${h}: a path outside its routes answered $s"; fi
+    '') (builtins.filter (h: !(builtins.elem h hostsWithRoot)) (lib.unique (map (e: e.host) entries)))}
+  '';
+
+  # a thing's checks, as its user, with what its units are told
+  envFile =
+    n:
+    let
+      t = things.${n};
+      firstComp = lib.findFirst (cn: !t.components.${cn}.separate) null (builtins.attrNames t.components);
+      decl =
+        if firstComp == null then
+          { env = { }; }
+        else
+          bnoxDeclared.unit {
+            thing = n;
+            compName = firstComp;
+            comp = t.components.${firstComp};
+            part = false;
+            instance = null;
+            user = n;
+            home = "/var/lib/${n}";
+            actor = null;
+            container = false;
+          };
+      proxy = ob.ports.${n} or null;
+      env =
+        decl.env
+        // { BNOX_CHECK_MODE = "validate"; HOME = "/var/lib/${n}"; }
+        // lib.optionalAttrs (proxy != null) {
+          HTTPS_PROXY = "http://127.0.0.1:${toString proxy}";
+          HTTP_PROXY = "http://127.0.0.1:${toString proxy}";
+          NO_PROXY = "localhost,127.0.0.1";
+        };
+    in
+    pkgs.writeText "bnox-check-env-${n}" (lib.concatStrings (lib.mapAttrsToList (k: v: "${k}=${v}\n") env));
+  runCheck = ''
+    run_check() { # label user envfile seedslot exe
+      label=$1; user=$2; envf=$3; slot=$4; exe=$5
+      args=(--wait --pipe --quiet --collect -p "EnvironmentFile=$envf")
+      [ -n "$user" ] && args+=(-p "User=$user")
+      [ -n "$slot" ] && args+=(-p "EnvironmentFile=-$slot")
+      out=$(systemd-run "''${args[@]}" "$exe" 2>&1); rc=$?
+      printf '%s\n' "$out" | sed "s|^|  $label: |"
+      case $rc in 0) ok "$label";; 77) skip "$label";; *) bad "$label (exit $rc)";; esac
+    }
+  '';
+  thingsWithChecks = lib.filterAttrs (_: t: t.checks != null) things;
+  checksPart = ''
+    echo "== things' checks"
+    ${runCheck}
+    ${lib.concatStrings (
+      lib.mapAttrsToList (n: t: ''
+        dir=/var/lib/bnox/packages/${n}/checks.current/bin
+        if [ ! -d "$dir" ]; then
+          bad "${n}: its checks are not built (deploy it)"
+        else
+          for exe in "$dir"/*; do
+            [ -x "$exe" ] || continue
+            run_check "${n}/$(basename "$exe")" ${q n} ${envFile n} ${lib.optionalString t.hardening.network.nats "/var/lib/bnox/secrets/${n}/nats_seed"} "$exe"
+          done
+        fi
+      '') thingsWithChecks
+    )}
+    ${lib.concatMapStrings (p: ''
+      for exe in ${p}/bin/*; do
+        [ -x "$exe" ] || continue
+        run_check "host/$(basename "$exe")" "" ${pkgs.writeText "bnox-check-env-host" "BNOX_CHECK_MODE=validate\n"} "" "$exe"
+      done
+    '') config.bnox.validate.checks}
+  '';
+
+  text = ''
+    if [ "$(id -u)" != 0 ]; then echo "bnox-validate: run as root (it reads the seeds and acts as each user)" >&2; exit 2; fi
+    pass=0; fail=0; skipped=0
+    ok() { echo "  ok    $1"; pass=$((pass + 1)); }
+    bad() { echo "  FAIL  $1"; fail=$((fail + 1)); }
+    skip() { echo "  skip  $1"; skipped=$((skipped + 1)); }
+    ${c.brokerProbe}
+    ${echoPart}
+    ${outboundPart}
+    ${loopbackPart}
+    ${inboundPart}
+    ${checksPart}
+    echo "== bnox-validate: $pass passed, $fail failed, $skipped skipped"
+    [ "$fail" -eq 0 ]
+  '';
+
+  validate = pkgs.writeShellApplication {
+    name = "bnox-validate";
+    runtimeInputs = [
+      pkgs.natscli
+      pkgs.curl
+      pkgs.util-linux
+      pkgs.iproute2
+      pkgs.gawk
+      pkgs.gnused
+      pkgs.coreutils
+      pkgs.bash
+      pkgs.systemd
+    ];
+    # the script counts failures itself
+    bashOptions = [ ];
+    inherit text;
+  };
+in
+{
+  options.bnox.validate = {
+    checks = lib.mkOption {
+      type = lib.types.listOf lib.types.package;
+      default = [ ];
+      description = "Host-specific checks, in the things' format (executables in bin/; exit 0, 1 or 77).";
+    };
+    text = lib.mkOption {
+      type = lib.types.str;
+      internal = true;
+      readOnly = true;
+      default = text;
+      description = "bnox-validate's script (for tests).";
+    };
+  };
+
+  config = lib.mkIf config.services.nats.enable {
+    environment.systemPackages = [ validate ];
+  };
+}

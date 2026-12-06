@@ -3,6 +3,7 @@
 {
   nats = true;
   contract = 3;
+  checks = { package = "bnox-checks"; };
   components = [ "main" "front" ];
   artifacts = {
     contract = { path = "contract/contract.json"; };
@@ -24,7 +25,7 @@
     consumers.audit = { split = "event.journal"; ackWaitSec = 60; };
     responses = { max = 100; expiresSec = 300; };
     own = {
-      subscribe = [ "command.*.*.shop.main.>" ];
+      subscribe = [ "command.*.*.shop.main.>" "request.*.*.shop.price.>" ];
       publish = [
         "event.*.*.shop.main.>"
         "event.shop.*.shop.journal.>"

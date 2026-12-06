@@ -37,6 +37,7 @@ let
         actorType = lib.mkDefault (manifest.actorType or "thing");
         identityPacket = lib.mkDefault (manifest.identityPacket or false);
         artifacts = lib.mkDefault (manifest.artifacts or { });
+        checks = lib.mkDefault (manifest.checks or null);
         envDeclared = lib.mkDefault (expandThing name (manifest.env or { }));
         state = lib.mkDefault (expandThing name (manifest.state or { }));
         tmp = lib.mkDefault (manifest.tmp or null);
