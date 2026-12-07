@@ -2,7 +2,9 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
-## v0.6.2 (unreleased)
+## v0.6.2 (2026-12-07)
+
+Proven on bghubtest through v0.6.2-rc.1 with bnox_auth, bnox_id, bnox_graph and bnox_gs: no failed units after the switch and after a reboot; `bnox-validate` broker 4641 passed and 0 failed, and 59 passed, 0 failed and 1 skipped (a sources-listed route), both times; bnox_auth's streams check passes as the thing. The final release is rc.1's code (2d58693).
 
 - **An all-parts thing's actor reads its streams' info** (D053, superseding D040): stream info and its durables' info, names and list, so its checks can inspect them; still no consume, pull, ack or message reads.
 
