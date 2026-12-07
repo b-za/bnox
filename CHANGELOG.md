@@ -2,6 +2,12 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
+## v0.6.3 (unreleased)
+
+Fixes from the things' installs on bghubtest (job J010). Not yet proven on a host.
+
+- **A check under a held mode's key finds its key** (D051; bnox_mcp on bghubtest): `bnox-validate` passed `--setenv=BNOX_CHECK_KEY=%d/person-<actor>` to `systemd-run`, which does not expand specifiers in `--setenv`, so an `as/<actor>/` check was told the literal `%d/person-<actor>` and could not open its key. The check now runs through `bnox-check-as`, which sets `BNOX_CHECK_KEY` to `$CREDENTIALS_DIRECTORY/person-<actor>` inside the unit (and fails, naming the credential, when it is missing). No other `--setenv` carried a specifier.
+
 ## v0.6.2 (2026-12-07)
 
 Proven on bghubtest through v0.6.2-rc.1 with bnox_auth, bnox_id, bnox_graph and bnox_gs: no failed units after the switch and after a reboot; `bnox-validate` broker 4641 passed and 0 failed, and 59 passed, 0 failed and 1 skipped (a sources-listed route), both times; bnox_auth's streams check passes as the thing. The final release is rc.1's code (2d58693).

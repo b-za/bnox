@@ -195,19 +195,41 @@ let
     in
     env;
   envFile = n: pkgs.writeText "bnox-check-env-${n}" (lib.concatStrings (lib.mapAttrsToList (k: v: "${k}=${v}\n") (checkEnv n)));
+  # D051: a check under a held mode's key is told the key's path. v0.6.3
+  # (bnox_mcp on bghubtest): systemd-run does not expand specifiers in
+  # --setenv, so `--setenv=BNOX_CHECK_KEY=%d/…` reached the check as the
+  # literal `%d/person-<actor>`; the path is now made inside the unit, from
+  # the credentials folder systemd gives it
+  checkAs = pkgs.writeShellApplication {
+    name = "bnox-check-as";
+    text = ''
+      # bnox-check-as <actor> <check> [args…]: run <check> with BNOX_CHECK_KEY
+      # naming the credential person-<actor>
+      actor=$1; shift
+      if [ -z "''${CREDENTIALS_DIRECTORY:-}" ] || [ ! -e "$CREDENTIALS_DIRECTORY/person-$actor" ]; then
+        echo "bnox-check-as: no credential person-$actor in the unit (CREDENTIALS_DIRECTORY=''${CREDENTIALS_DIRECTORY:-unset})" >&2
+        exit 1
+      fi
+      BNOX_CHECK_KEY="$CREDENTIALS_DIRECTORY/person-$actor"
+      export BNOX_CHECK_KEY
+      exec "$@"
+    '';
+  };
   runCheck = ''
     run_check() { # label user envfile seedslot exe [actor]
       label=$1; user=$2; envf=$3; slot=$4; exe=$5; actor=''${6:-}
       args=(--wait --pipe --quiet --collect -p "EnvironmentFile=$envf")
       [ -n "$user" ] && args+=(-p "User=$user")
       [ -n "$slot" ] && args+=(-p "EnvironmentFile=-$slot")
+      cmd=("$exe")
       # D051: a check under a held mode's key
       if [ -n "$actor" ]; then
+        # BNOX_CHECK_KEY is set inside the unit, by bnox-check-as (v0.6.3)
         args+=(-p "LoadCredential=person-$actor:/var/lib/bnox/nats/$actor.seed"
-               --setenv=BNOX_CHECK_KEY="%d/person-$actor"
                --setenv=BNOX_NATS_ACTOR="$actor" --setenv=BNOX_NATS_INBOX="${root}.inbox.$actor")
+        cmd=(${checkAs}/bin/bnox-check-as "$actor" "$exe")
       fi
-      out=$(systemd-run "''${args[@]}" "$exe" 2>&1); rc=$?
+      out=$(systemd-run "''${args[@]}" "''${cmd[@]}" 2>&1); rc=$?
       printf '%s\n' "$out" | sed "s|^|  $label: |"
       case $rc in 0) ok "$label";; 77) skip "$label";; *) bad "$label (exit $rc)";; esac
     }

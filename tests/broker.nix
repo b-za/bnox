@@ -307,6 +307,15 @@ let
       == { bh_mcp = { orgs = [ "bg" ]; grants = { "shop.buyer" = [ "bg" ]; }; }; };
     "checks as a held mode: run under its key (D051)" =
       let v = good.bnox.validate.text; in lib.hasInfix "as/*/" v && lib.hasInfix "LoadCredential=person-$actor" v;
+    "checks as a held mode: BNOX_CHECK_KEY is set in the unit, no specifier in --setenv (v0.6.3)" =
+      let
+        v = good.bnox.validate.text;
+        setenvs = builtins.filter (l: lib.hasInfix "--setenv" l) (lib.splitString "\n" v);
+      in
+      setenvs != [ ]
+      && !(lib.any (l: lib.hasInfix "%" l || lib.hasInfix "BNOX_CHECK_KEY" l) setenvs)
+      && lib.hasInfix "/bin/bnox-check-as \"$actor\" \"$exe\")" v
+      && lib.hasInfix "\"\${cmd[@]}\"" v;
     "keys: a placement without consent is refused" = anyErr keysBad "does not let it hold";
     "packages: {package} in execStart" =
       good.systemd.services.shop-front.serviceConfig.ExecStart == "/var/lib/bnox/packages/shop/front.current/bin/front --port 18300";

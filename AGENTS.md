@@ -8,17 +8,20 @@
 
 **Current session:** [[261207021842-OF7I|bnox v0.6.1 (J008): state folder fix]]
 
-**Latest session:** [[261207021842-OF7I|bnox v0.6.1 (J008): state folder fix]]
+**Latest session:** [[261207081057-G0AL|bnox v0.6.3 (J010): a held-key check's BNOX_CHECK_KEY]]
 
 **Open jobs:**
 
 - [[261207055703-EA7E|J009]] — `in-progress`
+- [[261207081054-VRKQ|J010]] — `in-progress`
 
-**Handover** (from [[261206134412-NLGB|bnox v0.6.0 build (J007)]]):
+**Handover** (from [[261207081057-G0AL|bnox v0.6.3 (J010): a held-key check's BNOX_CHECK_KEY]]):
 
-1. **v0.6.x fixes from installs:** as the other things' rcs install on bghubtest (bnox-auth, bnox-gm, …, through bnox-bg-9b), take what they find into v0.6.x. Same route: fix with an evaluation expectation, shellcheck, both `testSystems` built on bghubtest, bza's OK, tag, switch, `bnox-validate`. Start from [[261206134257-ELZG|J007]]'s outcome and this note's record.
-2. **Post-0.6 follow-ups, design only:** bnox-stock's richer `deps` (the offers a caller needs per callee, so a missing grant shows at build; ZU9F point 2); a thing's fixed name (ZU9F points 3–4); partial-token wildcards (C1T9 point 5). Open a job with bza.
-3. **When their shapes arrive:** H1 (bnox-media's storage, chat bnox-media-db) and H2 (bnox_backup's grant, its repo's NJ2G question 8), into v0.6.x. Spec [[261206115859-FAA8|SP-v0.6.0]] §13.
+Written without asking bza (this session ran as the bnox-bg chat's sub-agent); the chat relays.
+
+1. **[[261207081054-VRKQ|J010]] on bghubtest:** build `testSystems.x86_64-linux.broker` and `.traffic` from this session's commit; with bza's OK tag v0.6.3-rc.1, switch bghubtest, run `bnox-validate`: bnox_mcp's `as/bh_mcp/bnox-mcp-answers` should pass. Then release v0.6.3 per [[261204151246-4RK1|D007]].
+2. **The as/<actor>/ environment gap** (this note's Record): bring bza the two options; a decision note if bza picks one.
+3. The previous handover's open items ([[261207021842-OF7I|OF7I]], [[261207055703-EA7E|J009]]).
 
 ## Orientation
 
