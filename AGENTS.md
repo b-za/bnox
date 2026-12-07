@@ -12,7 +12,6 @@
 
 **Open jobs:**
 
-- [[261207055703-EA7E|J009]] — `in-progress`
 - [[261207081054-VRKQ|J010]] — `in-progress`
 - [[261207135747-UCU9|J011]] — `in-progress`
 - [[261207140051-CO0A|J012]] — `in-progress`

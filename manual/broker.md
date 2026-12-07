@@ -19,6 +19,8 @@ bnox runs one NATS broker per host. Every identity logs in with its own nkey; no
 
 Inboxes are `<root>.inbox.<actor>.>` (`BNOX_NATS_INBOX`); no other inbox prefix is allowed.
 
+**Whole tokens only** (D058): a cell is a NATS subject with whole-token wildcards (`*`, `>`). A pattern inside a token, such as `{actor}__*`, can't be a cell. A thing that wants the broker to scope a subject by actor puts the actor in a token of its own; otherwise the owner checks it.
+
 ## Names (D038)
 
 Everything derives from the owner's name: actor `<owner>`, streams `<owner>-<kind>-<split>` (each over two subjects, the bare split `<root>.<kind>.*.*.<owner>.<split>` and `<root>.<kind>.*.*.<owner>.<split>.>`, so a message to the bare split is stored too), buckets `<owner>-<bucket>` (stream `KV_<owner>-<bucket>`), the durables bnox makes for grantees `<grantee>-<offer>`.
