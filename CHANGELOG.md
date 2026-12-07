@@ -2,7 +2,9 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
-## v0.6.4 (unreleased)
+## v0.6.4 (2026-12-07)
+
+Proven on bghubtest through v0.6.4-rc.1 with bnox-hermes as che, brix (stopped) and speirsnix: the home fix-up gave back the agents' `.cache` and removed the build's `images` folders; brix stayed stopped after the switch and after a reboot; che and speirsnix installed hermes and ran. `bnox-validate` broker 22406 passed and 0 failed; the things' only failures were bnox-hermes' own (bnox-bg G98), fixed there. The final release is rc.1's code (429d3f9; 44e4ed1 notes).
 
 Fixes from installing bnox-hermes v0.1.0-rc.1 as che, brix and speirsnix on bghubtest (job J011). Not yet proven on a host.
 
