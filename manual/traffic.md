@@ -114,3 +114,29 @@ bnox.shared.grants = [ { thing = "bnox_gm"; name = "media"; folder = "bg-media";
 ```
 
 A folder belongs to one org from the packet. Each granted user joins the folder's group (containers keep it with `--group-add=keep-groups`); an `ro` ask is mounted read-only; several orgs' folders for one name appear at `<mount>/<org>`. No root and no ACLs.
+
+## Shares (v0.7.0, D055)
+
+A thing lends read-only sub-folders of one of its state folders to other things. The owner keeps everything in one folder (one mount), so it can hard-link and rename between its store and what it shares.
+
+```nix
+# the owner's .bnox/thing.nix
+state.data = { mount = "/data"; };
+shares.libraries = { state = "data"; path = "libraries/{org}/{reader}"; };   # {reader} required, {org} optional
+```
+
+```nix
+# the host; removing a grant unshares
+bnox.shares.grants = [
+  { owner = "bnox_media"; share = "libraries"; reader = "che"; }                 # orgs = "own": both sides' packet orgs
+  { owner = "bnox_media"; share = "libraries"; reader = "bnox_wa"; mount = "/media"; }
+];
+```
+
+- The reader declares nothing. A reader is a thing, an agent or a separate part (its actor name).
+- **Each leaf** (`<owner home>/state/<state>/<path>`) is 2750, owned by the owner, in the reader's own group: only that reader enters it. **Every folder above it**, up to the owner's home, is 0710 in group `<owner>-shares`, which the readers join: they can pass through but not list.
+- A **container** reader gets each leaf read-only at `<mount>/<org>` (default mount `/shares/<owner>/<share>`); a **host-install** reader gets `ReadOnlyPaths` on each leaf.
+- **Told:** the owner gets `BNOX_SHARES` (`{"<share>": {"<org>": ["<reader>", …]}}`) and each reader gets `BNOX_SHARED_IN` (`{"<owner>.<share>": {"<org>": "<path>"}}`).
+- After an unshare the leaf and its contents stay; the reader has lost its access, and the owner clears the leaf.
+- Refused at evaluation: a share in an undeclared state; a path without `{reader}`, absolute or with `..`; an owner made only of separate parts; a grant naming an unknown owner, share or reader, the owner itself, an org outside both sides' packet orgs, or the same grant twice.
+- `bnox-validate` checks each leaf's owner, group and mode, that its reader lists it, and that another reader of the same owner cannot.

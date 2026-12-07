@@ -35,6 +35,13 @@
         "bg",
         "speirs"
       ]
+    },
+    "lib": {
+      "type": "thing",
+      "orgs": [
+        "bg",
+        "speirs"
+      ]
     }
   }
 }

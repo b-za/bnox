@@ -55,6 +55,13 @@ let
             { thing = "decl"; name = "media"; folder = "speirs-media"; }
             { thing = "decl"; name = "archive"; folder = "old"; }
           ];
+          # v0.7.0 (D055): lib shares its libraries with decl (a container and
+          # a host-install unit, two orgs) and zed (a container part, one org)
+          bnox.things.lib = { enable = true; fixture = true; source = "${fx}/traffic/lib"; components.main = { }; };
+          bnox.shares.grants = [
+            { owner = "lib"; share = "libraries"; reader = "decl"; }
+            { owner = "lib"; share = "libraries"; reader = "zed"; mount = "/lib"; }
+          ];
           bnox.identity.readers = [ "decl" ];
           bnox.outbound.grants = {
             zed = [ "anthropic.com" ];
@@ -86,6 +93,25 @@ let
     bnox.shared.folders.mars = { org = "mars"; };
     bnox.shared.grants = [ { thing = "decl"; name = "nothing"; folder = "mars"; } ];
   }).config;
+  # v0.7.0 (D055): shares refused
+  sharesBad = (host {
+    bnox.things.lib.shares = lib.mkForce {
+      libraries = { state = "data"; path = "libraries/{org}/{reader}"; };
+      noreader = { state = "data"; path = "libraries/{org}"; };
+      escape = { state = "data"; path = "../{reader}"; };
+      nostate = { state = "nope"; path = "x/{reader}"; };
+    };
+    bnox.shares.grants = lib.mkForce [
+      { owner = "lib"; share = "libraries"; reader = "decl"; }
+      { owner = "lib"; share = "libraries"; reader = "decl"; }
+      { owner = "lib"; share = "libraries"; reader = "nobody"; }
+      { owner = "lib"; share = "nothing"; reader = "decl"; }
+      { owner = "lib"; share = "libraries"; reader = "lib"; }
+      { owner = "lib"; share = "libraries"; reader = "zed"; orgs = [ "speirs" ]; }
+      { owner = "ghost"; share = "libraries"; reader = "decl"; }
+    ];
+  }).config;
+  shareDir = p: let e = good.systemd.tmpfiles.settings.bnox-state.${p}.d; in "${e.user}:${e.group}:${e.mode}";
   allErrors = c: map (a: a.message) (builtins.filter (a: !a.assertion) c.assertions);
   anyErr = c: frag: lib.any (m: lib.hasInfix frag m) (allErrors c);
   bad = (host {
@@ -166,6 +192,37 @@ let
       && good.systemd.tmpfiles.settings.bnox-state."/var/lib/decl/state/cache".d == st;
     "validate: checks each state folder's user and mode (v0.6.1)" =
       lib.hasInfix "stat -c '%U:%a' /var/lib/decl/state)\" != decl:700" good.bnox.validate.text;
+    # v0.7.0 (D055): shares
+    "shares: each reader's leaf is the owner's, in the reader's group, 2750" =
+      shareDir "/var/lib/lib/state/data/libraries/bg/decl" == "lib:decl:2750"
+      && shareDir "/var/lib/lib/state/data/libraries/speirs/decl" == "lib:decl:2750"
+      && shareDir "/var/lib/lib/state/data/libraries/bg/zed" == "lib:cell-zed:2750"
+      && !(good.systemd.tmpfiles.settings.bnox-state ? "/var/lib/lib/state/data/libraries/speirs/zed");
+    "shares: every folder above a leaf is traverse-only for the owner's readers" =
+      lib.all (p: shareDir p == "lib:lib-shares:0710") [
+        "/var/lib/lib" "/var/lib/lib/state" "/var/lib/lib/state/data" "/var/lib/lib/state/data/libraries" "/var/lib/lib/state/data/libraries/bg"
+      ]
+      && good.users.groups ? lib-shares && has good.users.users.decl.extraGroups "lib-shares" && has good.users.users.cell-zed.extraGroups "lib-shares";
+    "shares: a container reader gets each leaf read-only, per org" =
+      has web.volumes "/var/lib/lib/state/data/libraries/bg/decl:/shares/lib/libraries/bg:ro"
+      && has web.volumes "/var/lib/lib/state/data/libraries/speirs/decl:/shares/lib/libraries/speirs:ro"
+      && has good.virtualisation.oci-containers.containers.cell-sbx-zed.volumes "/var/lib/lib/state/data/libraries/bg/zed:/lib/bg:ro";
+    "shares: a host-install reader gets ReadOnlyPaths" =
+      has job.serviceConfig.ReadOnlyPaths "/var/lib/lib/state/data/libraries/bg/decl";
+    "shares: the owner and its readers are told" =
+      builtins.fromJSON good.systemd.services.lib-main.environment.BNOX_SHARES == { libraries = { bg = [ "decl" "zed" ]; speirs = [ "decl" ]; }; }
+      && builtins.fromJSON web.environment.BNOX_SHARED_IN == { "lib.libraries" = { bg = "/shares/lib/libraries/bg"; speirs = "/shares/lib/libraries/speirs"; }; }
+      && (builtins.fromJSON job.environment.BNOX_SHARED_IN)."lib.libraries".bg == "/var/lib/lib/state/data/libraries/bg/decl";
+    "shares: refused at evaluation" =
+      anyErr sharesBad "its path must contain {reader}" && anyErr sharesBad "must be relative, without"
+      && anyErr sharesBad "in state \"nope\", which it does not declare" && anyErr sharesBad "granted twice"
+      && anyErr sharesBad "\"nobody\" is no thing, agent or separate part" && anyErr sharesBad "declares no share \"nothing\""
+      && anyErr sharesBad "an owner does not share with itself" && anyErr sharesBad "org \"speirs\" is not in both"
+      && anyErr sharesBad "\"ghost\" is no enabled thing";
+    "shares: validate checks each leaf and its neighbours" =
+      lib.hasInfix "== shares" good.bnox.validate.text
+      && lib.hasInfix "stat -c '%U:%G:%a' /var/lib/lib/state/data/libraries/bg/zed" good.bnox.validate.text
+      && lib.hasInfix "--init-groups -- ls /var/lib/lib/state/data/libraries/bg/zed" good.bnox.validate.text;
     "declared: a host-install unit gets its state path and {home}" =
       job.environment.BNOX_STATE_CACHE == "/var/lib/decl/state/cache" && job.serviceConfig.ExecStart == "/var/lib/decl/bin/job"
       && job.environment.NATS_URL == "nats://127.0.0.1:4222";
