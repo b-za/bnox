@@ -2,7 +2,9 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
-## v0.6.3 (unreleased)
+## v0.6.3 (2026-12-07)
+
+Proven on bghubtest through v0.6.3-rc.2 with bnox_auth, bnox_id, bnox_graph, bnox_gs, bnox_stock and bnox_mcp: no failed units after the switch and after a reboot; `bnox-validate` broker 6529 passed and 0 failed, and 71 passed, 0 failed and 1 skipped (a sources-listed route), both times; bnox_mcp's `as/bh_mcp` check passes as its mode. The final release is rc.2's code (72ebaee).
 
 Fixes from the things' installs on bghubtest (job J010). v0.6.3-rc.1 (c4fa008) fixed the key's path only; not yet proven on a host.
 
