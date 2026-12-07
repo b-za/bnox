@@ -43,6 +43,7 @@ let
         state = lib.mkDefault (expandThing name (manifest.state or { }));
         tmp = lib.mkDefault (manifest.tmp or null);
         shared = lib.mkDefault (manifest.shared or { });
+        shares = lib.mkDefault (manifest.shares or { });
         usesSlots = lib.mkDefault (builtins.attrNames (manifest.uses or { }));
         hostFileDirs = lib.mkDefault (manifest.hostFiles or [ ]);
         gateway.mode = lib.mkDefault ((manifest.gateway or { }).mode or null);

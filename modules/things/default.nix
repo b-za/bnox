@@ -253,6 +253,17 @@ let
           });
           default = { };
         };
+        # v0.7.0 (D055): sub-folders of one of its state folders it lends
+        # read-only to other things, granted by bnox.shares.grants
+        shares = lib.mkOption {
+          type = lib.types.attrsOf (lib.types.submodule {
+            options = {
+              state = lib.mkOption { type = lib.types.str; description = "The state folder the share lives in."; };
+              path = lib.mkOption { type = lib.types.str; description = "A path inside it, with {reader} and optionally {org}."; };
+            };
+          });
+          default = { };
+        };
         env = lib.mkOption { type = lib.types.attrsOf lib.types.str; default = { }; description = "Host: overrides of the env the thing declares (bnox D034)."; };
         # v0.6.0 (D033): agents' keys; kept but stopped; other things'
         # artifacts and host files; (D018) people's keys

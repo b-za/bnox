@@ -49,6 +49,7 @@ myapp/
   state.db = { mount = "/state"; };          # /var/lib/<user>/state/db, kept
   tmp = true;                                # or { sizeMiB = 512; }
   shared.media = { access = "rw"; mount = "/media"; };       # granted by the host per org
+  shares.libraries = { state = "db"; path = "libraries/{org}/{reader}"; };   # lent read-only, per reader (D055, traffic.md)
   secrets = [ "api_key" ];                   # slots for non-separate components (D041)
   identityPacket = true;                     # asks for bnox_id's packet (D031): identity.md
   gateway.mode = "mcp";                      # acts for people in that mode (D018)

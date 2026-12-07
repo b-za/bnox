@@ -17,7 +17,9 @@
 #      the host's own outside address (skipped when it has none);
 #   6. state folders: each declared one, and its parent, exists with its
 #      user and mode (v0.6.1);
-#   7. each thing's own checks (its checks package, built at its pinned
+#   7. shares (D055): each leaf's owner, group and mode; its reader lists
+#      it, another reader of the same owner cannot;
+#   8. each thing's own checks (its checks package, built at its pinned
 #      commit), as its user with its environment; and the host's checks.
 #      A check exits 0 (pass), 1 (fail) or 77 (skip, the reason on stderr).
 # Nothing here changes the host.
@@ -264,6 +266,34 @@ let
       '') stateDirs
     )}
   '';
+  # v0.7.0 (D055): each share leaf is the owner's, in its reader's group,
+  # 2750; its reader lists it, another reader of the same owner cannot
+  leaves = config.bnox.shares.computed;
+  asReader = u: "setpriv --reuid=${q u} --regid=${q u} --init-groups --";
+  sharesPart = lib.optionalString (leaves != [ ]) ''
+    echo "== shares"
+    ${lib.concatMapStrings (l: ''
+      if [ ! -d ${q l.leaf} ]; then
+        bad "${l.owner}.${l.share} for ${l.reader} (${l.org}): missing"
+      elif [ "$(stat -c '%U:%G:%a' ${q l.leaf})" != ${q "${l.owner}:${l.readerUser}:2750"} ]; then
+        bad "${l.owner}.${l.share} for ${l.reader} (${l.org}): $(stat -c '%U:%G:%a' ${q l.leaf}), not ${l.owner}:${l.readerUser}:2750"
+      elif ! ${asReader l.readerUser} ls ${q l.leaf} >/dev/null 2>&1; then
+        bad "${l.owner}.${l.share}: ${l.reader} cannot list its own leaf (${l.org})"
+      else
+        ok "${l.owner}.${l.share} for ${l.reader} (${l.org})"
+      fi
+    '') leaves}
+    ${lib.concatMapStrings (
+      l:
+      lib.concatMapStrings (n: ''
+        if ${asReader l.readerUser} ls ${q n.leaf} >/dev/null 2>&1; then
+          bad "${l.owner}.${l.share}: ${l.reader} lists ${n.reader}'s leaf (${n.org})"
+        else
+          ok "${l.owner}.${l.share}: ${l.reader} cannot list ${n.reader}'s leaf (${n.org})"
+        fi
+      '') (builtins.filter (n: n.owner == l.owner && n.readerUser != l.readerUser) leaves)
+    ) (lib.unique (map (l: l // { org = ""; leaf = ""; mount = ""; rel = ""; }) leaves))}
+  '';
   thingsWithChecks = lib.filterAttrs (_: t: t.checks != null) things;
   checksPart = ''
     echo "== things' checks"
@@ -315,6 +345,7 @@ let
     ${loopbackPart}
     ${inboundPart}
     ${statePart}
+    ${sharesPart}
     ${checksPart}
     echo "== bnox-validate: $pass passed, $fail failed, $skipped skipped"
     [ "$fail" -eq 0 ]

@@ -2,6 +2,10 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
+## v0.7.0 (unreleased)
+
+- **Shares** (D055, H1; bnox-media's libraries): a thing offers read-only sub-folders of one of its state folders (`shares.<name> = { state; path; }`, path with `{reader}` and `{org}`), and the host grants them per reader (`bnox.shares.grants`); removing a grant unshares. Each leaf is the owner's, 2750 in the reader's group; the folders above are 0710 in `<owner>-shares`. Containers get read-only mounts per org, host-install units `ReadOnlyPaths`. Units are told `BNOX_SHARES` (owner) and `BNOX_SHARED_IN` (reader). `bnox-validate` checks the leaves. Job J012.
+
 ## v0.6.4 (unreleased)
 
 Fixes from installing bnox-hermes v0.1.0-rc.1 as che, brix and speirsnix on bghubtest (job J011). Not yet proven on a host.

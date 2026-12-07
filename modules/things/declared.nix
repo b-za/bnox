@@ -39,6 +39,80 @@ let
 
   grantsFor = thing: builtins.filter (g: g.thing == thing) cfg.grants;
 
+  # ---- v0.7.0 (D055): shares, read-only sub-folders of a thing's state ----
+  sharesCfg = config.bnox.shares;
+  enabledThings = lib.filterAttrs (_: t: t.enable) things;
+  separateOf = t: lib.filterAttrs (_: c: c.enable && c.separate) t.components;
+  hasOwnUnit = t: lib.any (c: c.enable && !c.separate) (builtins.attrValues t.components);
+  # a reader is an actor with a Unix user: a thing's own units run as the
+  # thing; a separate part (or instance) as its own user
+  readerUsers = lib.foldl' (
+    acc: n:
+    let
+      t = enabledThings.${n};
+    in
+    acc
+    // lib.optionalAttrs (hasOwnUnit t) { ${n} = n; }
+    // lib.foldl' (
+      a: cn:
+      let
+        c = t.components.${cn};
+      in
+      a
+      // builtins.listToAttrs (
+        map (i: if i == null then lib.nameValuePair "${n}-${cn}" "${n}-${cn}" else lib.nameValuePair i "${n}-${i}") (
+          if c.perInstance then c.instances else [ null ]
+        )
+      )
+    ) { } (builtins.attrNames (separateOf t))
+  ) { } (builtins.attrNames enabledThings);
+  orgsOf = a: natsCfg.computed.orgsOf a;
+  ownerHome = o: "/var/lib/${o}";
+  sharesGroup = o: "${o}-shares";
+  shareOf = g: (enabledThings.${g.owner} or { shares = { }; }).shares.${g.share} or null;
+  grantOk = g: shareOf g != null && readerUsers ? ${g.reader} && g.reader != g.owner && hasOwnUnit enabledThings.${g.owner};
+  okGrants = builtins.filter grantOk sharesCfg.grants;
+  # one entry per (grant, org): the leaf the reader gets
+  shareLeaves = lib.concatMap (
+    g:
+    let
+      s = shareOf g;
+      withOrg = lib.hasInfix "{org}" s.path;
+      both = builtins.filter (o: builtins.elem o (orgsOf g.owner)) (orgsOf g.reader);
+      orgs = if !withOrg then [ "-" ] else if g.orgs == "own" then both else builtins.filter (o: builtins.elem o both) g.orgs;
+      base = "${ownerHome g.owner}/state/${s.state}";
+      mount = if g.mount != null then g.mount else "/shares/${g.owner}/${g.share}";
+    in
+    map (
+      org:
+      let
+        rel = builtins.replaceStrings [ "{org}" "{reader}" ] [ org g.reader ] s.path;
+      in
+      {
+        inherit (g) owner share reader;
+        inherit org base rel;
+        readerUser = readerUsers.${g.reader};
+        leaf = "${base}/${rel}";
+        mount = if withOrg then "${mount}/${org}" else mount;
+      }
+    ) orgs
+  ) okGrants;
+  sharedStates = o: lib.unique (map (l: (shareOf l).state) (builtins.filter (l: l.owner == o) shareLeaves));
+  dirEntry = user: group: mode: { d = { inherit user group mode; }; };
+  # the folders below the shared state, up to each leaf: traverse only for
+  # the owner's readers (0710), the leaf the reader's (2750, its group)
+  shareDirs = lib.foldl' (
+    acc: l:
+    let
+      parts = lib.splitString "/" l.rel;
+      prefixes = lib.genList (i: lib.concatStringsSep "/" (lib.take (i + 1) parts)) (builtins.length parts - 1);
+    in
+    acc
+    // { ${ownerHome l.owner} = dirEntry l.owner (sharesGroup l.owner) "0710"; }
+    // builtins.listToAttrs (map (p: lib.nameValuePair "${l.base}/${p}" (dirEntry l.owner (sharesGroup l.owner) "0710")) prefixes)
+    // { ${l.leaf} = dirEntry l.owner l.readerUser "2750"; }
+  ) { } shareLeaves;
+
   # every unit's declarations: the thing's and its component's
   unit =
     u:
@@ -50,6 +124,20 @@ let
       envFinal = expand u (envDeclared // lib.filterAttrs (k: _: envDeclared ? ${k}) t.env);
       state = expand u (t.state // c.state);
       statePath = n: "${u.home}/state/${n}";
+      # D055: who this unit is as a reader, the leaves it gets; as an owner,
+      # the state folders it shares (traverse for its readers)
+      readerId = if !u.part then u.thing else if u.instance == null then "${u.thing}-${u.compName}" else u.instance;
+      myLeaves = builtins.filter (l: l.reader == readerId && l.readerUser == u.user) shareLeaves;
+      isOwner = !u.part && u.home == ownerHome u.thing;
+      lent = if isOwner then sharedStates u.thing else [ ];
+      stateEntry = n: if builtins.elem n lent then dirEntry u.user (sharesGroup u.thing) "0710" else dirEntry u.user u.user "0700";
+      sharesOut = lib.foldl' (
+        acc: l:
+        lib.recursiveUpdate acc { ${l.share}.${l.org} = (acc.${l.share}.${l.org} or [ ]) ++ [ l.reader ]; }
+      ) { } (builtins.filter (l: isOwner && l.owner == u.thing) shareLeaves);
+      sharedIn = lib.foldl' (
+        acc: l: lib.recursiveUpdate acc { "${l.owner}.${l.share}".${l.org} = if u.container then l.mount else l.leaf; }
+      ) { } myLeaves;
       tmp = if c.tmp != null then c.tmp else t.tmp;
       shared = t.shared // c.shared;
       sharedGrants = lib.concatLists (
@@ -98,10 +186,12 @@ let
         // lib.optionalAttrs (builtins.length hosts == 1) { BNOX_BASE_URL = "https://${builtins.head hosts}"; }
         // lib.mapAttrs' (n: _: lib.nameValuePair "BNOX_STATE_${lib.toUpper n}" (if u.container then state.${n}.mount else statePath n)) state
         // lib.optionalAttrs packet { BNOX_IDENTITY_PACKET = "/run/bnox/identity/packet.json"; }
+        // lib.optionalAttrs (sharesOut != { }) { BNOX_SHARES = builtins.toJSON sharesOut; }
+        // lib.optionalAttrs (sharedIn != { }) { BNOX_SHARED_IN = builtins.toJSON sharedIn; }
         // envFinal;
       # the folders a unit writes beyond its home, and those it only reads
       writable = map (g: g.path) (builtins.filter (g: !g.ro) sharedGrants);
-      readOnly = map (g: g.path) (builtins.filter (g: g.ro) sharedGrants);
+      readOnly = map (g: g.path) (builtins.filter (g: g.ro) sharedGrants) ++ lib.optionals (!u.container) (map (l: l.leaf) myLeaves);
       # state folders as tmpfiles settings, keyed by path: the parent too,
       # owned by the user (v0.6.1: left to tmpfiles, `state` was made by
       # root and tmpfiles then refused the home → state transition, so
@@ -109,20 +199,16 @@ let
       # owner of a folder that exists. Keyed by path, a home shared by two
       # units gives one entry; bnox-validate checks these.
       stateDirs = lib.optionalAttrs (state != { }) (
-        lib.genAttrs ([ "${u.home}/state" ] ++ map statePath (builtins.attrNames state)) (_: {
-          d = {
-            user = u.user;
-            group = u.user;
-            mode = "0700";
-          };
-        })
+        { "${u.home}/state" = if lent != [ ] then dirEntry u.user (sharesGroup u.thing) "0710" else dirEntry u.user u.user "0700"; }
+        // lib.genAttrs' (builtins.attrNames state) (n: lib.nameValuePair (statePath n) (stateEntry n))
       );
-      groups = map (g: "bnox-shared-${g.folder}") sharedGrants;
+      groups = map (g: "bnox-shared-${g.folder}") sharedGrants ++ lib.unique (map (l: sharesGroup l.owner) myLeaves);
       inherit packet;
       # containers: mounts and options
       volumes =
         lib.mapAttrsToList (n: s: "${statePath n}:${s.mount}") state
         ++ map (g: "${g.path}:${g.mount}${lib.optionalString g.ro ":ro"}") sharedGrants
+        ++ map (l: "${l.leaf}:${l.mount}:ro") myLeaves
         ++ lib.optional packet "${packetFile}:/run/bnox/identity/packet.json:ro";
       extraOptions =
         lib.optional (tmpWanted tmp) "--tmpfs=/tmp:rw,size=${toString (tmpSize tmp)}m,mode=1777"
@@ -177,9 +263,76 @@ let
       lib.optional (t == null || !t.enable) "bnox: bnox.shared.grants names \"${g.thing}\", which is no enabled thing"
       ++ lib.optional (t != null && !(asks ? ${g.name})) "bnox: bnox.shared.grants gives ${g.thing} \"${g.name}\", which it does not ask for"
       ++ lib.optional (!(cfg.folders ? ${g.folder})) "bnox: bnox.shared.grants names folder \"${g.folder}\", which bnox.shared.folders does not declare"
-    ) cfg.grants;
+    ) cfg.grants
+    # D055: a share lives in a state folder of a thing with units of its own;
+    # its path names the reader, stays inside, and is relative
+    ++ lib.concatLists (
+      lib.mapAttrsToList (
+        n: t:
+        let
+          states = t.state // lib.foldl' (acc: c: acc // c.state) { } (builtins.filter (c: c.enable && !c.separate) (builtins.attrValues t.components));
+        in
+        lib.concatLists (
+          lib.mapAttrsToList (
+            sn: s:
+            let
+              w = "bnox: ${n} shares \"${sn}\"";
+            in
+            lib.optional (!(states ? ${s.state})) "${w} in state \"${s.state}\", which it does not declare (bnox D055)"
+            ++ lib.optional (!(lib.hasInfix "{reader}" s.path)) "${w}: its path must contain {reader} (bnox D055)"
+            ++ lib.optional (lib.hasPrefix "/" s.path || builtins.elem ".." (lib.splitString "/" s.path) || lib.hasSuffix "/" s.path)
+              "${w}: its path \"${s.path}\" must be relative, without \"..\" (bnox D055)"
+            ++ lib.optional (!(hasOwnUnit t)) "${w}, but every component is a separate part: no home to share from (bnox D055)"
+          ) t.shares
+        )
+      ) enabledThings
+    )
+    ++ lib.concatMap (
+      g:
+      let
+        w = "bnox: bnox.shares.grants: ${g.owner}.${g.share} for ${g.reader}";
+        o = enabledThings.${g.owner} or null;
+        both = builtins.filter (x: builtins.elem x (orgsOf g.owner)) (orgsOf g.reader);
+      in
+      lib.optional (o == null) "${w}: \"${g.owner}\" is no enabled thing"
+      ++ lib.optional (o != null && !(o.shares ? ${g.share})) "${w}: ${g.owner} declares no share \"${g.share}\""
+      ++ lib.optional (!(readerUsers ? ${g.reader})) "${w}: \"${g.reader}\" is no thing, agent or separate part with a user of its own"
+      ++ lib.optional (g.reader == g.owner) "${w}: an owner does not share with itself"
+      ++ lib.optionals (g.orgs != "own") (
+        map (x: "${w}: org \"${x}\" is not in both ${g.reader}'s and ${g.owner}'s packet orgs") (builtins.filter (x: !(builtins.elem x both)) g.orgs)
+      )
+      ++ lib.optional (builtins.length (builtins.filter (h: h.owner == g.owner && h.share == g.share && h.reader == g.reader) sharesCfg.grants) > 1)
+        "${w}: granted twice"
+    ) sharesCfg.grants;
 in
 {
+  options.bnox.shares = {
+    grants = lib.mkOption {
+      type = lib.types.listOf (lib.types.submodule {
+        options = {
+          owner = lib.mkOption { type = lib.types.str; description = "The thing that shares (its host name)."; };
+          share = lib.mkOption { type = lib.types.str; description = "The owner's shares.<name>."; };
+          reader = lib.mkOption { type = lib.types.str; description = "A thing, agent or separate part (its actor name)."; };
+          orgs = lib.mkOption {
+            type = lib.types.either (lib.types.enum [ "own" ]) (lib.types.listOf lib.types.str);
+            default = "own";
+            description = "\"own\": the reader's packet orgs the owner also has; or a subset of them.";
+          };
+          mount = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; description = "Containers: where it appears (default /shares/<owner>/<share>), one sub-folder per org."; };
+        };
+      });
+      default = [ ];
+      description = "Read-only sub-folders of a thing's state, lent to other things (bnox D055). Removing a grant unshares.";
+    };
+    computed = lib.mkOption {
+      type = lib.types.listOf lib.types.attrs;
+      internal = true;
+      readOnly = true;
+      default = shareLeaves;
+      description = "Each (grant, org): owner, share, reader, readerUser, org, leaf, mount.";
+    };
+  };
+
   options.bnox.shared = {
     folders = lib.mkOption {
       type = lib.types.attrsOf (lib.types.submodule {
@@ -203,7 +356,10 @@ in
   config = {
     _module.args.bnoxDeclared = { inherit unit expand; };
     assertions = map (m: { assertion = false; message = m; }) errors;
-    users.groups = lib.mapAttrs' (f: _: lib.nameValuePair "bnox-shared-${f}" { }) cfg.folders;
+    users.groups =
+      lib.mapAttrs' (f: _: lib.nameValuePair "bnox-shared-${f}" { }) cfg.folders
+      // builtins.listToAttrs (map (l: lib.nameValuePair (sharesGroup l.owner) { }) shareLeaves);
+    systemd.tmpfiles.settings.bnox-state = shareDirs;
     systemd.tmpfiles.rules =
       lib.optional (cfg.folders != { }) "d /var/lib/bnox/shared 0755 root root -"
       ++ lib.mapAttrsToList (f: _: "d /var/lib/bnox/shared/${f} 2770 root bnox-shared-${f} -") cfg.folders
