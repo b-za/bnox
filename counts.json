@@ -1,16 +1,16 @@
 {
-  "generated_at": "2026-12-07T08:26:50Z",
-  "notes_total": 102,
+  "generated_at": "2026-12-07T14:04:35Z",
+  "notes_total": 104,
   "by_type": {
-    "project": 1, "finding-corpus": 1, "decision-corpus": 66, "question-corpus": 3, "job": 10, "alternative-how": 3, "spec": 1, "decision-how": 6, "session": 10, "guide": 1
+    "project": 1, "finding-corpus": 1, "decision-corpus": 66, "question-corpus": 3, "job": 11, "alternative-how": 3, "spec": 1, "decision-how": 6, "session": 11, "guide": 1
   },
   "by_tag": {
-    "versioning": 1, "env": 1, "egress": 2, "validation": 1, "sebig": 13, "things": 3, "sudo": 1, "validate": 4, "versions": 2, "host-repos": 1, "hermes": 1, "identity": 1, "install": 1, "secrets": 3, "firewall": 1, "naming": 1, "images": 2, "networking": 1, "deployment": 45, "containers": 2, "migration": 1, "keys": 1, "nats": 49, "architecture": 1, "process": 15, "scope": 1, "inbound": 1, "nixpkgs": 1, "host-install": 1
+    "versioning": 1, "env": 1, "egress": 2, "validation": 1, "sebig": 13, "things": 3, "sudo": 1, "validate": 4, "versions": 2, "agents": 2, "host-repos": 1, "hermes": 1, "identity": 1, "install": 1, "secrets": 3, "firewall": 1, "naming": 1, "images": 2, "networking": 1, "deployment": 47, "containers": 2, "migration": 1, "keys": 1, "nats": 49, "architecture": 1, "process": 15, "scope": 1, "inbound": 1, "nixpkgs": 1, "host-install": 1
   },
-  "by_field": {"authority": {"judgement-by-agent": 6, "ruled-by-person": 66}, "status": {"draft": 1, "resolved": 1, "active": 3, "completed": 8, "done": 8, "in-progress": 2}, "priority": {"medium": 2, "low": 1, "high": 7}, "severity": {"low": 1}, "category": {"concern": 1}},
+  "by_field": {"authority": {"judgement-by-agent": 6, "ruled-by-person": 66}, "status": {"draft": 1, "resolved": 1, "active": 2, "completed": 10, "done": 8, "in-progress": 3}, "priority": {"medium": 2, "low": 1, "high": 8}, "severity": {"low": 1}, "category": {"concern": 1}},
   "links": {
-    "total": 630,
-    "checkable": 630,
+    "total": 641,
+    "checkable": 641,
     "dangling": 0
   }
 }

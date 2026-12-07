@@ -16,9 +16,12 @@ rec {
   anyRootless = name: comps: lib.any (compRootless name) comps;
   linkDir = name: "/var/lib/bnox/images/${name}";
 
-  # the build's cache: out of a rootless thing's own ~/.cache, which its
-  # podman uses
-  cacheDir = name: comps: if anyRootless name comps then "${linkDir name}/.cache" else "/var/lib/${name}/.cache";
+  # the build's cache (XDG_CACHE_HOME, nix's): root's own, never in the
+  # thing's home (v0.6.4: on bghubtest a host-install agent's ~/.cache was
+  # made root's and the agent could not write it); the build unit's
+  # CacheDirectory=
+  cacheSub = name: "bnox/build/${name}";
+  cacheDir = name: "/var/cache/${cacheSub name}";
 
   # ref: comp → the flake reference to build; rev: the shell variable naming the build
   buildLoop =

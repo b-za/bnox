@@ -95,7 +95,9 @@ let
         pkgs.diffutils
         pkgs.gnutar
       ];
-      environment.XDG_CACHE_HOME = images.cacheDir name thing.compNames;
+      # v0.6.4: root's build never writes in the thing's home (its HOME stays
+      # root's; its cache is its own, /var/cache/bnox/build/<name>)
+      environment.XDG_CACHE_HOME = images.cacheDir name;
       # builds and fetches go through the Nix daemon: its builders (nixbld)
       # reach out under the lockdown's rules, not this unit's loopback-only
       # filter (bnox_id's first deploy on bghubtest; bnox-bg G102, D243)
@@ -108,7 +110,8 @@ let
         PrivateTmp = true;
         ProtectSystem = "strict";
         ProtectHome = "read-only";
-        ReadWritePaths = "/srv/${name} /var/lib/${name} -/var/lib/bnox/images -/var/lib/bnox/packages ${stateDir} /var/lib/containers /nix/var/nix /nix/var/log/nix /run/lock /run/libpod /run/containers /var/cache/containers";
+        CacheDirectory = images.cacheSub name;
+        ReadWritePaths = "/srv/${name} -/var/lib/bnox/images -/var/lib/bnox/packages ${stateDir} /var/lib/containers /nix/var/nix /nix/var/log/nix /run/lock /run/libpod /run/containers /var/cache/containers";
         IPAddressDeny = "any";
         IPAddressAllow = "127.0.0.0/8 ::1";
       };
@@ -145,8 +148,6 @@ let
         rm -rf "$tmp"
 
         ev synced "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true
-        imgdir=/var/lib/${name}/images
-        mkdir -p "$imgdir" || fail "mkdir images failed"
         ${buildLoop}
         ${lib.concatMapStrings (p: ''
           mkdir -p /var/lib/bnox/packages/${name} && chmod 0755 /var/lib/bnox/packages/${name} || fail "mkdir packages failed"
@@ -156,6 +157,10 @@ let
         '') thing."pkgs'"}
         ev built "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true
         ${lib.optionalString (rootfulRefs != [ ]) ''
+        # the rootful images' tar set, beside the rootless links (v0.6.4: no
+        # longer in the thing's home)
+        imgdir=${images.linkDir name}
+        mkdir -p "$imgdir" && chmod 0755 "$imgdir" || fail "mkdir $imgdir failed"
         tarpath="$imgdir/$rev.tar"
         rm -f "$tarpath"
         ${pkgs.podman}/bin/podman save -o "$tarpath" ${lib.concatStringsSep " " rootfulRefs} || fail "podman save failed"
@@ -230,6 +235,43 @@ let
     '';
   };
 
+  # v0.6.4: up to v0.6.3 the build unit (root) kept its cache in
+  # /var/lib/<thing>/.cache and made /var/lib/<thing>/images, in the
+  # thing's own home; a host-install agent then could not write its
+  # ~/.cache (bghubtest, bnox-bg S081). Once, and harmlessly after: root's
+  # nix cache there is removed and a root-owned ~/.cache given back to the
+  # thing; a root-owned ~/images holding only the rootful tar set has the
+  # tars moved to /var/lib/bnox/images/<thing> and is removed (anything
+  # else in it is left, with a message); the old rootless build cache in
+  # /var/lib/bnox/images/<thing>/.cache goes too.
+  homeFixupText = ''
+    set -u
+    for name in ${lib.concatStringsSep " " buildableNames}; do
+      home=/var/lib/$name
+      c=$home/.cache
+      if [ -d "$c/nix" ] && [ ! -L "$c/nix" ] && [ "$(stat -c %u "$c/nix")" = 0 ]; then
+        rm -rf -- "$c/nix" && echo "bnox: $c/nix (the build's, root's) removed"
+      fi
+      if [ -d "$c" ] && [ ! -L "$c" ] && [ "$(stat -c %u "$c")" = 0 ]; then
+        find "$c" -xdev -uid 0 -exec chown -h "$name:$name" {} + && chmod 0700 "$c" \
+          && echo "bnox: $c given back to $name"
+      fi
+      i=$home/images
+      if [ -d "$i" ] && [ ! -L "$i" ] && [ "$(stat -c %u "$i")" = 0 ]; then
+        if [ -n "$(find "$i" -mindepth 1 \( ! -type f -o ! -name '*.tar' \) -print -quit)" ]; then
+          echo "bnox: $i is root's but holds more than bnox's tar set: left as it is" >&2
+        else
+          mkdir -p /var/lib/bnox/images/$name && chmod 0755 /var/lib/bnox/images/$name
+          find "$i" -mindepth 1 -maxdepth 1 -type f -name '*.tar' -exec mv -n -t /var/lib/bnox/images/$name {} +
+          rm -f -- "$i"/*.tar
+          rmdir -- "$i" && echo "bnox: $i (the build's, root's) removed; its tars are in /var/lib/bnox/images/$name"
+        fi
+      fi
+      rm -rf -- /var/lib/bnox/images/$name/.cache
+    done
+    exit 0
+  '';
+
   requestCmd = pkgs.writeShellApplication {
     name = "bnox-deploy-request";
     runtimeInputs = [ pkgs.coreutils ];
@@ -273,7 +315,10 @@ in
       "d ${stateDir}/status 0755 root root - -"
       "d ${stateDir}/wanted 0755 root root - -"
       "d ${stateDir}/deployed 0755 root root - -"
-    ];
+    ]
+    # the build's image links and rootful tar sets (v0.6.4: every build may
+    # write there); container.nix makes it already when a unit is rootless
+    ++ lib.optional (!(lib.any (c: c.rootless) config.bnox.containers.computed)) "d /var/lib/bnox/images 0755 root root -";
 
     # the bare repos deployers push into: the host repo, and each pinned
     # thing's /srv/<name> unless one exists already
@@ -302,6 +347,17 @@ in
       '';
     };
     bnox-pins = pinsService;
+    bnox-pins-home-fixup = lib.mkIf (buildable != [ ]) {
+      description = "bnox: give the things' homes back from root's builds (v0.6.4)";
+      wantedBy = [ "multi-user.target" ];
+      after = [ "local-fs.target" "systemd-tmpfiles-setup.service" ];
+      path = [ pkgs.coreutils pkgs.findutils ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
+      script = homeFixupText;
+    };
     } // builtins.listToAttrs (map buildService buildable);
 
     systemd.paths.bnox-pins = {

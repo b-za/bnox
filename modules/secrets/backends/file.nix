@@ -2,6 +2,7 @@
 let
   cfg = config.bnox.secrets;
   secretsRoot = "/var/lib/bnox/secrets";
+  stopped = config.bnox.computed.stoppedUnits or [ ];
   slotUnitName = key: "bnox-secret-" + builtins.replaceStrings [ "/" ] [ "-" ] key;
 in
 {
@@ -21,7 +22,11 @@ in
           lib.nameValuePair (slotUnitName key) {
             serviceConfig.Type = "oneshot";
             serviceConfig.User = "root";
-            script = lib.concatMapStringsSep "\n" (unit: "systemctl restart ${unit}") slot.restartUnits;
+            # v0.6.4: a unit of a thing kept stopped (D033) is only
+            # try-restarted: restarted if someone started it, never started
+            script = lib.concatMapStringsSep "\n" (
+              unit: "systemctl ${if builtins.elem unit stopped then "try-restart" else "restart"} ${unit}"
+            ) slot.restartUnits;
           }
         ) cfg.fileSlots;
       }

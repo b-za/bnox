@@ -5,9 +5,9 @@ let
   ) (lib.filterAttrs (_: thing: thing.enable) config.bnox.things);
 
   imagesDirs = lib.concatStringsSep " " (
-    map (thing: "/var/lib/${thing.name}/images") enabledThingsList
-    # v0.5.0: rootless components' image links
-    ++ map (thing: "/var/lib/bnox/images/${thing.name}") enabledThingsList
+    # v0.5.0: rootless components' image links; v0.6.4: the rootful tar
+    # sets too (no longer /var/lib/<thing>/images, in the thing's home)
+    map (thing: "/var/lib/bnox/images/${thing.name}") enabledThingsList
   );
 
   hasThings = enabledThingsList != [ ];

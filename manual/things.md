@@ -94,7 +94,7 @@ A separate part gets the slots its own file declares and its own seed, never its
 | Host key | What it does |
 |---|---|
 | `bnox.things.<t>.env.<K>` | overrides a declared env key (an undeclared key is refused). It reaches every component that declares `K`, separate parts included; to set two components apart, declare distinct keys |
-| `bnox.things.<t>.stopped` | installed and keyed, not started at boot or deploy |
+| `bnox.things.<t>.stopped` | installed and keyed, never started by bnox: no target or other unit wants it (a caller is only ordered after it), a deploy does not restart it, a slot change only try-restarts it (v0.6.4); start it by hand |
 | `bnox.things.<t>.uses.<slot>.<name> = { thing; artifact; }` | links another pinned thing's artifact read-only at `<home>/<slot>/<name>` |
 | `bnox.things.<t>.hostFiles."briefs/x.md" = ./x.md` | a file under a folder the thing declares |
 | `bnox.things.<t>.gateway.enable` | places the people's keys the packet consents to (D018) |

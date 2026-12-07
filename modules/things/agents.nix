@@ -171,8 +171,7 @@ let
                 // lib.optionalAttrs (!u.container && mem != null) { MemoryMax = "${toString mem}M"; }
                 // lib.optionalAttrs (!u.container && tasks != null) { TasksMax = toString tasks; };
             }
-            # kept but stopped (D033): not started at boot
-            // lib.optionalAttrs t.stopped { wantedBy = lib.mkForce [ ]; }
+            # kept but stopped (D033): units.nix keeps every unit of it unwanted
           )
         ) units
       );

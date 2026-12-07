@@ -1,0 +1,11 @@
+{
+  "things": {
+    "che": {
+      "url": "git+ssh://git@example.invalid/bnox-test/agent.git",
+      "tag": "v0.0.1",
+      "rev": "0123456789abcdef0123456789abcdef01234567",
+      "narHash": "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "dir": "."
+    }
+  }
+}

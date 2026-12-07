@@ -121,6 +121,34 @@ let
     bnox.nats.validate.storedSubjects = [ "agenthub.x.>" ];
     bnox.things.loose = { enable = true; source = "${fx}/shop"; components.main = { }; };
   }).config;
+  # v0.6.4: more things kept stopped — a callee (shop, which caller wants)
+  # and a thing with a separate part (agentbox)
+  stoppedMore = (host {
+    bnox.things.shop.stopped = true;
+    bnox.things.agentbox.stopped = true;
+  }).config;
+  # v0.6.4: che pinned (a fake pin: its source stays the fixture's, so only
+  # its units are read, never its assertions, which would fetch the pin)
+  pinnedChe = (host {
+    bnox.pins.file = "${fx}/pins.json";
+    bnox.pins.repoPath = "hosts/test/pins.json";
+    bnox.things.che.fixture = lib.mkForce false;
+    bnox.things.che.source = lib.mkForce "${fx}/agent";
+  }).config;
+  # nothing pulls in a stopped unit: no unit or target Wants, Requires,
+  # Requisite, BindsTo or Upholds it, and it is wanted by nothing
+  pulls = u: (u.wants or [ ]) ++ (u.requires or [ ]) ++ (u.requisite or [ ]) ++ (u.bindsTo or [ ]) ++ (u.upholds or [ ]);
+  pulledBy = u: (u.wantedBy or [ ]) ++ (u.requiredBy or [ ]) ++ (u.upheldBy or [ ]);
+  noPull =
+    c:
+    let
+      stopped = c.bnox.computed.stoppedUnits;
+      units = builtins.attrValues c.systemd.services ++ builtins.attrValues c.systemd.targets
+        ++ builtins.attrValues c.systemd.paths ++ builtins.attrValues c.systemd.timers ++ builtins.attrValues c.systemd.sockets;
+    in
+    stopped != [ ]
+    && lib.all (s: c.systemd.services ? ${s} && pulledBy c.systemd.services.${s} == [ ]) stopped
+    && !(lib.any (u: lib.any (x: builtins.elem (lib.removeSuffix ".service" x) stopped) (pulls u)) units);
   allErrors = c: map (a: a.message) (builtins.filter (a: !a.assertion) c.assertions);
   anyErr = c: frag: lib.any (m: lib.hasInfix frag m) (allErrors c);
 
@@ -287,6 +315,31 @@ let
       good.systemd.services.che-main.serviceConfig.ExecStart == "/var/lib/che/.local/bin/hermes gateway run"
       && good.systemd.services.che-main.serviceConfig.CPUQuota == "100%" && good.systemd.services.che-main.serviceConfig.MemoryMax == "1500M";
     "agents: kept but stopped" = good.systemd.services.che-main.wantedBy == [ ];
+    "stopped: nothing wants, requires or starts a stopped unit (v0.6.4)" =
+      noPull good && noPull stoppedMore
+      && lib.all (u: has stoppedMore.bnox.computed.stoppedUnits u) [ "che-main" "shop-main" "shop-front" "agentbox-sandbox-kiem" ];
+    "stopped: a caller is still ordered after a stopped callee, without wanting it" =
+      let u = stoppedMore.systemd.services.caller-main; in
+      has u.after "shop-main.service" && !(has u.wants "shop-main.service") && has u.wants "bnox-nats-space-shop.service";
+    "stopped: a slot change try-restarts a stopped unit, restarts a running one" =
+      lib.hasInfix "systemctl try-restart shop-main" stoppedMore.systemd.services."bnox-secret-shop-nats_seed".script
+      && lib.hasInfix "systemctl restart shop-main" good.systemd.services."bnox-secret-shop-nats_seed".script
+      && lib.hasInfix "systemctl try-restart che-main" good.systemd.services."bnox-secret-che-nats_seed".script;
+    "build: root's build never writes in the thing's home (v0.6.4)" =
+      let
+        b = pinnedChe.systemd.services.che-build;
+        env = b.environment;
+      in
+      !(lib.hasPrefix "/var/lib/che" (env.HOME or "/root"))
+      && env.XDG_CACHE_HOME == "/var/cache/bnox/build/che" && b.serviceConfig.CacheDirectory == "bnox/build/che"
+      && !(lib.hasInfix "/var/lib/che" b.serviceConfig.ReadWritePaths)
+      && !(lib.hasInfix "/var/lib/che" b.script)
+      && lib.hasInfix "echo \"bnox: che is kept stopped: not restarted\"" b.script;
+    "build: a root-owned ~/.cache and ~/images from older builds are fixed up" =
+      let f = pinnedChe.systemd.services.bnox-pins-home-fixup; in
+      has f.wantedBy "multi-user.target" && lib.hasInfix "for name in che;" f.script
+      && lib.hasInfix "rm -rf -- \"$c/nix\"" f.script && lib.hasInfix "chown -h \"$name:$name\"" f.script
+      && !(good.systemd.services ? bnox-pins-home-fixup);
     "agents: another thing's artifact in a slot, read-only" =
       lib.any (r: lib.hasPrefix "L+ /var/lib/che/plugins/shop - - - - " r && lib.hasSuffix "/shop/plugin" r) good.systemd.tmpfiles.rules;
     "agents: host files under a declared folder" =

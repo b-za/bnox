@@ -2,6 +2,14 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
+## v0.6.4 (unreleased)
+
+Fixes from installing bnox-hermes v0.1.0-rc.1 as che, brix and speirsnix on bghubtest (job J011). Not yet proven on a host.
+
+- **A thing kept `stopped` stays stopped** (brix on bghubtest was running and restart-looping after the switch): the broker's key generation writes a new thing's `nats_seed` slot at the switch, and the slot's path unit ran `systemctl restart` on its consumers, which starts a stopped unit. A stopped thing's units are now only `try-restart`ed by a slot change (restarted if someone started them by hand). Also: `wantedBy` was cleared only for a stopped thing's own components, not its separate parts; it is now cleared for every unit of it (`bnox.computed.stoppedUnits`); and a caller no longer `Wants=` a stopped callee's units (it stays ordered after them). `PartOf=nats.service` stays: a broker restart propagates as a try-restart. A deploy already did not restart a stopped thing.
+- **Root's build stays out of a thing's home** (che on bghubtest: `~/.cache` and `~/images` were root's, and hermes' installer could not create `~/.cache/uv`): `<thing>-build` kept nix's cache in `/var/lib/<thing>/.cache` (`XDG_CACHE_HOME`) and made `/var/lib/<thing>/images` for every pinned thing. Its cache is now `/var/cache/bnox/build/<thing>` (`CacheDirectory=`; for rootless things it was `/var/lib/bnox/images/<thing>/.cache`), a rootful image's tar set goes to `/var/lib/bnox/images/<thing>/`, and the thing's home is no longer writable to the build unit.
+- **Existing homes are given back** (`bnox-pins-home-fixup`, at the switch and at boot): in each pinned thing's home, root's `.cache/nix` is removed and a root-owned `.cache` is re-owned by the thing; a root-owned `images` holding only `*.tar` files has them moved to `/var/lib/bnox/images/<thing>/` and is removed (one holding anything else is left, with a message); the old `/var/lib/bnox/images/<thing>/.cache` is removed.
+
 ## v0.6.3 (2026-12-07)
 
 Proven on bghubtest through v0.6.3-rc.2 with bnox_auth, bnox_id, bnox_graph, bnox_gs, bnox_stock and bnox_mcp: no failed units after the switch and after a reboot; `bnox-validate` broker 6529 passed and 0 failed, and 71 passed, 0 failed and 1 skipped (a sources-listed route), both times; bnox_mcp's `as/bh_mcp` check passes as its mode. The final release is rc.2's code (72ebaee).

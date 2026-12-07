@@ -16,7 +16,7 @@ nix run github:b-za/bnox#bnox-deploy -- me@myhost hosts/myhost/pins.json
 
 1. checks the commit and refuses ("rebuild the host first") if it differs from the one the host was built with in `.bnox/`, in any `path` artifact, or in any file the manifest declares it reads (`manifestInputs`, D046);
 2. builds each container image (`images.<system>.<component>`) and each package artifact (`packages.<system>.<output>`, and the checks package) from the commit's git objects;
-3. links them: images at `/var/lib/bnox/images/<thing>/<component>.current`, packages at `/var/lib/bnox/packages/<thing>/<artifact>.current` (`{package}` in `execStart` points there, D038);
+3. links them: images at `/var/lib/bnox/images/<thing>/<component>.current`, packages at `/var/lib/bnox/packages/<thing>/<artifact>.current` (`{package}` in `execStart` points there, D038); a rootful image's tar set is kept beside them, `/var/lib/bnox/images/<thing>/<commit>.tar`. The build runs as root with its own cache, `/var/cache/bnox/build/<thing>`, and never writes in the thing's home (v0.6.4);
 4. restarts the thing's units (a thing kept `stopped` is not started), records the release in `/var/lib/bnox/pins/deployed/<name>`;
 5. publishes `event.bnox-deploy-<thing>.-.host.deploy.<thing>.<step>` (synced, built, deployed, failed).
 

@@ -5,7 +5,9 @@
 # separate parts):
 #   - After and Requires the keys, the broker and its owner's space unit;
 #   - After and Wants each declared callee's space unit and units (a failed
-#     callee shows in the start check, not as a dependency failure);
+#     callee shows in the start check, not as a dependency failure); a
+#     callee kept stopped (D033) is only After, never Wanted: its caller
+#     does not start it (v0.6.4);
 #   - PartOf the broker: it restarts with a real broker restart (D022);
 #   - ExecStartPre: the start check. As the unit's own NATS identity it reads
 #     each callee's <callee>.version from the contracts bucket and refuses
@@ -18,26 +20,8 @@ let
   natsOn = config.services.nats.enable;
   isNats = n: (things.${n} or { hardening.network.nats = false; }).hardening.network.nats;
 
-  # every unit of a thing, with its actor
-  containers = config.bnox.containers.computed;
-  unitsOf =
-    n: t:
-    map (c: {
-      service = c.serviceName;
-      actor = if c.part then c.actor else n;
-    }) (builtins.filter (c: c.thing == n) containers)
-    ++ lib.concatLists (
-      lib.mapAttrsToList (
-        cn: c:
-        if c.separate then
-          map (i: {
-            service = if i == null then "${n}-${cn}" else "${n}-${cn}-${i}";
-            actor = if i == null then "${n}-${cn}" else i;
-          }) (if c.perInstance then c.instances else [ null ])
-        else
-          [ { service = "${n}-${cn}"; actor = n; } ]
-      ) (lib.filterAttrs (_: c: c.enable && c.runtime == "host-install") t.components)
-    );
+  # every unit of a thing, with its actor (units.nix)
+  unitsOf = n: _t: config.bnox.computed.thingUnits.${n} or [ ];
 
   calleesOf = n: builtins.filter (d: things ? ${d}) (builtins.attrNames things.${n}.deps);
 
@@ -107,13 +91,15 @@ let
       callees = calleesOf n;
       calleeUnits = lib.concatMap (d: map (v: "${v.service}.service") (unitsOf d things.${d})) callees;
       calleeSpaces = map (d: "bnox-nats-space-${d}.service") (builtins.filter isNats callees);
+      # v0.6.4: a stopped callee's units are ordered, not pulled in
+      wanted = builtins.filter (s: !(builtins.elem s (map (u: "${u}.service") config.bnox.computed.stoppedUnits))) calleeUnits;
       own = [ "bnox-nats-keygen.service" "nats.service" "bnox-nats-space-${n}.service" ];
       ranged = lib.filterAttrs (_: r: r != "") t.deps;
     in
     lib.nameValuePair u.service {
       after = own ++ calleeSpaces ++ calleeUnits;
       requires = own;
-      wants = calleeSpaces ++ calleeUnits;
+      wants = calleeSpaces ++ wanted;
       partOf = [ "nats.service" ];
       serviceConfig = lib.optionalAttrs (ranged != { }) {
         # "+": root only to read the unit's own seed; the check talks to the

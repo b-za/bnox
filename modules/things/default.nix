@@ -414,6 +414,7 @@ in
     ./declared.nix
     ./agents.nix
     ./order.nix
+    ./units.nix
     ./runtimes/default.nix
     loader.topLevel
   ];

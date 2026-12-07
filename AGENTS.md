@@ -8,20 +8,20 @@
 
 **Current session:** [[261207021842-OF7I|bnox v0.6.1 (J008): state folder fix]]
 
-**Latest session:** [[261207082542-1EZU|bnox v0.6.3-rc.1 follow-up (J010): a held-key check's actor and inbox; D054]]
+**Latest session:** [[261207135757-45IY|bnox v0.6.4 (J011): stopped things stay stopped; root's build out of a thing's home]]
 
 **Open jobs:**
 
 - [[261207055703-EA7E|J009]] — `in-progress`
 - [[261207081054-VRKQ|J010]] — `in-progress`
+- [[261207135747-UCU9|J011]] — `in-progress`
 
-**Handover** (from [[261207082542-1EZU|bnox v0.6.3-rc.1 follow-up (J010): a held-key check's actor and inbox; D054]]):
+**Handover** (from [[261207135757-45IY|bnox v0.6.4 (J011): stopped things stay stopped; root's build out of a thing's home]]):
 
 Written without asking bza (run as the bnox-bg chat's sub-agent); the chat relays.
 
-1. **[[261207081054-VRKQ|J010]]:** build both `testSystems` on bghubtest from this session's commit; with bza's OK tag v0.6.3-rc.2, switch, `bnox-validate`: `bnox_mcp/as/bh_mcp/bnox-mcp-answers` should pass. Then release v0.6.3 per [[261204151246-4RK1|D007]].
-2. bnox_mcp may now read its mode's orgs from `BNOX_PEOPLE_GRANTS` ([[261207082536-8OCL|D054]]); that is bnox-mcp's change, not bnox's.
-3. The earlier open items ([[261207021842-OF7I|OF7I]], [[261207055703-EA7E|J009]]).
+1. **[[261207135747-UCU9|J011]]:** build both `testSystems` on bghubtest from this session's commit; with bza's OK tag v0.6.4-rc.1, switch: `bnox-pins-home-fixup` reports che's, brix's and speirsnix's `~/.cache` given back and `~/images` removed; brix-gateway stays inactive (also after a reboot and a deploy); che and speirsnix start and hermes' installer runs; `bnox-validate`. Then release v0.6.4 per [[261204151246-4RK1|D007]].
+2. The earlier open items ([[261207021842-OF7I|OF7I]], [[261207055703-EA7E|J009]]), owned by another session.
 
 ## Orientation
 
