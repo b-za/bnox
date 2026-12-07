@@ -87,7 +87,7 @@ A manifest may read other files of its repo (they come from the pinned commit) o
 }
 ```
 
-A separate part gets the slots its own file declares and its own seed, never its thing's slots (D041). A thing whose every component is a separate part keeps its actor for checks and contract reads, but gets no consumer rights on its streams (D040); it reads its streams' and durables' info (stream info, consumer info, names and list), so its checks can inspect them (v0.6.1, D053).
+A separate part gets the slots its own file declares and its own seed, never its thing's slots (D041). A thing whose every component is a separate part keeps its actor for checks and contract reads, but gets no consumer rights on its streams (D040); it reads its streams' and durables' info (stream info, consumer info, names and list), so its checks can inspect them (v0.6.2, D053).
 
 ## What the host adds
 

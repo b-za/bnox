@@ -2,6 +2,10 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
+## v0.6.2 (unreleased)
+
+- **An all-parts thing's actor reads its streams' info** (D053, superseding D040): stream info and its durables' info, names and list, so its checks can inspect them; still no consume, pull, ack or message reads.
+
 ## v0.6.1 (2026-12-07)
 
 Fixes from the things' installs on bghubtest (job J008). Proven there through v0.6.1-rc.1 and rc.2 with bnox_auth, bnox_id, bnox_graph and bnox_gs: no failed units after the switch and after a reboot; `bnox-validate` broker 4641 passed and 0 failed, and 58 passed, 2 failed (the things' own check dispatchers) and 2 skipped (a sources-listed route; bnox_auth's streams check, for v0.6.2's D053), before and after the reboot. The final release is rc.2's code (abd10aa).
@@ -10,7 +14,6 @@ Fixes from the things' installs on bghubtest (job J008). Proven there through v0
 - **`bnox-validate` checks state folders**: each declared one and its parent exist with the unit's user and mode 700.
 - **Inbound to a slirp container** (bnox_auth's routes; G114, D036 point 5): podman's port forwarder reaches the container at `10.0.2.100`, which the unit's IP filter dropped, so requests hung. A slirp container with a route now allows that address.
 - **Big contracts publish** (bnox_gs's contract 21): the space unit passed a contract or playbook to `nats kv put` as an argument, which Linux caps at 128 KiB; it now goes through stdin.
-- **An all-parts thing's actor reads its streams' info** (D053, superseding D040): stream info and its durables' info, names and list, so its checks can inspect them; still no consume, pull, ack or message reads.
 - **Checks of a thing made only of separate parts** (bnox_auth): `bnox-validate` gave them an empty environment; they are now told the thing's identity (`BNOX_THING`, `BNOX_NATS_*`, `BNOX_ORGS`, …), without `BNOX_PART` or state paths.
 
 ## v0.6.0 (2026-12-07)

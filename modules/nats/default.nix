@@ -395,7 +395,7 @@ let
     "$JS.API.CONSUMER.MSG.NEXT.${s}.>"
     "$JS.ACK.${s}.>"
   ];
-  # v0.6.1 (D053): read-only info on a stream and its consumers
+  # v0.6.2 (D053): read-only info on a stream and its consumers
   inspectCells = s: [
     "$JS.API.INFO"
     "$JS.API.STREAM.INFO.${s}"

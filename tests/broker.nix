@@ -356,7 +356,7 @@ let
     "fixtures: echo from bnox's own source, granted to bnox-validate" =
       good.bnox.things.bnox_echo.fixture && has ids.bnox-validate.publish "test.request.bnox-validate.-.bnox_echo.ping.>"
       && lib.hasInfix "bnox-echo" good.systemd.services.bnox_echo-main.serviceConfig.ExecStart;
-    # v0.6.1 (D053; bnox_auth's streams check on bghubtest)
+    # v0.6.2 (D053; bnox_auth's streams check on bghubtest)
     "all-parts: the thing's actor reads its streams' and durables' info, nothing more (D053)" =
       let p = ids.allparts.publish; in
       has p "$JS.API.STREAM.INFO.allparts-command-work" && has p "$JS.API.CONSUMER.INFO.allparts-command-work.>"
