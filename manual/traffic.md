@@ -113,7 +113,7 @@ bnox.shared.folders.bg-media = { org = "bg"; };        # /var/lib/bnox/shared/bg
 bnox.shared.grants = [ { thing = "bnox_gm"; name = "media"; folder = "bg-media"; } ];
 ```
 
-A folder belongs to one org from the packet. Each granted user joins the folder's group (containers keep it with `--group-add=keep-groups`); an `ro` ask is mounted read-only; several orgs' folders for one name appear at `<mount>/<org>`. No root and no ACLs.
+A folder belongs to one org from the packet. Each granted user joins the folder's group (containers keep it with `--group-add=keep-groups`); an `ro` ask is mounted read-only; several orgs' folders for one name appear at `<mount>/<org>`. No root and no ACLs. Every unit with shared folders is told `BNOX_SHARED`, `{"<name>": {"<org>": "<path>"}}`, so a single folder at `<mount>` still names its org; two folders of one org under one name are refused (v0.7.1, D059).
 
 ## Shares (v0.7.0, D055)
 

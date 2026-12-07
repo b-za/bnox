@@ -2,6 +2,11 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
+## v0.7.1 (unreleased)
+
+- **`BNOX_SHARED`** (D059; bnox-gd): every unit with shared folders is told each name's folders by org, as it sees them (`{"<name>": {"<org>": "<path>"}}`), so a single folder at `<mount>` names its org. Two folders of one org under one name are refused. Job J014.
+- **D056's warning skips a grant of no org** (bnox-gm's G2): a `["-"]` grant (an offer without an org slot) no longer warns that it leaves out the caller's orgs.
+
 ## v0.7.0 (2026-12-07)
 
 Proven on bghubtest through v0.7.0-rc.1 to rc.3: shares live with bnox_media v0.2.0 lending libraries to che, speirsnix and bnox_wa (every leaf readable by its reader only); rc.3 through a switch, a second switch with no tmpfiles change, and a reboot, each with no failed units, the share owner's home staying 0710 in its shares group, and `bnox-validate` broker 28270 passed and 0 failed, and 169 passed, 0 failed and 6 skipped (a stopped agent's checks; a sources-listed route). The final release is rc.3's code (11fe450).

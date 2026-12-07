@@ -148,7 +148,9 @@ let
             several = builtins.length gs > 1;
           in
           map (g: {
+            inherit n;
             folder = g.folder;
+            org = cfg.folders.${g.folder}.org;
             path = "/var/lib/bnox/shared/${g.folder}";
             mount = if several then "${s.mount}/${cfg.folders.${g.folder}.org}" else s.mount;
             ro = s.access == "ro";
@@ -188,6 +190,12 @@ let
         // lib.optionalAttrs packet { BNOX_IDENTITY_PACKET = "/run/bnox/identity/packet.json"; }
         // lib.optionalAttrs (sharesOut != { }) { BNOX_SHARES = builtins.toJSON sharesOut; }
         // lib.optionalAttrs (sharedIn != { }) { BNOX_SHARED_IN = builtins.toJSON sharedIn; }
+        # v0.7.1 (D059): each granted shared folder's org and where the unit sees it
+        // lib.optionalAttrs (sharedGrants != [ ]) {
+          BNOX_SHARED = builtins.toJSON (
+            lib.foldl' (acc: g: lib.recursiveUpdate acc { ${g.n}.${g.org} = if u.container then g.mount else g.path; }) { } sharedGrants
+          );
+        }
         // envFinal;
       # the folders a unit writes beyond its home, and those it only reads
       writable = map (g: g.path) (builtins.filter (g: !g.ro) sharedGrants);
@@ -263,6 +271,14 @@ let
       lib.optional (t == null || !t.enable) "bnox: bnox.shared.grants names \"${g.thing}\", which is no enabled thing"
       ++ lib.optional (t != null && !(asks ? ${g.name})) "bnox: bnox.shared.grants gives ${g.thing} \"${g.name}\", which it does not ask for"
       ++ lib.optional (!(cfg.folders ? ${g.folder})) "bnox: bnox.shared.grants names folder \"${g.folder}\", which bnox.shared.folders does not declare"
+      # v0.7.1 (D059): one folder per org for a name, so <mount>/<org> and
+      # BNOX_SHARED name exactly one
+      ++ lib.optional (
+        cfg.folders ? ${g.folder}
+        && builtins.length (
+          builtins.filter (h: h.thing == g.thing && h.name == g.name && cfg.folders ? ${h.folder} && cfg.folders.${h.folder}.org == cfg.folders.${g.folder}.org) cfg.grants
+        ) > 1
+      ) "bnox: bnox.shared.grants gives ${g.thing} \"${g.name}\" two folders of org \"${cfg.folders.${g.folder}.org}\" (bnox D059)"
     ) cfg.grants
     # D055: a share lives in a state folder of a thing with units of its own;
     # its path names the reader, stays inside, and is relative

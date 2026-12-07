@@ -125,7 +125,13 @@ let
   }).config;
   # v0.7.0 (D056, D057)
   noGrant = (host { bnox.nats.grants.caller = lib.mkForce [ ]; }).config;
-  narrow = (host { bnox.nats.grants.caller = lib.mkForce [ { owner = "shop"; offer = "buyer"; } ]; }).config;
+  # che (bg, speirs) needs shop.buyer, granted for bg only
+  narrow = (host {
+    bnox.things.che.deps = lib.mkForce { shop = { offers = [ "buyer" ]; }; };
+    bnox.nats.grants.che = lib.mkForce [ { owner = "host"; offer = "echo"; } { owner = "shop"; offer = "buyer"; orgs = [ "bg" ]; } ];
+  }).config;
+  # a grant of no org ("-") is not narrowed
+  noOrg = (host { bnox.nats.grants.caller = lib.mkForce [ { owner = "shop"; offer = "buyer"; } ]; }).config;
   undeclared = (host { bnox.things.caller.deps = lib.mkForce { shop = { range = ">=3 <4"; offers = [ "buyer" "nope" ]; }; }; }).config;
   partNeeds = (host {
     bnox.things.allparts.deps = lib.mkForce { shop = { offers = [ "buyer" ]; }; };
@@ -470,7 +476,8 @@ let
       && good.systemd.services.caller-main.environment.BNOX_DEPS == builtins.toJSON { shop = ">=3 <4"; };
     "deps offers: a needed offer not granted is refused" = anyErr noGrant "caller needs shop.buyer granted to caller";
     "deps offers: an offer the callee does not declare is refused" = anyErr undeclared "needs shop's offer \"nope\", which shop does not declare";
-    "deps offers: a grant covering fewer orgs is warned" = lib.any (w: lib.hasInfix "leaves out the org(s) bg (bnox D056)" w) narrow.warnings && !(anyErr narrow "bnox D056");
+    "deps offers: a grant covering fewer orgs is warned" = lib.any (w: lib.hasInfix "grant to che leaves out the org(s) speirs (bnox D056)" w) narrow.warnings && !(anyErr narrow "bnox D056");
+    "deps offers: a grant of no org (\"-\") is not warned (v0.7.1)" = !(lib.any (w: lib.hasInfix "D056" w) noOrg.warnings) && !(anyErr noOrg "bnox D056");
     "deps offers: a part's needs are checked against its own actor, within its thing's" =
       anyErr partNeeds "allparts needs shop.buyer granted to allparts-worker"
       && anyErr partNeeds "part allparts.worker uses shop's offer \"watch\", which allparts's deps do not name"

@@ -485,7 +485,9 @@ let
       covered = if c.grant.orgs == "own" then orgsOf c.actor else c.grant.orgs;
       missing = builtins.filter (x: !(builtins.elem x covered)) (orgsOf c.actor);
     in
-    lib.optional (missing != [ ] && !(builtins.elem "*" covered))
+    # a grant of no org ("-": the offer has no org slot) covers nothing to
+    # narrow (v0.7.1, bnox-gm's G2)
+    lib.optional (missing != [ ] && !(builtins.elem "*" covered) && covered != [ "-" ])
       "bnox: ${c.caller} needs ${c.dep}.${c.o}; its grant to ${c.actor} leaves out the org(s) ${lib.concatStringsSep ", " missing} (bnox D056)"
   ) (builtins.filter (c: c.grant != null) offerChecks);
 

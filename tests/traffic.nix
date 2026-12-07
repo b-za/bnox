@@ -112,6 +112,10 @@ let
     ];
   }).config;
   shareDir = p: let e = good.systemd.tmpfiles.settings.bnox-state.${p}.d; in "${e.user}:${e.group}:${e.mode}";
+  sharedTwice = (host {
+    bnox.shared.folders.bg-more = { org = "bg"; };
+    bnox.shared.grants = [ { thing = "decl"; name = "media"; folder = "bg-more"; } ];
+  }).config;
   allErrors = c: map (a: a.message) (builtins.filter (a: !a.assertion) c.assertions);
   anyErr = c: frag: lib.any (m: lib.hasInfix frag m) (allErrors c);
   bad = (host {
@@ -242,6 +246,11 @@ let
     "declared: the packet, mounted read-only for a granted reader" =
       lib.any (v: lib.hasSuffix ":/run/bnox/identity/packet.json:ro" v) web.volumes
       && web.environment.BNOX_IDENTITY_PACKET == "/run/bnox/identity/packet.json";
+    # v0.7.1 (D059)
+    "shared: BNOX_SHARED names each folder's org and path" =
+      builtins.fromJSON web.environment.BNOX_SHARED == { media = { bg = "/media/bg"; speirs = "/media/speirs"; }; }
+      && builtins.fromJSON job.environment.BNOX_SHARED == { archive = { bg = "/var/lib/bnox/shared/old"; }; media = { bg = "/var/lib/bnox/shared/bg-media"; speirs = "/var/lib/bnox/shared/speirs-media"; }; };
+    "shared: two folders of one org under one name are refused" = anyErr sharedTwice "two folders of org \"bg\" (bnox D059)";
     "declared: a shared folder of an unknown org is refused" = anyErr sharedBad "which is not in the identity packet";
     "declared: a grant the thing did not ask for is refused" = anyErr sharedBad "which it does not ask for";
     "good host: no bnox errors" = bnoxErrors good == [ ];
