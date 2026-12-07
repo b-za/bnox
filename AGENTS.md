@@ -6,7 +6,7 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** [[261207021842-OF7I|bnox v0.6.1 (J008): state folder fix]]
+**Current session:** none
 
 **Latest session:** [[261207135757-45IY|bnox v0.6.4 (J011): stopped things stay stopped; root's build out of a thing's home]]
 
