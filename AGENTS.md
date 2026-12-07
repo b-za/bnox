@@ -6,13 +6,13 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** none
+**Current session:** [[261207021842-OF7I|bnox v0.6.1 (J008): state folder fix]]
 
-**Latest session:** [[261206134412-NLGB|bnox v0.6.0 build (J007)]]
+**Latest session:** [[261207021842-OF7I|bnox v0.6.1 (J008): state folder fix]]
 
 **Open jobs:**
 
-- none
+- [[261207021842-COD4|J008]] — `in-progress`
 
 **Handover** (from [[261206134412-NLGB|bnox v0.6.0 build (J007)]]):
 

@@ -102,7 +102,21 @@ let
       # the folders a unit writes beyond its home, and those it only reads
       writable = map (g: g.path) (builtins.filter (g: !g.ro) sharedGrants);
       readOnly = map (g: g.path) (builtins.filter (g: g.ro) sharedGrants);
-      tmpfiles = map (n: "d ${statePath n} 0700 ${u.user} ${u.user} -") (builtins.attrNames state);
+      # state folders as tmpfiles settings, keyed by path: the parent too,
+      # owned by the user (v0.6.1: left to tmpfiles, `state` was made by
+      # root and tmpfiles then refused the home → state transition, so
+      # state/<name> was never made). A `d` line also fixes the mode and
+      # owner of a folder that exists. Keyed by path, a home shared by two
+      # units gives one entry; bnox-validate checks these.
+      stateDirs = lib.optionalAttrs (state != { }) (
+        lib.genAttrs ([ "${u.home}/state" ] ++ map statePath (builtins.attrNames state)) (_: {
+          d = {
+            user = u.user;
+            group = u.user;
+            mode = "0700";
+          };
+        })
+      );
       groups = map (g: "bnox-shared-${g.folder}") sharedGrants;
       inherit packet;
       # containers: mounts and options

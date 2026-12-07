@@ -80,6 +80,7 @@ let
   fx2 = (host { bnox.fixtures.sandbox-probe.enable = true; }).config;
   web = good.virtualisation.oci-containers.containers.decl-web // { serviceConfig = good.systemd.services.podman-decl-web.serviceConfig; };
   job = good.systemd.services.decl-job;
+  st = { user = "decl"; group = "decl"; mode = "0700"; type = "d"; age = "-"; argument = ""; };
   envBad = (host { bnox.things.decl.env.NOPE = "x"; }).config;
   sharedBad = (host {
     bnox.shared.folders.mars = { org = "mars"; };
@@ -151,7 +152,15 @@ let
       web.environment.BNOX_BASE_URL == "https://decl.test" && lib.hasInfix "https://decl.test/app" web.environment.BNOX_INBOUND;
     "declared: state under the user's home, mounted" =
       has web.volumes "/var/lib/decl/state/db:/state" && web.environment.BNOX_STATE_DB == "/state"
-      && has good.systemd.tmpfiles.rules "d /var/lib/decl/state/db 0700 decl decl -";
+      && good.systemd.tmpfiles.settings.bnox-state."/var/lib/decl/state/db".d == st;
+    # v0.6.1 (bnox_auth on bghubtest): the parent is made, owned by the
+    # thing, or tmpfiles makes it as root and refuses to go on; one entry for
+    # the home the container and the host-install unit share
+    "declared: the state folder's parent is the thing's (v0.6.1)" =
+      good.systemd.tmpfiles.settings.bnox-state."/var/lib/decl/state".d == st
+      && good.systemd.tmpfiles.settings.bnox-state."/var/lib/decl/state/cache".d == st;
+    "validate: checks each state folder's user and mode (v0.6.1)" =
+      lib.hasInfix "stat -c '%U:%a' /var/lib/decl/state)\" != decl:700" good.bnox.validate.text;
     "declared: a host-install unit gets its state path and {home}" =
       job.environment.BNOX_STATE_CACHE == "/var/lib/decl/state/cache" && job.serviceConfig.ExecStart == "/var/lib/decl/bin/job"
       && job.environment.NATS_URL == "nats://127.0.0.1:4222";

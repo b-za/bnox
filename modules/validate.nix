@@ -15,7 +15,9 @@
 #   5. inbound, per granted route through Caddy: it answers; a path outside
 #      the routes answers 404; a route below public refuses a request from
 #      the host's own outside address (skipped when it has none);
-#   6. each thing's own checks (its checks package, built at its pinned
+#   6. state folders: each declared one, and its parent, exists with its
+#      user and mode (v0.6.1);
+#   7. each thing's own checks (its checks package, built at its pinned
 #      commit), as its user with its environment; and the host's checks.
 #      A check exits 0 (pass), 1 (fail) or 77 (skip, the reason on stderr).
 # Nothing here changes the host.
@@ -199,6 +201,24 @@ let
       case $rc in 0) ok "$label";; 77) skip "$label";; *) bad "$label (exit $rc)";; esac
     }
   '';
+  # v0.6.1: every declared state folder, and its parent, exists and is its
+  # user's (bnox_auth on bghubtest: tmpfiles made `state` as root and
+  # stopped, and the thing could not start)
+  stateDirs = config.systemd.tmpfiles.settings.bnox-state or { };
+  statePart = lib.optionalString (stateDirs != { }) ''
+    echo "== state folders"
+    ${lib.concatStrings (
+      lib.mapAttrsToList (path: e: ''
+        if [ ! -d ${q path} ]; then
+          bad "${path}: missing"
+        elif [ "$(stat -c '%U:%a' ${q path})" != ${q "${e.d.user}:${lib.removePrefix "0" e.d.mode}"} ]; then
+          bad "${path}: $(stat -c '%U:%a' ${q path}), not ${e.d.user}:${lib.removePrefix "0" e.d.mode}"
+        else
+          ok "${path}"
+        fi
+      '') stateDirs
+    )}
+  '';
   thingsWithChecks = lib.filterAttrs (_: t: t.checks != null) things;
   checksPart = ''
     echo "== things' checks"
@@ -249,6 +269,7 @@ let
     ${outboundPart}
     ${loopbackPart}
     ${inboundPart}
+    ${statePart}
     ${checksPart}
     echo "== bnox-validate: $pass passed, $fail failed, $skipped skipped"
     [ "$fail" -eq 0 ]

@@ -220,8 +220,9 @@ in
       builtins.listToAttrs (map (p: lib.nameValuePair p.user { }) parts)
       // builtins.listToAttrs (map (u: lib.nameValuePair (readGroup u) { }) readTargets);
 
+    systemd.tmpfiles.settings.bnox-state = lib.mkMerge (map (p: p.decl.stateDirs) hostParts);
+
     systemd.tmpfiles.rules =
-      lib.concatMap (p: p.decl.tmpfiles) hostParts ++
       map (p: "d ${p.home} ${if builtins.elem p.user readTargets then "0710" else "0700"} ${p.user} ${
         if builtins.elem p.user readTargets then readGroup p.user else p.user
       } -") parts

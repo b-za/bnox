@@ -307,7 +307,8 @@ in
   # rootless: the runtime dir, and the user's cache owned by the user
   # (podman keeps its blob cache there; a root build must not own it); the
   # image links' folder
-  config.systemd.tmpfiles.rules = lib.concatMap (c: c.decl.tmpfiles) containerComponents ++ lib.optionals (rootlessUsers != [ ]) (
+  config.systemd.tmpfiles.settings.bnox-state = lib.mkMerge (map (c: c.decl.stateDirs) containerComponents);
+  config.systemd.tmpfiles.rules = lib.optionals (rootlessUsers != [ ]) (
     [
       "d /run/bnox/rootless 0755 root root -"
       "d /var/lib/bnox/images 0755 root root -"

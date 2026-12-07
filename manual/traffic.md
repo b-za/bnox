@@ -105,6 +105,9 @@ tmp = true;                                            # a tmpfs /tmp (container
 shared.media = { access = "rw"; mount = "/media"; };   # asked for by the thing
 ```
 
+A state folder and its parent `/var/lib/<user>/state` are made at every boot and switch, owned by the unit's user, mode 0700. A folder that exists with another owner or mode is corrected (v0.6.1: v0.6.0 left the parent to systemd-tmpfiles, which made it as root and then refused to go on).
+
+
 ```nix
 bnox.shared.folders.bg-media = { org = "bg"; };        # /var/lib/bnox/shared/bg-media, group bnox-shared-bg-media, 2770
 bnox.shared.grants = [ { thing = "bnox_gm"; name = "media"; folder = "bg-media"; } ];

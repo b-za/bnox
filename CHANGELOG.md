@@ -2,6 +2,13 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
+## v0.6.1 (unreleased)
+
+Fixes from the things' installs on bghubtest (job J008).
+
+- **State folders are made** (bnox_auth v0.2.0-rc.1): v0.6.0 wrote a tmpfiles line for `<home>/state/<name>` only, so systemd-tmpfiles made `<home>/state` as root and then refused the home → state transition; `state/<name>` was never made and a thing with `state` could not start. The parent is now made too, owned by the unit's user (0700), and an existing root-owned one is corrected. The state folders are `systemd.tmpfiles.settings.bnox-state`, one entry per path.
+- **`bnox-validate` checks state folders**: each declared one and its parent exist with the unit's user and mode 700.
+
 ## v0.6.0 (2026-12-07)
 
 Proven on bghubtest (bgtest's server, wiped and reinstalled with nixos-anywhere; bnox-bg) through v0.6.0-rc.1 to rc.9. The final release is rc.9's code (83f44c3).

@@ -88,7 +88,7 @@ let
 in
 {
   config.systemd.services = services;
-  config.systemd.tmpfiles.rules = lib.concatMap (c: c.decl.tmpfiles) hostInstallComponents;
+  config.systemd.tmpfiles.settings.bnox-state = lib.mkMerge (map (c: c.decl.stateDirs) hostInstallComponents);
   config.users.users = lib.mkMerge (map (c: { ${c.user}.extraGroups = c.decl.groups; }) (builtins.filter (c: c.decl.groups != [ ]) hostInstallComponents));
 
   config.bnox.secrets.fileSlots = fileSlots;
