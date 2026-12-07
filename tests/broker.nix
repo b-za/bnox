@@ -69,6 +69,8 @@ let
             ];
             kiem = [ { owner = "shop"; offer = "buyer"; orgs = [ "bg" ]; } ];
             p_kiem = [ { owner = "shop"; offer = "watch"; orgs = "own"; } ];
+            # v0.7.0 (D056): caller needs shop.buyer
+            caller = [ { owner = "shop"; offer = "buyer"; orgs = "own"; } ];
           };
         }
         extra
@@ -120,6 +122,18 @@ let
     bnox.nats.legacy.old.publish = [ "agenthub.old.>" ];
     bnox.nats.validate.storedSubjects = [ "agenthub.x.>" ];
     bnox.things.loose = { enable = true; source = "${fx}/shop"; components.main = { }; };
+  }).config;
+  # v0.7.0 (D056, D057)
+  noGrant = (host { bnox.nats.grants.caller = lib.mkForce [ ]; }).config;
+  narrow = (host { bnox.nats.grants.caller = lib.mkForce [ { owner = "shop"; offer = "buyer"; } ]; }).config;
+  undeclared = (host { bnox.things.caller.deps = lib.mkForce { shop = { range = ">=3 <4"; offers = [ "buyer" "nope" ]; }; }; }).config;
+  partNeeds = (host {
+    bnox.things.allparts.deps = lib.mkForce { shop = { offers = [ "buyer" ]; }; };
+    bnox.things.allparts.components.worker.partDepOffers = { shop = [ "buyer" "watch" ]; };
+  }).config;
+  renamed = (host {
+    bnox.things.caller.enable = lib.mkForce false;
+    bnox.things.caller2 = { enable = true; fixture = true; source = "${fx}/caller"; components.main = { }; };
   }).config;
   # v0.6.4: more things kept stopped — a callee (shop, which caller wants)
   # and a thing with a separate part (agentbox)
@@ -450,6 +464,19 @@ let
       !(lib.any (c: lib.hasPrefix "$JS.API.CONSUMER" c && lib.hasInfix "allparts-" c
         && !(lib.hasPrefix "$JS.API.CONSUMER.INFO." c || lib.hasPrefix "$JS.API.CONSUMER.NAMES." c || lib.hasPrefix "$JS.API.CONSUMER.LIST." c)) ids.allparts.publish)
       && has ids.allparts.publish "$JS.API.DIRECT.GET.KV_test-contracts.>";
+    # v0.7.0 (D056): the offers a caller needs
+    "deps offers: a granted needed offer passes, and BNOX_DEPS keeps the range" =
+      !(anyErr good "bnox D056") && !(lib.any (w: lib.hasInfix "D056" w) good.warnings)
+      && good.systemd.services.caller-main.environment.BNOX_DEPS == builtins.toJSON { shop = ">=3 <4"; };
+    "deps offers: a needed offer not granted is refused" = anyErr noGrant "caller needs shop.buyer granted to caller";
+    "deps offers: an offer the callee does not declare is refused" = anyErr undeclared "needs shop's offer \"nope\", which shop does not declare";
+    "deps offers: a grant covering fewer orgs is warned" = lib.any (w: lib.hasInfix "leaves out the org(s) bg (bnox D056)" w) narrow.warnings && !(anyErr narrow "bnox D056");
+    "deps offers: a part's needs are checked against its own actor, within its thing's" =
+      anyErr partNeeds "allparts needs shop.buyer granted to allparts-worker"
+      && anyErr partNeeds "part allparts.worker uses shop's offer \"watch\", which allparts's deps do not name"
+      && !(anyErr partNeeds "granted to allparts:");
+    # v0.7.0 (D057)
+    "fixed name: another host name is refused" = anyErr renamed "\"caller2\" may only be installed as \"caller\"" && !(anyErr good "bnox D057");
     "parts bad: a durable or bucket the thing does not declare" = anyErr partsBad "uses durable \"nope\"" && anyErr partsBad "uses bucket \"nope\"";
     "bad host: a cell outside the space is refused" = anyMsg bad "is outside rogue's space";
     "bad host: an offer without {actor} and {org} is refused" = anyMsg bad "without {actor} and {org}";

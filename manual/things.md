@@ -36,6 +36,9 @@ myapp/
   components = [ "web" "worker" ];
   contract = 3;                              # the contract version it serves
   deps = { bnox_graph = ">=24 <30"; };       # callee -> range ("" = any) (bnox-bg D648)
+  # or, with the offers it needs granted (v0.7.0, D056): a missing grant fails evaluation
+  # deps = { bnox_graph = { range = ">=24 <30"; offers = [ "section" "notice" ]; }; };
+  fixedName = "bnox_stock";                  # optional: the only host name it may have (v0.7.0, D057)
   space = { … };                             # streams, buckets, consumers, offers: broker.md
   outbound = [ "api.xero.com" ];             # traffic.md
   artifacts = {                              # all from the pinned tag (D038)
@@ -59,6 +62,8 @@ myapp/
 ```
 
 A manifest may read other files of its repo (they come from the pinned commit) only if it lists them in `manifestInputs`; an unlisted read is not guarded by the deploy check (D046).
+
+A `deps` key is the callee's host name; evaluation refuses a key with no enabled thing of that name (D057). With `offers`, each named offer must be granted (`bnox.nats.grants`) to the actor that calls: the thing's own actor when it runs a unit of its own; a separate part lists the dep offers it uses in its own file (`depOffers = { bnox_graph = [ "section" ]; };`), checked against the part's actor. A grant covering fewer orgs than the caller's packet orgs is warned (D056).
 
 `{thing}` (the host's name for the thing, D011), `{home}` (the unit's home) and `{package}` (D021) may appear in `execStart`, `env` values, `state` mounts, `outbound`, `routes` and cells.
 

@@ -76,6 +76,8 @@ let
         # v0.6.0 (D039, D042): a separate part's durables and buckets of its thing
         partConsumers = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; };
         partBuckets = lib.mkOption { type = lib.types.attrsOf (lib.types.enum [ "read" "write" ]); default = { }; };
+        # v0.7.0 (D056): a separate part's share of its thing's dep offers
+        partDepOffers = lib.mkOption { type = lib.types.attrsOf (lib.types.listOf lib.types.str); default = { }; };
         site = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; };
         # v0.5.0 (D009 point 5): the routes the component serves (path
         # prefixes) and the most exposure it accepts (modules/things/inbound.nix)
@@ -197,10 +199,20 @@ let
         };
         # v0.6.0 (bnox-bg D648, spec §2): callee -> the contract range it
         # expects ("" = any version)
+        # v0.7.0 (D056): or { range; offers; }, the offers it needs granted
         deps = lib.mkOption {
-          type = lib.types.attrsOf lib.types.str;
+          type = lib.types.attrsOf (
+            lib.types.either lib.types.str (lib.types.submodule {
+              options = {
+                range = lib.mkOption { type = lib.types.str; default = ""; };
+                offers = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; };
+              };
+            })
+          );
           default = { };
         };
+        # v0.7.0 (D057): the only host name the thing may have
+        fixedName = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; };
         # v0.3.2 (bnox-bg D630 point 5): versioned deps. A thing's manifest
         # may name the contract version it serves (`contract = 24;`) and the
         # range it accepts from each dependency (`depContracts.bnox_graph =
@@ -211,7 +223,18 @@ let
           type = lib.types.nullOr lib.types.int;
           default = null;
         };
-        depsRanges = lib.mkOption { type = lib.types.attrsOf lib.types.str; internal = true; readOnly = true; default = config.deps; };
+        depsRanges = lib.mkOption {
+          type = lib.types.attrsOf lib.types.str;
+          internal = true;
+          readOnly = true;
+          default = lib.mapAttrs (_: d: if builtins.isString d then d else d.range) config.deps;
+        };
+        depsOffers = lib.mkOption {
+          type = lib.types.attrsOf (lib.types.listOf lib.types.str);
+          internal = true;
+          readOnly = true;
+          default = lib.mapAttrs (_: d: if builtins.isString d then [ ] else d.offers) config.deps;
+        };
         secrets = lib.mkOption {
           type = lib.types.listOf lib.types.str;
           default = [ ];
@@ -386,8 +409,89 @@ let
           [ "bnox: thing \"${thing.name}\" needs ${dep} contract \"${range}\", but ${dep} (${if depThing.pin != null then depThing.pin.tag else "a fixture"}) serves contract ${toString depThing.contract}" ]
         else
           [ ]
-      ) thing.deps
+      ) thing.depsRanges
     ) enabledThingsList
+  );
+
+  # v0.7.0 (D056): the offers a caller needs are granted to the actor that
+  # calls: the thing's when it runs a unit of its own, each part's for the
+  # offers its file names; a narrower org cover is warned
+  natsGrants = config.bnox.nats.grants;
+  orgsOf = a: config.bnox.nats.computed.orgsOf a;
+  partActorsOf =
+    thing: cn: c:
+    map (i: if i == null then "${thing.name}-${cn}" else i) (if c.perInstance then c.instances else [ null ]);
+  callers =
+    thing:
+    let
+      enabledComps = lib.filterAttrs (_: c: c.enable) thing.components;
+      own = lib.any (c: !c.separate) (builtins.attrValues enabledComps);
+    in
+    lib.optional own { actor = thing.name; needs = thing.depsOffers; }
+    ++ lib.concatLists (
+      lib.mapAttrsToList (cn: c: map (a: { actor = a; needs = c.partDepOffers; part = cn; }) (partActorsOf thing cn c)) (
+        lib.filterAttrs (_: c: c.separate) enabledComps
+      )
+    );
+  offerChecks = lib.concatMap (
+    thing:
+    lib.concatMap (
+      k:
+      lib.concatLists (
+        lib.mapAttrsToList (
+          dep: offers:
+          map (o: {
+            inherit dep o;
+            caller = thing.name;
+            actor = k.actor;
+            grant = lib.findFirst (g: g.owner == dep && g.offer == o) null (natsGrants.${k.actor} or [ ]);
+            declared =
+              let
+                sp = (config.bnox.things.${dep} or { space = null; }).space;
+              in
+              sp != null && (sp.offers or { }) ? ${o};
+          }) offers
+        ) k.needs
+      )
+    ) (callers thing)
+  ) (builtins.filter (t: t.hardening.network.nats) enabledThingsList);
+  depOfferErrors =
+    map (c: "bnox: ${c.caller} needs ${c.dep}'s offer \"${c.o}\", which ${c.dep} does not declare (bnox D056)") (
+      builtins.filter (c: builtins.elem c.dep enabledThingNames && !c.declared) offerChecks
+    )
+    ++ map (c: "bnox: ${c.caller} needs ${c.dep}.${c.o} granted to ${c.actor}: add it to bnox.nats.grants.${c.actor} (bnox D056)") (
+      builtins.filter (c: builtins.elem c.dep enabledThingNames && c.declared && c.grant == null) offerChecks
+    )
+    # a part names only offers its thing needs
+    ++ lib.concatMap (
+      thing:
+      lib.concatLists (
+        lib.mapAttrsToList (
+          cn: c:
+          lib.concatLists (
+            lib.mapAttrsToList (
+              dep: offers:
+              map (o: "bnox: part ${thing.name}.${cn} uses ${dep}'s offer \"${o}\", which ${thing.name}'s deps do not name (bnox D056)") (
+                builtins.filter (o: !(builtins.elem o (thing.depsOffers.${dep} or [ ]))) offers
+              )
+            ) c.partDepOffers
+          )
+        ) (lib.filterAttrs (_: c: c.enable) thing.components)
+      )
+    ) enabledThingsList;
+  depOfferWarnings = lib.concatMap (
+    c:
+    let
+      covered = if c.grant.orgs == "own" then orgsOf c.actor else c.grant.orgs;
+      missing = builtins.filter (x: !(builtins.elem x covered)) (orgsOf c.actor);
+    in
+    lib.optional (missing != [ ] && !(builtins.elem "*" covered))
+      "bnox: ${c.caller} needs ${c.dep}.${c.o}; its grant to ${c.actor} leaves out the org(s) ${lib.concatStringsSep ", " missing} (bnox D056)"
+  ) (builtins.filter (c: c.grant != null) offerChecks);
+
+  # v0.7.0 (D057): a fixed name is the only host name
+  fixedNameErrors = map (t: "bnox: \"${t.name}\" may only be installed as \"${t.fixedName}\" (its manifest's fixedName, bnox D057)") (
+    builtins.filter (t: t.fixedName != null && t.fixedName != t.name) enabledThingsList
   );
   depContractErrorsFlat = lib.concatLists depContractErrors;
 
@@ -446,5 +550,6 @@ in
       assertion = false;
       message = msg;
     }
-  ) (depErrors ++ depContractErrorsFlat ++ portCollisions ++ subjectCollisions);
+  ) (depErrors ++ depContractErrorsFlat ++ depOfferErrors ++ fixedNameErrors ++ portCollisions ++ subjectCollisions);
+  config.warnings = depOfferWarnings;
 }

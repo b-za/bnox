@@ -27,6 +27,7 @@ let
     {
       config = lib.mkIf config.enable {
         deps = lib.mkDefault (manifest.deps or { });
+        fixedName = lib.mkDefault (manifest.fixedName or null);
         contract = lib.mkDefault (manifest.contract or null);
         secrets = lib.mkDefault (manifest.secrets or [ ]);
         hardening.network.nats = lib.mkDefault (manifest.nats or false);
@@ -87,6 +88,7 @@ let
         package = lib.mkDefault (comp.package or null);
         partConsumers = lib.mkDefault (comp.consumers or [ ]);
         partBuckets = lib.mkDefault (comp.buckets or { });
+        partDepOffers = lib.mkDefault (comp.depOffers or { });
         site = lib.mkDefault (comp.site or null);
       };
     };

@@ -5,6 +5,9 @@ Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fi
 ## v0.7.0 (unreleased)
 
 - **Shares** (D055, H1; bnox-media's libraries): a thing offers read-only sub-folders of one of its state folders (`shares.<name> = { state; path; }`, path with `{reader}` and `{org}`), and the host grants them per reader (`bnox.shares.grants`); removing a grant unshares. Each leaf is the owner's, 2750 in the reader's group; the folders above are 0710 in `<owner>-shares`. Containers get read-only mounts per org, host-install units `ReadOnlyPaths`. Units are told `BNOX_SHARES` (owner) and `BNOX_SHARED_IN` (reader). `bnox-validate` checks the leaves. Job J012.
+- **Offers in `deps`** (D056, bnox-stock): `deps.<callee> = { range; offers = [ … ]; }`; each offer must be granted to the calling actor (a separate part names its `depOffers`), or evaluation fails; a grant covering fewer orgs than the caller's is warned. A plain range string still works. Job J013.
+- **`fixedName`** (D057): a manifest may fix the only host name its thing may have. A `deps` key is the callee's host name (already checked).
+- **Whole tokens only** (D058): the manual states that grants scope subjects by whole tokens.
 
 ## v0.6.4 (2026-12-07)
 

@@ -44,7 +44,7 @@ let
   checkText =
     n: u:
     let
-      deps = things.${n}.deps;
+      deps = things.${n}.depsRanges;
     in
     ''
       set -uo pipefail
@@ -94,7 +94,7 @@ let
       # v0.6.4: a stopped callee's units are ordered, not pulled in
       wanted = builtins.filter (s: !(builtins.elem s (map (u: "${u}.service") config.bnox.computed.stoppedUnits))) calleeUnits;
       own = [ "bnox-nats-keygen.service" "nats.service" "bnox-nats-space-${n}.service" ];
-      ranged = lib.filterAttrs (_: r: r != "") t.deps;
+      ranged = lib.filterAttrs (_: r: r != "") t.depsRanges;
     in
     lib.nameValuePair u.service {
       after = own ++ calleeSpaces ++ calleeUnits;
