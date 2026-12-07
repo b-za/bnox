@@ -15,6 +15,7 @@
 - [[261207055703-EA7E|J009]] — `in-progress`
 - [[261207081054-VRKQ|J010]] — `in-progress`
 - [[261207135747-UCU9|J011]] — `in-progress`
+- [[261207140051-CO0A|J012]] — `open`
 
 **Handover** (from [[261207135757-45IY|bnox v0.6.4 (J011): stopped things stay stopped; root's build out of a thing's home]]):
 
