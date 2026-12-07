@@ -263,6 +263,10 @@ let
       let sc = good.systemd.services."bnox-nats-space-shop".script; in
       lib.hasInfix "put shop.contract" sc && lib.hasInfix "put shop.version" sc
       && lib.hasInfix "put shop.playbook.buy" sc && lib.hasInfix "put shop.playbook.price" sc;
+    # v0.6.1 (bnox_gs's contract on bghubtest): too big for an argument
+    "space units: a value is published from stdin, not the command line (v0.6.1)" =
+      let sc = good.systemd.services."bnox-nats-space-shop".script; in
+      lib.hasInfix ''kv put test-contracts "$1" <"$2"'' sc && !(lib.hasInfix ''kv put test-contracts "$1" "$(cat'' sc);
     "space units: durables made, the grantee's included" =
       lib.hasInfix "consumer shop-event-main kiem-buyer" good.systemd.services."bnox-nats-space-shop".script;
     "attention: a timer and its actor" = good.systemd.timers ? "bnox-store-attention" && has ids.bnox-store.publish "test.event.bnox-store.-.host.attention.>";

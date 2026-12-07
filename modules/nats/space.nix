@@ -192,7 +192,9 @@ let
           return 1
         }
         put() { # key file
-          n kv put ${B} "$1" "$(cat "$2")" >/dev/null || { echo "could not publish $1" >&2; return 1; }
+          # v0.6.1 (bnox_gs on bghubtest): the value from stdin, not the
+          # command line, where Linux caps one argument at 128 KiB
+          n kv put ${B} "$1" <"$2" >/dev/null || { echo "could not publish $1" >&2; return 1; }
         }
         rc=0
         ${lib.concatMapStringsSep "\n" (s: "ensure ${s.name} ${streamConfig s} || rc=1") sts}
