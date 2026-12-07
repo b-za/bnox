@@ -153,26 +153,36 @@ let
   '';
 
   # a thing's checks, as its user, with what its units are told
-  envFile =
+  checkEnv =
     n:
     let
       t = things.${n};
-      firstComp = lib.findFirst (cn: !t.components.${cn}.separate) null (builtins.attrNames t.components);
+      names = builtins.attrNames t.components;
+      # v0.6.1 (bnox_auth on bghubtest): a thing made only of separate parts
+      # has no unit of its own; its checks still run as the thing, so they
+      # are told the thing's identity (from its first part's declarations,
+      # without what only that part is told: BNOX_PART, its state paths)
+      firstComp = lib.findFirst (cn: !t.components.${cn}.separate) null names;
+      allParts = firstComp == null;
+      compName = if allParts then builtins.head names else firstComp;
+      unitDecl = bnoxDeclared.unit {
+        thing = n;
+        inherit compName;
+        comp = t.components.${compName};
+        part = false;
+        instance = null;
+        user = n;
+        home = "/var/lib/${n}";
+        actor = null;
+        container = false;
+      };
       decl =
-        if firstComp == null then
+        if names == [ ] then
           { env = { }; }
+        else if allParts then
+          unitDecl // { env = lib.filterAttrs (k: _: k != "BNOX_PART" && !(lib.hasPrefix "BNOX_STATE_" k)) unitDecl.env; }
         else
-          bnoxDeclared.unit {
-            thing = n;
-            compName = firstComp;
-            comp = t.components.${firstComp};
-            part = false;
-            instance = null;
-            user = n;
-            home = "/var/lib/${n}";
-            actor = null;
-            container = false;
-          };
+          unitDecl;
       proxy = ob.ports.${n} or null;
       env =
         decl.env
@@ -183,7 +193,8 @@ let
           NO_PROXY = "localhost,127.0.0.1";
         };
     in
-    pkgs.writeText "bnox-check-env-${n}" (lib.concatStrings (lib.mapAttrsToList (k: v: "${k}=${v}\n") env));
+    env;
+  envFile = n: pkgs.writeText "bnox-check-env-${n}" (lib.concatStrings (lib.mapAttrsToList (k: v: "${k}=${v}\n") (checkEnv n)));
   runCheck = ''
     run_check() { # label user envfile seedslot exe [actor]
       label=$1; user=$2; envf=$3; slot=$4; exe=$5; actor=''${6:-}
@@ -299,6 +310,13 @@ in
       type = lib.types.listOf lib.types.package;
       default = [ ];
       description = "Host-specific checks, in the things' format (executables in bin/; exit 0, 1 or 77).";
+    };
+    checkEnv = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.attrsOf lib.types.str);
+      internal = true;
+      readOnly = true;
+      default = lib.mapAttrs (n: _: checkEnv n) thingsWithChecks;
+      description = "The environment each thing's checks run with (for tests).";
     };
     text = lib.mkOption {
       type = lib.types.str;

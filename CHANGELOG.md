@@ -8,6 +8,8 @@ Fixes from the things' installs on bghubtest (job J008).
 
 - **State folders are made** (bnox_auth v0.2.0-rc.1): v0.6.0 wrote a tmpfiles line for `<home>/state/<name>` only, so systemd-tmpfiles made `<home>/state` as root and then refused the home → state transition; `state/<name>` was never made and a thing with `state` could not start. The parent is now made too, owned by the unit's user (0700), and an existing root-owned one is corrected. The state folders are `systemd.tmpfiles.settings.bnox-state`, one entry per path.
 - **`bnox-validate` checks state folders**: each declared one and its parent exist with the unit's user and mode 700.
+- **Inbound to a slirp container** (bnox_auth's routes; G114, D036 point 5): podman's port forwarder reaches the container at `10.0.2.100`, which the unit's IP filter dropped, so requests hung. A slirp container with a route now allows that address.
+- **Checks of a thing made only of separate parts** (bnox_auth): `bnox-validate` gave them an empty environment; they are now told the thing's identity (`BNOX_THING`, `BNOX_NATS_*`, `BNOX_ORGS`, …), without `BNOX_PART` or state paths.
 
 ## v0.6.0 (2026-12-07)
 

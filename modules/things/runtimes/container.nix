@@ -218,7 +218,12 @@ let
           ++ lib.optionals ((comp.nats || comp.part) && comp.network != "none") [
             "10.0.2.2"
             "127.0.0.1"
-          ];
+          ]
+          # v0.6.1 (D036 point 5, G114; bnox_auth on bghubtest): podman's
+          # port forwarder reaches a slirp4netns container at the container's
+          # own address, 10.0.2.100, which the unit's filter dropped, so an
+          # inbound request hung
+          ++ lib.optional ((comp.nats || comp.part) && comp.network != "none" && comp.ingressPort != null) "10.0.2.100";
       in
       lib.nameValuePair comp.serviceName (
         if comp.rootless then

@@ -339,6 +339,14 @@ let
     "validate: a thing's checks run as it, from its pinned build" =
       let v = good.bnox.validate.text; in
       lib.hasInfix "/var/lib/bnox/packages/shop/checks.current/bin" v && lib.hasInfix "run_check \"shop/$(basename \"$exe\")\" shop" v;
+    # v0.6.1 (bnox_auth on bghubtest): a thing made only of separate parts
+    # has no unit, yet its checks are told the thing's identity
+    "validate: an all-parts thing's checks are told what a unit is (v0.6.1)" =
+      let e = good.bnox.validate.checkEnv.allparts; in
+      e.BNOX_THING == "allparts" && e.BNOX_NATS_ACTOR == "allparts" && e.BNOX_NATS_ROOT == "test"
+      && e.BNOX_CHECK_MODE == "validate" && !(e ? BNOX_PART);
+    "validate: a thing's checks are told its unit's environment" =
+      good.bnox.validate.checkEnv.shop.BNOX_THING == "shop" && good.bnox.validate.checkEnv.shop ? BNOX_NATS_ACTOR;
     "validate: the host's checks" = lib.hasInfix "host-ok/bin/*" good.bnox.validate.text;
     "validate: the static site answers through Caddy" = lib.hasInfix "code site.test /" good.bnox.validate.text;
     "fixtures: echo from bnox's own source, granted to bnox-validate" =

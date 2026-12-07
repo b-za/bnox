@@ -31,7 +31,7 @@ hardening = {
 };
 ```
 
-- **`loopback`** (any separate part): its user reaches only those ports on loopback, `"nats"` meaning the broker (4222), plus its own outbound proxy when it has a grant; enforced per user in `bnox_egress`, before the loopback accept. Refused with network `none`; a part with a NATS identity that leaves out `"nats"` is warned. A container part reaches loopback through slirp as `10.0.2.2`, which is the host's loopback as its user.
+- **`loopback`** (any separate part): its user reaches only those ports on loopback, `"nats"` meaning the broker (4222), plus its own outbound proxy when it has a grant; enforced per user in `bnox_egress`, before the loopback accept. Refused with network `none`; a part with a NATS identity that leaves out `"nats"` is warned. A container part reaches loopback through slirp as `10.0.2.2`, which is the host's loopback as its user. A slirp container with an inbound route also allows its own address `10.0.2.100`, where podman's port forwarder reaches it (v0.6.1, D036 point 5).
 - **`imageUid`** (container parts): bnox runs the container with `--userns=keep-id:uid=<n>,gid=<n>`, so the image's non-root user is the part's user on the host and what it writes in its home is the part's. Without it, the container's root is the part's user (v0.5.0) and any other image uid maps to a subordinate id nothing on the host can read.
 - **`reads`** paths are setgid (`2750`): files and folders the target writes there land in `<target>-read`. The writer keeps a umask that leaves group read (e.g. `027`).
 

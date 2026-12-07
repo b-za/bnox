@@ -139,6 +139,11 @@ let
       && lib.any (a: a.user == "backup") good.bnox.egress.allow;
     "small fixes: a NATS container with a route is probed through Caddy (G114 on the host)" =
       lib.hasInfix "code decl.test /app" good.bnox.validate.text;
+    # v0.6.1 (D036 point 5; bnox_auth on bghubtest): podman's forwarder
+    # reaches the container at 10.0.2.100; only a container with a route
+    "G114: a slirp container with a route allows its own address (v0.6.1)" =
+      lib.hasInfix "10.0.2.100" web.serviceConfig.IPAddressAllow
+      && !(lib.hasInfix "10.0.2.100" good.systemd.services."podman-pod-worker-alice".serviceConfig.IPAddressAllow);
     "declared: env defaults with {thing}, the host overrides a declared key" =
       web.environment.LOG_LEVEL == "debug" && web.environment.SITE == "decl.example" && web.environment.PORT == "18400";
     "declared: the host may not set an undeclared env key" = anyErr envBad "does not declare";
