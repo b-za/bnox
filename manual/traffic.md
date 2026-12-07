@@ -137,6 +137,7 @@ bnox.shares.grants = [
 - **Each leaf** (`<owner home>/state/<state>/<path>`) is 2750, owned by the owner, in the reader's own group: only that reader enters it. **Every folder above it**, up to the owner's home, is 0710 in group `<owner>-shares`, which the readers join: they can pass through but not list.
 - A **container** reader gets each leaf read-only at `<mount>/<org>` (default mount `/shares/<owner>/<share>`); a **host-install** reader gets `ReadOnlyPaths` on each leaf.
 - **Told:** the owner gets `BNOX_SHARES` (`{"<share>": {"<org>": ["<reader>", …]}}`) and each reader gets `BNOX_SHARED_IN` (`{"<owner>.<share>": {"<org>": "<path>"}}`).
+- The owner's home is made by tmpfiles only (no NixOS `createHome`), so a switch doesn't reset it to 0700.
 - After an unshare the leaf and its contents stay; the reader has lost its access, and the owner clears the leaf.
 - Refused at evaluation: a share in an undeclared state; a path without `{reader}`, absolute or with `..`; an owner made only of separate parts; a grant naming an unknown owner, share or reader, the owner itself, an org outside both sides' packet orgs, or the same grant twice.
 - `bnox-validate` checks each leaf's owner, group and mode, that its reader lists it, and that another reader of the same owner cannot.

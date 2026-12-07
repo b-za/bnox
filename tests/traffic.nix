@@ -203,6 +203,12 @@ let
         "/var/lib/lib" "/var/lib/lib/state" "/var/lib/lib/state/data" "/var/lib/lib/state/data/libraries" "/var/lib/lib/state/data/libraries/bg"
       ]
       && good.users.groups ? lib-shares && has good.users.users.decl.extraGroups "lib-shares" && has good.users.users.cell-zed.extraGroups "lib-shares";
+    # v0.7.0-rc.3 (bghubtest): NixOS re-applies a createHome home's mode and
+    # group at every switch, so homes that tmpfiles opens are not createHome
+    "shares: the owner's home is tmpfiles' alone, not NixOS's createHome" =
+      !good.users.users.lib.createHome && shareDir "/var/lib/lib" == "lib:lib-shares:0710" && good.users.users.decl.createHome;
+    "reads: a read target's home is tmpfiles' alone" =
+      !good.users.users.cell-zed.createHome && has good.systemd.tmpfiles.rules "d /var/lib/cell-zed 0710 cell-zed cell-zed-read -";
     "shares: a container reader gets each leaf read-only, per org" =
       has web.volumes "/var/lib/lib/state/data/libraries/bg/decl:/shares/lib/libraries/bg:ro"
       && has web.volumes "/var/lib/lib/state/data/libraries/speirs/decl:/shares/lib/libraries/speirs:ro"

@@ -200,7 +200,9 @@ in
           isSystemUser = true;
           group = p.user;
           home = p.home;
-          createHome = true;
+          # v0.7.0-rc.3: a read target's home (0710, its read group) is
+          # tmpfiles' alone; NixOS would reset it to 0700 at every switch
+          createHome = !(builtins.elem p.user readTargets);
           extraGroups = map (g: readGroup g.target.user) (builtins.filter (g: g.reader == p.user) readGrants)
             ++ p.decl.groups;
         }

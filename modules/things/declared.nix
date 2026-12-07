@@ -360,6 +360,11 @@ in
       lib.mapAttrs' (f: _: lib.nameValuePair "bnox-shared-${f}" { }) cfg.folders
       // builtins.listToAttrs (map (l: lib.nameValuePair (sharesGroup l.owner) { }) shareLeaves);
     systemd.tmpfiles.settings.bnox-state = shareDirs;
+    # v0.7.0-rc.3 (bghubtest): NixOS's user activation chowns a createHome
+    # home to the user's primary group and chmods it to homeMode on every
+    # switch, undoing the 0710 <owner>-shares above until the next boot.
+    # A share owner's home is tmpfiles' alone.
+    users.users = builtins.listToAttrs (map (l: lib.nameValuePair l.owner { createHome = lib.mkForce false; }) shareLeaves);
     systemd.tmpfiles.rules =
       lib.optional (cfg.folders != { }) "d /var/lib/bnox/shared 0755 root root -"
       ++ lib.mapAttrsToList (f: _: "d /var/lib/bnox/shared/${f} 2770 root bnox-shared-${f} -") cfg.folders
