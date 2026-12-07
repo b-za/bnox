@@ -2,7 +2,9 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
-## v0.7.0 (unreleased)
+## v0.7.0 (2026-12-07)
+
+Proven on bghubtest through v0.7.0-rc.1 to rc.3: shares live with bnox_media v0.2.0 lending libraries to che, speirsnix and bnox_wa (every leaf readable by its reader only); rc.3 through a switch, a second switch with no tmpfiles change, and a reboot, each with no failed units, the share owner's home staying 0710 in its shares group, and `bnox-validate` broker 28270 passed and 0 failed, and 169 passed, 0 failed and 6 skipped (a stopped agent's checks; a sources-listed route). The final release is rc.3's code (11fe450).
 
 - **Shares** (D055, H1; bnox-media's libraries): a thing offers read-only sub-folders of one of its state folders (`shares.<name> = { state; path; }`, path with `{reader}` and `{org}`), and the host grants them per reader (`bnox.shares.grants`); removing a grant unshares. Each leaf is the owner's, 2750 in the reader's group; the folders above are 0710 in `<owner>-shares`. Containers get read-only mounts per org, host-install units `ReadOnlyPaths`. Units are told `BNOX_SHARES` (owner) and `BNOX_SHARED_IN` (reader). `bnox-validate` checks the leaves. Job J012.
 - **Opened homes stay open across switches** (rc.2 on bghubtest): NixOS's user activation chowns a `createHome` home to its user's group and chmods it to `homeMode` at every switch, undoing the 0710 that tmpfiles sets for a share owner (and for a separate part's `reads` target, since v0.5.1) until the next boot. Those homes are now tmpfiles' alone (`createHome = false`).
