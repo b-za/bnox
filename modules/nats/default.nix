@@ -395,6 +395,16 @@ let
     "$JS.API.CONSUMER.MSG.NEXT.${s}.>"
     "$JS.ACK.${s}.>"
   ];
+  # v0.6.1 (D053): read-only info on a stream and its consumers
+  inspectCells = s: [
+    "$JS.API.INFO"
+    "$JS.API.STREAM.INFO.${s}"
+    "$JS.API.CONSUMER.INFO.${s}.>"
+    "$JS.API.CONSUMER.NAMES.${s}"
+    "$JS.API.CONSUMER.LIST.${s}"
+  ];
+  hasOwnUnit = t: lib.any (c: c.enable && !c.separate) (builtins.attrValues t.components);
+  ownStreams = t: map (s: s.name) (builtins.filter (s: s.owner == t.name) streams);
   contractsCells = [
     "$JS.API.INFO"
     "$JS.API.STREAM.INFO.KV_${cfg.contractsBucket}"
@@ -413,12 +423,10 @@ let
         owner = t.name;
         own = t.space.own;
         # D040: a thing whose every component is a separate part runs no
-        # process as itself: no consumer rights on its streams
-        consume =
-          if lib.any (c: c.enable && !c.separate) (builtins.attrValues t.components) then
-            map (s: s.name) (builtins.filter (s: s.owner == t.name) streams)
-          else
-            [ ];
+        # process as itself: no consumer rights on its streams. D053: it
+        # reads their info and its durables' info (its checks run as it)
+        consume = if hasOwnUnit t then ownStreams t else [ ];
+        inspect = if hasOwnUnit t then [ ] else ownStreams t;
       }
     ) grammarThings
   );
@@ -789,6 +797,7 @@ let
       publish = lib.unique (
         map abs a.own.publish
         ++ lib.concatMap consumeCells a.consume
+        ++ lib.concatMap inspectCells (a.inspect or [ ])
         ++ partUseCells a
         ++ lib.optionals (a.type != "person" && a.owner == name) (ownBucketCells name)
         ++ lib.optionals (a.type != "host" || a.contracts or false) contractsCells

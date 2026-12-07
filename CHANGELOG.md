@@ -10,6 +10,7 @@ Fixes from the things' installs on bghubtest (job J008). Proven there through v0
 - **`bnox-validate` checks state folders**: each declared one and its parent exist with the unit's user and mode 700.
 - **Inbound to a slirp container** (bnox_auth's routes; G114, D036 point 5): podman's port forwarder reaches the container at `10.0.2.100`, which the unit's IP filter dropped, so requests hung. A slirp container with a route now allows that address.
 - **Big contracts publish** (bnox_gs's contract 21): the space unit passed a contract or playbook to `nats kv put` as an argument, which Linux caps at 128 KiB; it now goes through stdin.
+- **An all-parts thing's actor reads its streams' info** (D053, superseding D040): stream info and its durables' info, names and list, so its checks can inspect them; still no consume, pull, ack or message reads.
 - **Checks of a thing made only of separate parts** (bnox_auth): `bnox-validate` gave them an empty environment; they are now told the thing's identity (`BNOX_THING`, `BNOX_NATS_*`, `BNOX_ORGS`, …), without `BNOX_PART` or state paths.
 
 ## v0.6.0 (2026-12-07)

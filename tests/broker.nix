@@ -356,6 +356,13 @@ let
     "fixtures: echo from bnox's own source, granted to bnox-validate" =
       good.bnox.things.bnox_echo.fixture && has ids.bnox-validate.publish "test.request.bnox-validate.-.bnox_echo.ping.>"
       && lib.hasInfix "bnox-echo" good.systemd.services.bnox_echo-main.serviceConfig.ExecStart;
+    # v0.6.1 (D053; bnox_auth's streams check on bghubtest)
+    "all-parts: the thing's actor reads its streams' and durables' info, nothing more (D053)" =
+      let p = ids.allparts.publish; in
+      has p "$JS.API.STREAM.INFO.allparts-command-work" && has p "$JS.API.CONSUMER.INFO.allparts-command-work.>"
+      && has p "$JS.API.CONSUMER.NAMES.allparts-command-work"
+      && !(lib.any (c: lib.hasInfix "MSG.NEXT.allparts" c || lib.hasInfix "MSG.GET.allparts" c || lib.hasPrefix "$JS.ACK.allparts" c
+        || lib.hasPrefix "$JS.API.CONSUMER.DELETE.allparts" c) p);
     "parts: a part pulls and acks the durables it names (D039)" =
       has ids.kiem.publish "$JS.API.CONSUMER.MSG.NEXT.agentbox-command-tasks.tasks"
       && has ids.kiem.publish "$JS.ACK.agentbox-command-tasks.tasks.>"
@@ -367,8 +374,9 @@ let
       && !(has svc.EnvironmentFile "-/var/lib/bnox/secrets/agentbox/proxy_key");
     "parts: a thing with a non-separate component keeps its consumer rights" =
       has ids.agentbox.publish "$JS.API.CONSUMER.MSG.NEXT.agentbox-event-tamper.>";
-    "parts: an all-parts thing's actor has no consumer rights (D040)" =
-      !(lib.any (c: lib.hasPrefix "$JS.API.CONSUMER" c && lib.hasInfix "allparts-" c) ids.allparts.publish)
+    "parts: an all-parts thing's actor has no consumer rights (D040, D053: info only)" =
+      !(lib.any (c: lib.hasPrefix "$JS.API.CONSUMER" c && lib.hasInfix "allparts-" c
+        && !(lib.hasPrefix "$JS.API.CONSUMER.INFO." c || lib.hasPrefix "$JS.API.CONSUMER.NAMES." c || lib.hasPrefix "$JS.API.CONSUMER.LIST." c)) ids.allparts.publish)
       && has ids.allparts.publish "$JS.API.DIRECT.GET.KV_test-contracts.>";
     "parts bad: a durable or bucket the thing does not declare" = anyErr partsBad "uses durable \"nope\"" && anyErr partsBad "uses bucket \"nope\"";
     "bad host: a cell outside the space is refused" = anyMsg bad "is outside rogue's space";
