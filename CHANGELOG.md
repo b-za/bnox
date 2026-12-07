@@ -2,7 +2,9 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
-## v0.7.1 (unreleased)
+## v0.7.1 (2026-12-07)
+
+Proven on bghubtest through v0.7.1-rc.1, with bnox_gm and bnox_gd added: no D056 warnings for their no-org grants (v0.7.0 gave two); `BNOX_SHARED` names each single folder's org; no failed units after the switch and after a reboot; `bnox-validate` broker 33954 passed and 0 failed, and 188 passed, 0 failed and 6 skipped, both times. The final release is rc.1's code (1dabfb2).
 
 - **`BNOX_SHARED`** (D059; bnox-gd): every unit with shared folders is told each name's folders by org, as it sees them (`{"<name>": {"<org>": "<path>"}}`), so a single folder at `<mount>` names its org. Two folders of one org under one name are refused. Job J014.
 - **D056's warning skips a grant of no org** (bnox-gm's G2): a `["-"]` grant (an offer without an org slot) no longer warns that it leaves out the caller's orgs.
