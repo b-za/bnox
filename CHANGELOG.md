@@ -2,9 +2,9 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
-## v0.6.1 (unreleased)
+## v0.6.1 (2026-12-07)
 
-Fixes from the things' installs on bghubtest (job J008).
+Fixes from the things' installs on bghubtest (job J008). Proven there through v0.6.1-rc.1 and rc.2 with bnox_auth, bnox_id, bnox_graph and bnox_gs: no failed units after the switch and after a reboot; `bnox-validate` broker 4641 passed and 0 failed, and 58 passed, 2 failed (the things' own check dispatchers) and 2 skipped (a sources-listed route; bnox_auth's streams check, for v0.6.2's D053), before and after the reboot. The final release is rc.2's code (abd10aa).
 
 - **State folders are made** (bnox_auth v0.2.0-rc.1): v0.6.0 wrote a tmpfiles line for `<home>/state/<name>` only, so systemd-tmpfiles made `<home>/state` as root and then refused the home → state transition; `state/<name>` was never made and a thing with `state` could not start. The parent is now made too, owned by the unit's user (0700), and an existing root-owned one is corrected. The state folders are `systemd.tmpfiles.settings.bnox-state`, one entry per path.
 - **`bnox-validate` checks state folders**: each declared one and its parent exist with the unit's user and mode 700.
