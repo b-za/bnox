@@ -218,6 +218,13 @@ in
     programs.nix-ld.enable = lib.mkIf (lib.any (p: p.nixLd) (builtins.attrValues all)) true;
     bnox.computed.packageRoot = packageRoot;
     bnox.computed.heldKeys = lib.mapAttrs placedKeys things;
+    bnox.computed.peopleGrants = lib.mapAttrs (n: t: peopleGrants (placedKeys n t)) things;
+  };
+
+  options.bnox.computed.peopleGrants = lib.mkOption {
+    type = lib.types.anything;
+    internal = true;
+    description = "Each thing's BNOX_PEOPLE_GRANTS (D051), for bnox-validate's checks (D054).";
   };
 
   options.bnox.computed.heldKeys = lib.mkOption {

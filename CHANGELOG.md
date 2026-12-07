@@ -4,9 +4,11 @@ Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fi
 
 ## v0.6.3 (unreleased)
 
-Fixes from the things' installs on bghubtest (job J010). Not yet proven on a host.
+Fixes from the things' installs on bghubtest (job J010). v0.6.3-rc.1 (c4fa008) fixed the key's path only; not yet proven on a host.
 
 - **A check under a held mode's key finds its key** (D051; bnox_mcp on bghubtest): `bnox-validate` passed `--setenv=BNOX_CHECK_KEY=%d/person-<actor>` to `systemd-run`, which does not expand specifiers in `--setenv`, so an `as/<actor>/` check was told the literal `%d/person-<actor>` and could not open its key. The check now runs through `bnox-check-as`, which sets `BNOX_CHECK_KEY` to `$CREDENTIALS_DIRECTORY/person-<actor>` inside the unit (and fails, naming the credential, when it is missing). No other `--setenv` carried a specifier.
+- **A check under a held mode's key acts as that mode** (bnox_mcp on bghubtest, v0.6.3-rc.1: "graph-status as bnox_mcp: bg: refused"): the thing's `EnvironmentFile=` wins over `systemd-run --setenv`, so the check used the mode's key with the thing's `BNOX_NATS_ACTOR` and inbox. `bnox-check-as` now sets `BNOX_NATS_ACTOR` and `BNOX_NATS_INBOX` too, inside the unit; the `--setenv`s are gone.
+- **A key-holding thing's checks are told `BNOX_PEOPLE_GRANTS`** (D054, extending D051): the same JSON its units get. An `as/<actor>/` check finds its mode's orgs and grants as `BNOX_PEOPLE_GRANTS[BNOX_NATS_ACTOR]`; its `BNOX_ORGS` and `BNOX_GRANTS` stay the thing's. What every check is told is in `manual/validate.md`.
 
 ## v0.6.2 (2026-12-07)
 

@@ -187,6 +187,12 @@ let
       env =
         decl.env
         // { BNOX_CHECK_MODE = "validate"; HOME = "/var/lib/${n}"; }
+        # v0.6.3 (D054): a key-holding thing's checks are told each held
+        # mode's orgs and grants, as its units are; an as/<actor>/ check
+        # reads its own entry by BNOX_NATS_ACTOR
+        // lib.optionalAttrs ((config.bnox.computed.heldKeys.${n} or [ ]) != [ ]) {
+          BNOX_PEOPLE_GRANTS = config.bnox.computed.peopleGrants.${n};
+        }
         // lib.optionalAttrs (proxy != null) {
           HTTPS_PROXY = "http://127.0.0.1:${toString proxy}";
           HTTP_PROXY = "http://127.0.0.1:${toString proxy}";
@@ -195,25 +201,31 @@ let
     in
     env;
   envFile = n: pkgs.writeText "bnox-check-env-${n}" (lib.concatStrings (lib.mapAttrsToList (k: v: "${k}=${v}\n") (checkEnv n)));
-  # D051: a check under a held mode's key is told the key's path. v0.6.3
-  # (bnox_mcp on bghubtest): systemd-run does not expand specifiers in
-  # --setenv, so `--setenv=BNOX_CHECK_KEY=%d/…` reached the check as the
-  # literal `%d/person-<actor>`; the path is now made inside the unit, from
-  # the credentials folder systemd gives it
+  # D051: a check under a held mode's key is told that mode's identity: the
+  # key's path, its actor and its inbox. v0.6.3 (bnox_mcp on bghubtest):
+  # systemd-run does not expand specifiers in --setenv, so
+  # `--setenv=BNOX_CHECK_KEY=%d/…` reached the check as the literal
+  # `%d/person-<actor>`; and the thing's EnvironmentFile= wins over
+  # Environment=, so `--setenv=BNOX_NATS_ACTOR/INBOX` were overridden by the
+  # thing's own. All three are now set inside the unit, after its
+  # environment is loaded
+  checkAsText = ''
+    # bnox-check-as <actor> <inbox> <check> [args…]: run <check> as the held
+    # mode <actor>: BNOX_CHECK_KEY names the credential person-<actor>
+    actor=$1; inbox=$2; shift 2
+    if [ -z "''${CREDENTIALS_DIRECTORY:-}" ] || [ ! -e "$CREDENTIALS_DIRECTORY/person-$actor" ]; then
+      echo "bnox-check-as: no credential person-$actor in the unit (CREDENTIALS_DIRECTORY=''${CREDENTIALS_DIRECTORY:-unset})" >&2
+      exit 1
+    fi
+    BNOX_CHECK_KEY="$CREDENTIALS_DIRECTORY/person-$actor"
+    BNOX_NATS_ACTOR=$actor
+    BNOX_NATS_INBOX=$inbox
+    export BNOX_CHECK_KEY BNOX_NATS_ACTOR BNOX_NATS_INBOX
+    exec "$@"
+  '';
   checkAs = pkgs.writeShellApplication {
     name = "bnox-check-as";
-    text = ''
-      # bnox-check-as <actor> <check> [args…]: run <check> with BNOX_CHECK_KEY
-      # naming the credential person-<actor>
-      actor=$1; shift
-      if [ -z "''${CREDENTIALS_DIRECTORY:-}" ] || [ ! -e "$CREDENTIALS_DIRECTORY/person-$actor" ]; then
-        echo "bnox-check-as: no credential person-$actor in the unit (CREDENTIALS_DIRECTORY=''${CREDENTIALS_DIRECTORY:-unset})" >&2
-        exit 1
-      fi
-      BNOX_CHECK_KEY="$CREDENTIALS_DIRECTORY/person-$actor"
-      export BNOX_CHECK_KEY
-      exec "$@"
-    '';
+    text = checkAsText;
   };
   runCheck = ''
     run_check() { # label user envfile seedslot exe [actor]
@@ -224,10 +236,10 @@ let
       cmd=("$exe")
       # D051: a check under a held mode's key
       if [ -n "$actor" ]; then
-        # BNOX_CHECK_KEY is set inside the unit, by bnox-check-as (v0.6.3)
-        args+=(-p "LoadCredential=person-$actor:/var/lib/bnox/nats/$actor.seed"
-               --setenv=BNOX_NATS_ACTOR="$actor" --setenv=BNOX_NATS_INBOX="${root}.inbox.$actor")
-        cmd=(${checkAs}/bin/bnox-check-as "$actor" "$exe")
+        # its key, actor and inbox are set inside the unit, by bnox-check-as
+        # (v0.6.3: the thing's EnvironmentFile= would win over --setenv)
+        args+=(-p "LoadCredential=person-$actor:/var/lib/bnox/nats/$actor.seed")
+        cmd=(${checkAs}/bin/bnox-check-as "$actor" "${root}.inbox.$actor" "$exe")
       fi
       out=$(systemd-run "''${args[@]}" "''${cmd[@]}" 2>&1); rc=$?
       printf '%s\n' "$out" | sed "s|^|  $label: |"
@@ -346,6 +358,13 @@ in
       readOnly = true;
       default = text;
       description = "bnox-validate's script (for tests).";
+    };
+    checkAsText = lib.mkOption {
+      type = lib.types.str;
+      internal = true;
+      readOnly = true;
+      default = checkAsText;
+      description = "bnox-check-as's script (for tests).";
     };
   };
 

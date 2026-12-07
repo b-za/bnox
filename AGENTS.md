@@ -8,20 +8,20 @@
 
 **Current session:** [[261207021842-OF7I|bnox v0.6.1 (J008): state folder fix]]
 
-**Latest session:** [[261207081057-G0AL|bnox v0.6.3 (J010): a held-key check's BNOX_CHECK_KEY]]
+**Latest session:** [[261207082542-1EZU|bnox v0.6.3-rc.1 follow-up (J010): a held-key check's actor and inbox; D054]]
 
 **Open jobs:**
 
 - [[261207055703-EA7E|J009]] — `in-progress`
 - [[261207081054-VRKQ|J010]] — `in-progress`
 
-**Handover** (from [[261207081057-G0AL|bnox v0.6.3 (J010): a held-key check's BNOX_CHECK_KEY]]):
+**Handover** (from [[261207082542-1EZU|bnox v0.6.3-rc.1 follow-up (J010): a held-key check's actor and inbox; D054]]):
 
-Written without asking bza (this session ran as the bnox-bg chat's sub-agent); the chat relays.
+Written without asking bza (run as the bnox-bg chat's sub-agent); the chat relays.
 
-1. **[[261207081054-VRKQ|J010]] on bghubtest:** build `testSystems.x86_64-linux.broker` and `.traffic` from this session's commit; with bza's OK tag v0.6.3-rc.1, switch bghubtest, run `bnox-validate`: bnox_mcp's `as/bh_mcp/bnox-mcp-answers` should pass. Then release v0.6.3 per [[261204151246-4RK1|D007]].
-2. **The as/<actor>/ environment gap** (this note's Record): bring bza the two options; a decision note if bza picks one.
-3. The previous handover's open items ([[261207021842-OF7I|OF7I]], [[261207055703-EA7E|J009]]).
+1. **[[261207081054-VRKQ|J010]]:** build both `testSystems` on bghubtest from this session's commit; with bza's OK tag v0.6.3-rc.2, switch, `bnox-validate`: `bnox_mcp/as/bh_mcp/bnox-mcp-answers` should pass. Then release v0.6.3 per [[261204151246-4RK1|D007]].
+2. bnox_mcp may now read its mode's orgs from `BNOX_PEOPLE_GRANTS` ([[261207082536-8OCL|D054]]); that is bnox-mcp's change, not bnox's.
+3. The earlier open items ([[261207021842-OF7I|OF7I]], [[261207055703-EA7E|J009]]).
 
 ## Orientation
 

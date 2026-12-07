@@ -307,15 +307,25 @@ let
       == { bh_mcp = { orgs = [ "bg" ]; grants = { "shop.buyer" = [ "bg" ]; }; }; };
     "checks as a held mode: run under its key (D051)" =
       let v = good.bnox.validate.text; in lib.hasInfix "as/*/" v && lib.hasInfix "LoadCredential=person-$actor" v;
-    "checks as a held mode: BNOX_CHECK_KEY is set in the unit, no specifier in --setenv (v0.6.3)" =
+    "checks as a held mode: key, actor and inbox are set in the unit, after its environment file (v0.6.3)" =
       let
         v = good.bnox.validate.text;
+        w = good.bnox.validate.checkAsText;
+        # the thing's EnvironmentFile= wins over --setenv, and --setenv does
+        # not expand %d: nothing a held-key check needs may go through it
         setenvs = builtins.filter (l: lib.hasInfix "--setenv" l) (lib.splitString "\n" v);
       in
-      setenvs != [ ]
-      && !(lib.any (l: lib.hasInfix "%" l || lib.hasInfix "BNOX_CHECK_KEY" l) setenvs)
-      && lib.hasInfix "/bin/bnox-check-as \"$actor\" \"$exe\")" v
-      && lib.hasInfix "\"\${cmd[@]}\"" v;
+      !(lib.any (l: lib.hasInfix "%" l || lib.hasInfix "BNOX_CHECK_KEY" l || lib.hasInfix "BNOX_NATS_" l) setenvs)
+      && lib.hasInfix "/bin/bnox-check-as \"$actor\" \"test.inbox.$actor\" \"$exe\")" v
+      && lib.hasInfix "\"\${cmd[@]}\"" v
+      && lib.hasInfix "BNOX_CHECK_KEY=\"$CREDENTIALS_DIRECTORY/person-$actor\"" w
+      && lib.hasInfix "BNOX_NATS_ACTOR=$actor" w
+      && lib.hasInfix "BNOX_NATS_INBOX=$inbox" w
+      && lib.hasInfix "export BNOX_CHECK_KEY BNOX_NATS_ACTOR BNOX_NATS_INBOX" w;
+    "checks of a key-holding thing: told each held mode's orgs and grants (D054)" =
+      builtins.fromJSON good.bnox.validate.checkEnv.che.BNOX_PEOPLE_GRANTS
+      == builtins.fromJSON good.systemd.services.che-main.environment.BNOX_PEOPLE_GRANTS
+      && !(good.bnox.validate.checkEnv.shop ? BNOX_PEOPLE_GRANTS);
     "keys: a placement without consent is refused" = anyErr keysBad "does not let it hold";
     "packages: {package} in execStart" =
       good.systemd.services.shop-front.serviceConfig.ExecStart == "/var/lib/bnox/packages/shop/front.current/bin/front --port 18300";
