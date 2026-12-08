@@ -2,7 +2,9 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
-## v0.7.2 (unreleased)
+## v0.7.2 (2026-12-08)
+
+Proven on bghubtest through v0.7.2-rc.1, with bnox_xero rc.4 and bnox_projects rc.2. All 17 space units ran clean, and none had a durable it could not update. bnox_graph's `tools` durable took the `import` action it had missed under v0.7.1, and the commands stranded there were not replayed. All 16 bnox-made durables matched their declared config. There were no failed units after the switch or after a reboot. `bnox-validate` gave broker 42024 passed and 0 failed, and 208 passed, 0 failed and 6 skipped, both times. The final release is rc.1's code (ee85081; 4c85ec4 notes).
 
 - **Durables follow their declared config** (D060; bnox_graph v0.2.0-rc.4 on bghubtest: its `tools` durable never gained `import`, so `import` commands went unanswered): the space unit returned as soon as a durable existed. It now sends the declared config to an existing durable. nats-server applies a changed filter, ack wait, max deliver and max ack pending in place and keeps the durable's position. A change it refuses (the deliver policy) fails `bnox-nats-space-<owner>`, naming the durable and the broker's reason; bnox never deletes a durable. `bnox-validate` gains a durables part: each bnox-made durable's live config against its declared one. Job J015.
 
