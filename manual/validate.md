@@ -14,6 +14,7 @@ Proves a host against its own config and counts pass, fail and skip; it changes 
 | loopback | as each part's user with a list: each listed port reached (answered or refused), an unlisted port dropped |
 | inbound | every granted route answers through Caddy; a path outside the routes answers 404; a route below `public` refuses a request from the host's outside address (skipped without one); a route limited to listed sources is skipped |
 | state folders | each declared state folder and its parent `/var/lib/<user>/state` exists, owned by the unit's user, mode 700 (v0.6.1) |
+| durables | every bnox-made durable (an owner's own and the grantees') has its declared filters, policies, ack wait, max deliver and max ack pending, read as `ops` (v0.7.2, D060) |
 | things' checks | each thing's checks package, built at its pinned commit, each executable run as the thing with its environment; a thing made only of separate parts gets the thing's identity (v0.6.1) |
 | host checks | each package in `bnox.validate.checks` |
 

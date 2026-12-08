@@ -91,7 +91,7 @@ bnox sets `max_file_store` to `storeMax`, and checks that every on-disk stream's
 
 ## Setup units (D035)
 
-`bnox-nats-space-<owner>` (one per owner, after the broker, as `ops`) creates or updates its streams and buckets, makes its durables and the grantees' durables, and for a thing publishes `<thing>.contract`, `<thing>.version` (`{contract, tag, rev}`) and `<thing>.playbook.<name>` from the pinned commit into `<root>-contracts`, deleting playbooks no longer shipped. The host's unit makes the contracts bucket.
+`bnox-nats-space-<owner>` (one per owner, after the broker, as `ops`) creates or updates its streams and buckets, creates or updates its durables and the grantees' durables to their declared config (v0.7.2, D060: a filter, ack wait, max deliver and max ack pending change in place; a change JetStream refuses, such as the deliver policy, fails the unit and leaves the durable as it was: bnox never deletes one, ops does by hand if the thing agrees, and the next run creates it), and for a thing publishes `<thing>.contract`, `<thing>.version` (`{contract, tag, rev}`) and `<thing>.playbook.<name>` from the pinned commit into `<root>-contracts`, deleting playbooks no longer shipped. The host's unit makes the contracts bucket.
 
 ## Reload, not restart (D022)
 

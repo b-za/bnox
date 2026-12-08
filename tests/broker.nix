@@ -317,6 +317,17 @@ let
       lib.hasInfix ''kv put test-contracts "$1" <"$2"'' sc && !(lib.hasInfix ''kv put test-contracts "$1" "$(cat'' sc);
     "space units: durables made, the grantee's included" =
       lib.hasInfix "consumer shop-event-main kiem-buyer" good.systemd.services."bnox-nats-space-shop".script;
+    # v0.7.2 (D060, bnox_graph rc.4 on bghubtest): an existing durable kept its old filter
+    "space units: an existing durable is updated to its declared config, never deleted (v0.7.2)" =
+      let sc = good.systemd.services."bnox-nats-space-shop".script; in
+      lib.hasInfix ''\"action\":\"update\"'' sc && lib.hasInfix ''\"action\":\"create\"'' sc
+      && lib.hasInfix "could not be updated to its declared config" sc
+      && !(lib.hasInfix "CONSUMER.DELETE" sc) && !(lib.hasInfix "consumer rm" sc);
+    "validate: every bnox-made durable is compared with its declared config (v0.7.2)" =
+      let v = good.bnox.validate.text; in
+      lib.hasInfix "== durables" v && lib.hasInfix "CONSUMER.INFO.shop-event-main.kiem-buyer" v
+      && lib.all (k: lib.hasInfix "CONSUMER.INFO.${k.stream}.${k.durable}" v)
+        (good.bnox.nats.computed.ownConsumers ++ good.bnox.nats.computed.grantedConsumers);
     "attention: a timer and its actor" = good.systemd.timers ? "bnox-store-attention" && has ids.bnox-store.publish "test.event.bnox-store.-.host.attention.>";
     "reload: users and permissions reload the broker" =
       lib.hasInfix "systemctl reload nats.service" good.systemd.services.bnox-nats-auth.script

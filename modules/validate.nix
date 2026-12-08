@@ -19,7 +19,10 @@
 #      user and mode (v0.6.1);
 #   7. shares (D055): each leaf's owner, group and mode; its reader lists
 #      it, another reader of the same owner cannot;
-#   8. each thing's own checks (its checks package, built at its pinned
+#   8. durables (v0.7.2, D060): every bnox-made durable's live config is
+#      its declared one (filters, policies, ack wait, max deliver and ack
+#      pending), read as ops;
+#   9. each thing's own checks (its checks package, built at its pinned
 #      commit), as its user with its environment; and the host's checks.
 #      A check exits 0 (pass), 1 (fail) or 77 (skip, the reason on stderr).
 # Nothing here changes the host.
@@ -294,6 +297,27 @@ let
       '') (builtins.filter (n: n.owner == l.owner && n.readerUser != l.readerUser) leaves)
     ) (lib.unique (map (l: l // { org = ""; leaf = ""; mount = ""; rel = ""; }) leaves))}
   '';
+  # v0.7.2 (D060, bnox_graph rc.4 on bghubtest): a durable made under an
+  # older manifest kept its old filter
+  consumerConfig = import ./nats/consumer-config.nix { inherit lib pkgs; };
+  durables = c.ownConsumers ++ c.grantedConsumers;
+  durablesPart = lib.optionalString (config.services.nats.enable && durables != [ ]) ''
+    echo "== durables"
+    # the fields bnox sets, filters as one sorted list
+    norm='{deliver_policy, ack_policy, ack_wait, max_deliver: (.max_deliver // -1), max_ack_pending, replay_policy, filters: (((.filter_subjects // []) + (if (.filter_subject // "") != "" then [.filter_subject] else [] end)) | sort)}'
+    ${lib.concatMapStrings (k: ''
+      live=$(NATS_NKEY=/var/lib/bnox/nats/ops.seed nats --inbox-prefix ${c.opsInbox} \
+        req "\$JS.API.CONSUMER.INFO.${k.stream}.${k.durable}" '{}' --raw --timeout 5s 2>/dev/null || true)
+      e=$(printf '%s' "$live" | jq -r '.error.description // empty' 2>/dev/null || echo "unreadable")
+      if [ -z "$live" ] || [ -n "$e" ]; then
+        bad "${k.stream}/${k.durable}: ''${e:-no answer}"
+      else
+        got=$(printf '%s' "$live" | jq -cS ".config | $norm")
+        want=$(jq -cS "$norm" ${consumerConfig k})
+        if [ "$got" = "$want" ]; then ok "${k.stream}/${k.durable}"; else bad "${k.stream}/${k.durable}: live $got, declared $want"; fi
+      fi
+    '') durables}
+  '';
   thingsWithChecks = lib.filterAttrs (_: t: t.checks != null) things;
   checksPart = ''
     echo "== things' checks"
@@ -346,6 +370,7 @@ let
     ${inboundPart}
     ${statePart}
     ${sharesPart}
+    ${durablesPart}
     ${checksPart}
     echo "== bnox-validate: $pass passed, $fail failed, $skipped skipped"
     [ "$fail" -eq 0 ]
@@ -355,6 +380,7 @@ let
     name = "bnox-validate";
     runtimeInputs = [
       pkgs.natscli
+      pkgs.jq
       pkgs.curl
       pkgs.util-linux
       pkgs.iproute2

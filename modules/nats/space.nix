@@ -5,6 +5,8 @@
 #     natscli applies no defaults for absent fields, G8);
 #   - ensures its own durables, and the durables bnox makes for grantees of
 #     its offers (filtered to the grant; the grantee only pulls and acks);
+#     an existing durable is updated to its declared config, and a change
+#     JetStream refuses in place fails the unit, never a delete (v0.7.2, D060);
 #   - for a thing: publishes <thing>.contract, <thing>.version and
 #     <thing>.playbook.<name> into the contracts bucket from the pinned
 #     commit, and deletes the playbooks it no longer ships.
@@ -82,23 +84,8 @@ let
       }
     );
 
-  consumerConfig =
-    k:
-    pkgs.writeText "${k.stream}-${k.durable}.json" (
-      builtins.toJSON (
-        {
-          durable_name = k.durable;
-          deliver_policy = k.deliver;
-          ack_policy = "explicit";
-          ack_wait = ns k.ackWaitSec;
-          max_deliver = k.maxDeliver;
-          max_ack_pending = k.maxAckPending;
-          replay_policy = "instant";
-        }
-        // lib.optionalAttrs (builtins.length k.filters == 1) { filter_subject = builtins.head k.filters; }
-        // lib.optionalAttrs (builtins.length k.filters > 1) { filter_subjects = k.filters; }
-      )
-    );
+  # v0.7.2 (D060): shared with bnox-validate
+  consumerConfig = import ./consumer-config.nix { inherit lib pkgs; };
 
   things = lib.filterAttrs (n: _: n != "host") c.owners;
   thingOf = n: config.bnox.things.${n};
@@ -186,8 +173,17 @@ let
           return 1
         }
         consumer() { # stream durable config
-          if api "\$JS.API.CONSUMER.INFO.$1.$2" '{}' 2>/dev/null; then return 0; fi
-          api "\$JS.API.CONSUMER.CREATE.$1.$2" "{\"stream_name\":\"$1\",\"config\":$(cat "$3")}" && echo "created consumer $1/$2" && return 0
+          # v0.7.2 (D060, bnox_graph rc.4 on bghubtest): an existing durable
+          # is updated to its declared config; JetStream applies a filter,
+          # ack wait, max deliver and max ack pending in place and refuses a
+          # deliver policy change, which fails the unit (ops deletes the
+          # durable by hand if the thing agrees; never bnox)
+          if api "\$JS.API.CONSUMER.INFO.$1.$2" '{}' 2>/dev/null; then
+            api "\$JS.API.CONSUMER.CREATE.$1.$2" "{\"stream_name\":\"$1\",\"action\":\"update\",\"config\":$(cat "$3")}" && return 0
+            echo "consumer $1/$2 could not be updated to its declared config; it keeps its old one" >&2
+            return 1
+          fi
+          api "\$JS.API.CONSUMER.CREATE.$1.$2" "{\"stream_name\":\"$1\",\"action\":\"create\",\"config\":$(cat "$3")}" && echo "created consumer $1/$2" && return 0
           echo "consumer $1/$2 could not be created" >&2
           return 1
         }

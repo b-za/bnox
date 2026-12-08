@@ -6,14 +6,15 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** none
+**Current session:** [[261207174339-AJV3|bnox v0.7.x: fixes from installs on bghubtest]]
 
-**Latest session:** [[261207135757-45IY|bnox v0.6.4 (J011): stopped things stay stopped; root's build out of a thing's home]]
+**Latest session:** [[261207174339-AJV3|bnox v0.7.x: fixes from installs on bghubtest]]
 
 **Open jobs:**
 
 - [[261207081054-VRKQ|J010]] — `in-progress`
 - [[261207135747-UCU9|J011]] — `in-progress`
+- [[261208015128-D4EP|J015]] — `in-progress`
 
 **Handover** (from [[261207135757-45IY|bnox v0.6.4 (J011): stopped things stay stopped; root's build out of a thing's home]]):
 
