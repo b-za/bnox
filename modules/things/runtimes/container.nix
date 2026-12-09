@@ -28,7 +28,9 @@ let
         home = "/var/lib/${thing.name}";
         part = false;
         inherit (comp) ingressPort;
-        allSlots = thing.secrets ++ comp.secrets ++ lib.optional thing.hardening.network.nats "nats_seed";
+        allSlots = thing.secrets ++ comp.secrets ++ lib.optional thing.hardening.network.nats "nats_seed"
+          # v0.8.0 (D062): the backup actor's key, for its reader's components
+          ++ lib.optional (config.bnox.nats.backup.reader == thing.name) "nats_seed_bnox-backup";
         outboundHTTPS = thing.hardening.network.outboundHTTPS;
         nats = thing.hardening.network.nats;
         rootless = thing.rootless && isPodman;

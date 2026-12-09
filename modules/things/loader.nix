@@ -28,6 +28,7 @@ let
       config = lib.mkIf config.enable {
         deps = lib.mkDefault (manifest.deps or { });
         fixedName = lib.mkDefault (manifest.fixedName or null);
+        ports = lib.mkDefault (manifest.ports or [ ]);
         contract = lib.mkDefault (manifest.contract or null);
         secrets = lib.mkDefault (manifest.secrets or [ ]);
         hardening.network.nats = lib.mkDefault (manifest.nats or false);
@@ -52,8 +53,17 @@ let
     };
 
   componentSubmodule =
-    { name, thingSource, thingEnable, thingName, ... }:
+    { name, thingSource, thingEnable, thingName, thingPorts, ... }:
     let
+      # v0.8.0 (D063): "{port:<name>}" is the thing's number for that name
+      port =
+        v:
+        let
+          m = if builtins.isString v then builtins.match "\\{port:([^}]*)}" v else null;
+          n = builtins.head m;
+        in
+        if m == null then v
+        else thingPorts.${n} or (throw "bnox: ${thingName}.${name} uses {port:${n}}, which ${thingName}'s manifest does not name in ports (bnox D063)");
       manifest = if thingEnable then readManifest thingSource else { };
       manifestComponents = manifest.components or [ ];
       inManifest = builtins.elem name manifestComponents;
@@ -66,7 +76,7 @@ let
       config = lib.mkIf loadable {
         shape = lib.mkDefault comp.shape;
         runtime = lib.mkDefault (comp.runtime or "container");
-        ingressPort = lib.mkDefault (comp.ingressPort or null);
+        ingressPort = lib.mkDefault (port (comp.ingressPort or null));
         natsSubject = lib.mkDefault (comp.natsSubject or null);
         secrets = lib.mkDefault (comp.secrets or [ ]);
         execStart = lib.mkDefault (comp.execStart or null);
@@ -74,7 +84,10 @@ let
         separate = lib.mkDefault (comp.separate or false);
         perInstance = lib.mkDefault (comp.perInstance or false);
         actorType = lib.mkDefault (comp.actorType or "thing");
-        partHardening = lib.mkDefault (comp.hardening or { });
+        partHardening = lib.mkDefault (
+          let h = comp.hardening or { }; in
+          h // lib.optionalAttrs ((h.loopback or null) != null) { loopback = map port h.loopback; }
+        );
         reads = lib.mkDefault (comp.reads or [ ]);
         own = lib.mkDefault (expandThing thingName (comp.own or { }));
         outbound = lib.mkDefault (expandThing thingName (comp.outbound or [ ]));

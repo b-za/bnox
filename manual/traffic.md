@@ -27,6 +27,7 @@ v0.5.1 (bnox D010), for a sandbox:
 hardening = {
   network = "localhost";
   loopback = [ 18300 "nats" ];   # the only loopback ports it reaches; null (default) = all
+                                 # "{port:front}": a named port, numbered per host name (v0.8.0, D063; things.md)
   imageUid = 1000;               # the image's user is the part's user (container parts)
 };
 ```

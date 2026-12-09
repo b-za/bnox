@@ -22,7 +22,10 @@
 #   8. durables (v0.7.2, D060): every bnox-made durable's live config is
 #      its declared one (filters, policies, ack wait, max deliver and ack
 #      pending), read as ops;
-#   9. each thing's own checks (its checks package, built at its pinned
+#   9. the backup actor (v0.8.0, D062): it reads and may snapshot each
+#      listed stream, and is refused an update of one and the info of an
+#      unlisted one (requests the broker answers harmlessly if allowed);
+#  10. each thing's own checks (its checks package, built at its pinned
 #      commit), as its user with its environment; and the host's checks.
 #      A check exits 0 (pass), 1 (fail) or 77 (skip, the reason on stderr).
 # Nothing here changes the host.
@@ -318,6 +321,25 @@ let
       fi
     '') durables}
   '';
+  # v0.8.0 (D062): an answer from the JetStream API means the broker let
+  # the request through; a refused publish gets none
+  bkc = c.backup;
+  unlisted = lib.findFirst (st: !(builtins.elem st bkc.streams)) null (map (st: st.name) c.streams ++ map (b: b.stream) c.buckets);
+  backupPart = lib.optionalString (config.services.nats.enable && bkc.on) ''
+    echo "== backup"
+    bq() { NATS_NKEY=/var/lib/bnox/nats/bnox-backup.seed nats --inbox-prefix ${bkc.inbox} req "$1" "$2" --raw --timeout 3s 2>/dev/null || true; }
+    answered() { case "$1" in *io.nats.jetstream.api.v1.*) return 0;; *) return 1;; esac; }
+    ${lib.concatMapStrings (st: ''
+      if answered "$(bq "\$JS.API.STREAM.INFO.${st}" "")"; then ok "bnox-backup reads ${st}"; else bad "bnox-backup cannot read ${st}"; fi
+      # no deliver subject: the broker answers with an error and sends nothing
+      if answered "$(bq "\$JS.API.STREAM.SNAPSHOT.${st}" '{}')"; then ok "bnox-backup may snapshot ${st}"; else bad "bnox-backup may not snapshot ${st}"; fi
+      # an empty config: refused by the broker if it ever got through
+      if answered "$(bq "\$JS.API.STREAM.UPDATE.${st}" '{}')"; then bad "bnox-backup may update ${st}"; else ok "bnox-backup is refused an update of ${st}"; fi
+    '') bkc.streams}
+    ${lib.optionalString (unlisted != null) ''
+      if answered "$(bq "\$JS.API.STREAM.INFO.${unlisted}" "")"; then bad "bnox-backup reads unlisted ${unlisted}"; else ok "bnox-backup is refused unlisted ${unlisted}"; fi
+    ''}
+  '';
   thingsWithChecks = lib.filterAttrs (_: t: t.checks != null) things;
   checksPart = ''
     echo "== things' checks"
@@ -371,6 +393,7 @@ let
     ${statePart}
     ${sharesPart}
     ${durablesPart}
+    ${backupPart}
     ${checksPart}
     echo "== bnox-validate: $pass passed, $fail failed, $skipped skipped"
     [ "$fail" -eq 0 ]

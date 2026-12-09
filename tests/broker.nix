@@ -72,12 +72,17 @@ let
             # v0.7.0 (D056): caller needs shop.buyer
             caller = [ { owner = "shop"; offer = "buyer"; orgs = "own"; } ];
           };
+          # v0.8.0 (D062): caller holds the backup actor's key
+          bnox.nats.backup = { reader = "caller"; owners = [ "shop" ]; streams = [ "agentbox-command-tasks" ]; buckets = [ "agentbox-notes" ]; };
         }
         extra
       ];
     };
 
   good = (host { }).config;
+  backupBad = (host {
+    bnox.nats.backup = lib.mkForce { reader = "nope"; owners = [ "ghost" ]; streams = [ "x-event-main" ]; buckets = [ "y-z" ]; };
+  }).config;
   bad = (host {
     bnox.things.rogue = { enable = true; fixture = true; source = "${fx}/rogue"; components.main = { }; };
     bnox.nats.actors.shop = { }; # a host service with a thing's name
@@ -201,7 +206,8 @@ let
     "a stream's subjects are its (kind, owner, split)" =
       (lib.findFirst (s: s.name == "shop-event-journal") null good.bnox.nats.computed.streams).subjects
       == [ "test.event.*.*.shop.journal" "test.event.*.*.shop.journal.>" ];
-    "ops: platform cells only, never >" = ids.ops.publish == [ "$JS.API.>" "$KV.test-contracts.>" ] && !(has ids.ops.subscribe ">");
+    "ops: platform cells only, never > (v0.8.0, D062: and restore chunks)" =
+      ids.ops.publish == [ "$JS.API.>" "$KV.test-contracts.>" "$JS.SNAPSHOT.RESTORE.>" ] && !(has ids.ops.subscribe ">");
     "deploy unit: its events in the host space" = has ids.bnox-deploy-shop.publish "test.event.bnox-deploy-shop.-.host.deploy.shop.>";
     "kiem (instance) is an agent actor" = good.bnox.nats.partActors.kiem.type == "agent";
     "kiem gets only its grant, nothing on tamper" =
@@ -328,6 +334,28 @@ let
       lib.hasInfix "== durables" v && lib.hasInfix "CONSUMER.INFO.shop-event-main.kiem-buyer" v
       && lib.all (k: lib.hasInfix "CONSUMER.INFO.${k.stream}.${k.durable}" v)
         (good.bnox.nats.computed.ownConsumers ++ good.bnox.nats.computed.grantedConsumers);
+    # v0.8.0 (D062): the read-only backup actor
+    "backup: bnox-backup snapshots and reads only what the host lists" =
+      let p = ids.bnox-backup.publish; in
+      lib.all (st: has p "$JS.API.STREAM.SNAPSHOT.${st}" && has p "$JS.API.STREAM.INFO.${st}" && has p "$JS.SNAPSHOT.ACK.${st}.>")
+        ([ "shop-event-main" "shop-command-main" "agentbox-command-tasks" "KV_agentbox-notes" ] ++ lib.optional (lib.any (b: b.owner == "shop") good.bnox.nats.computed.buckets) (builtins.head (map (b: b.stream) (builtins.filter (b: b.owner == "shop") good.bnox.nats.computed.buckets))))
+      && !(lib.any (x: lib.hasInfix "allparts" x) p);
+    "backup: bnox-backup never creates, changes, deletes or restores" =
+      let p = ids.bnox-backup.publish; in
+      !(lib.any (x: lib.hasInfix ".CREATE." x || lib.hasInfix ".UPDATE." x || lib.hasInfix ".DELETE." x || lib.hasInfix "RESTORE" x || lib.hasInfix "PURGE" x || x == "$JS.API.>") p)
+      && ids.bnox-backup.subscribe == [ "test.inbox.bnox-backup.>" ];
+    "backup: its key reaches the reader's units only, as BNOX_BACKUP_SEED" =
+      lib.hasInfix "slot bnox-backup /var/lib/bnox/secrets/caller/nats_seed_bnox-backup BNOX_BACKUP_SEED" good.systemd.services.bnox-nats-keygen.script
+      && has good.systemd.services.caller-main.serviceConfig.EnvironmentFile "-/var/lib/bnox/secrets/caller/nats_seed_bnox-backup"
+      && !(has good.systemd.services.shop-main.serviceConfig.EnvironmentFile "-/var/lib/bnox/secrets/shop/nats_seed_bnox-backup")
+      && has (builtins.fromJSON good.systemd.services.caller-main.environment.BNOX_BACKUP_STREAMS) "shop-event-main"
+      && !(good.systemd.services.shop-main.environment ? BNOX_BACKUP_STREAMS);
+    "backup: validate checks reads, snapshots and refusals" =
+      let v = good.bnox.validate.text; in
+      lib.hasInfix "== backup" v && lib.hasInfix "STREAM.SNAPSHOT.shop-event-main" v && lib.hasInfix "STREAM.UPDATE.shop-event-main" v && lib.hasInfix "bnox-backup is refused unlisted" v;
+    "backup: an unknown reader, owner, stream or bucket is refused" =
+      anyMsg backupBad "reader: \"nope\" is no enabled thing" && anyMsg backupBad "owners: \"ghost\" owns no stream"
+      && anyMsg backupBad "streams: \"x-event-main\" is no stream" && anyMsg backupBad "buckets: \"y-z\" is no bucket";
     "attention: a timer and its actor" = good.systemd.timers ? "bnox-store-attention" && has ids.bnox-store.publish "test.event.bnox-store.-.host.attention.>";
     "reload: users and permissions reload the broker" =
       lib.hasInfix "systemctl reload nats.service" good.systemd.services.bnox-nats-auth.script

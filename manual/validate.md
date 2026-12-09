@@ -15,6 +15,7 @@ Proves a host against its own config and counts pass, fail and skip; it changes 
 | inbound | every granted route answers through Caddy; a path outside the routes answers 404; a route below `public` refuses a request from the host's outside address (skipped without one); a route limited to listed sources is skipped |
 | state folders | each declared state folder and its parent `/var/lib/<user>/state` exists, owned by the unit's user, mode 700 (v0.6.1) |
 | durables | every bnox-made durable (an owner's own and the grantees') has its declared filters, policies, ack wait, max deliver and max ack pending, read as `ops` (v0.7.2, D060) |
+| backup | with `bnox.nats.backup`: as `bnox-backup`, each listed stream answers its info and a snapshot request; an update of it and the info of an unlisted stream are refused (v0.8.0, D062) |
 | things' checks | each thing's checks package, built at its pinned commit, each executable run as the thing with its environment; a thing made only of separate parts gets the thing's identity (v0.6.1) |
 | host checks | each package in `bnox.validate.checks` |
 

@@ -67,6 +67,14 @@ A `deps` key is the callee's host name; evaluation refuses a key with no enabled
 
 `{thing}` (the host's name for the thing, D011), `{home}` (the unit's home) and `{package}` (D021) may appear in `execStart`, `env` values, `state` mounts, `outbound`, `routes` and cells.
 
+**Named ports** (v0.8.0, D063). A thing installed under several host names (D011) gets the same numbers everywhere a manifest writes a number. Instead, a manifest may name its ports, and bnox numbers them per host name:
+
+```nix
+ports = [ "front" "admin" ];      # .bnox/thing.nix
+```
+
+`{port:<name>}` is the number for this host name. It may appear in `execStart` and `env` values, a separate part's `hardening.loopback` (`loopback = [ "{port:front}" "nats" ];`) and a component's `ingressPort` (`ingressPort = "{port:admin}";`). Every unit of the thing is told `BNOX_PORT_<NAME>` (`-` becomes `_`). Numbers are given from `bnox.ports.base` (19000), in order of thing and name. The host may pin one (`bnox.things.<t>.portPins.<name> = 19500;`), and the others skip pinned numbers. A port name the manifest does not list, a pin for no name, two names on one number, and a number that is an outbound proxy's are refused. Plain numbers keep working.
+
 ## Component files
 
 ```nix
@@ -107,10 +115,11 @@ A separate part gets the slots its own file declares and its own seed, never its
 | `bnox.things.<t>.heldKeys = [ "bh_proxy" ]` | named mode keys for an agent, with the packet's consent |
 | `bnox.things.<t>.components.<c>.instances` / `.tighten` | a part's instances; tighter limits, never looser |
 | `bnox.shared.folders.<f> = { org; }` / `bnox.shared.grants` | shared folders: traffic.md |
+| `bnox.things.<t>.portPins.<name> = <port>` | a fixed number for a named port (v0.8.0, D063) |
 
 ## What every unit is told (D038)
 
-`BNOX_THING`, `BNOX_PART`, `BNOX_INSTANCE`, `BNOX_HOME`; for NATS things `NATS_URL`, `BNOX_NATS_ROOT`, `BNOX_NATS_ACTOR`, `BNOX_NATS_INBOX`, `BNOX_NATS_CONTRACTS`; `BNOX_ORGS` (its orgs from the packet, JSON), `BNOX_GRANTS` (each of its grants and the orgs it covers, JSON, D050), `BNOX_DEPS` (its declared ranges, JSON); when they apply: `BNOX_BASE_URL` and `BNOX_INBOUND` (its granted addresses, D024), `BNOX_STATE_<NAME>`, `HTTPS_PROXY`, `BNOX_IDENTITY_PACKET`, `BNOX_PEOPLE` and `BNOX_PEOPLE_KEYS`; then its declared env.
+`BNOX_THING`, `BNOX_PART`, `BNOX_INSTANCE`, `BNOX_HOME`; for NATS things `NATS_URL`, `BNOX_NATS_ROOT`, `BNOX_NATS_ACTOR`, `BNOX_NATS_INBOX`, `BNOX_NATS_CONTRACTS`; `BNOX_ORGS` (its orgs from the packet, JSON), `BNOX_GRANTS` (each of its grants and the orgs it covers, JSON, D050), `BNOX_DEPS` (its declared ranges, JSON); when they apply: `BNOX_PORT_<NAME>` (its named ports, D063), `BNOX_BACKUP_ACTOR`, `BNOX_BACKUP_INBOX` and `BNOX_BACKUP_STREAMS` (the backup actor's reader, D062), `BNOX_BASE_URL` and `BNOX_INBOUND` (its granted addresses, D024), `BNOX_STATE_<NAME>`, `HTTPS_PROXY`, `BNOX_IDENTITY_PACKET`, `BNOX_PEOPLE` and `BNOX_PEOPLE_KEYS`; then its declared env.
 
 ## Start order and the start check
 

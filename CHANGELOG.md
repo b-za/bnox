@@ -2,6 +2,11 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
+## v0.8.0 (unreleased)
+
+- **The backup actor** (D062, H2; bnox_backup): `bnox.nats.backup = { reader; owners; streams; buckets; }` makes a host actor `bnox-backup` that may read, list and snapshot the listed streams and buckets, all orgs, and acknowledge the snapshot's chunks. It may create, change, delete or restore nothing. Its key reaches the reader's components as `BNOX_BACKUP_SEED`. `ops` may now publish restore chunks, so a person restores by hand. `bnox-validate` gains a backup part. Checked against a local nats-server 2.14.1 with bnox's computed permissions: `bnox-backup` backed up 60 MiB in 484 chunks, where `ops` failed with "408 No Flow Response" (G165); `bnox-backup` was refused a delete; `ops` restored all 60,000 messages and the durable. Job J016.
+- **Named ports** (D063; bnox-agent's personas): a manifest names its ports (`ports = [ "front" ];`), bnox numbers them per host name from `bnox.ports.base` (19000), and the host may pin one (`portPins`). `{port:<name>}` fills `execStart`, `env` values, a part's `loopback` and a component's `ingressPort`; units are told `BNOX_PORT_<NAME>`. Each persona's sandbox then reaches only its own front. Job J016.
+
 ## v0.7.2 (2026-12-08)
 
 Proven on bghubtest through v0.7.2-rc.1, with bnox_xero rc.4 and bnox_projects rc.2. All 17 space units ran clean, and none had a durable it could not update. bnox_graph's `tools` durable took the `import` action it had missed under v0.7.1, and the commands stranded there were not replayed. All 16 bnox-made durables matched their declared config. There were no failed units after the switch or after a reboot. `bnox-validate` gave broker 42024 passed and 0 failed, and 208 passed, 0 failed and 6 skipped, both times. The final release is rc.1's code (ee85081; 4c85ec4 notes).

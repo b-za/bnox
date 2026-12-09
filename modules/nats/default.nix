@@ -298,6 +298,24 @@ let
         ++ lib.optional (access == "write") "$KV.${B}.>"
       ) (a.bucketsUsed or { })
     );
+  # ---- v0.8.0 (D062): the backup actor's coverage ------------------------
+  bk = cfg.backup;
+  backupOn = bk.reader != null;
+  ownerStreams = o: map (st: st.name) (builtins.filter (st: st.owner == o) streams) ++ map (b: b.stream) (builtins.filter (b: b.owner == o) buckets);
+  backupStreams = lib.unique (
+    lib.concatMap ownerStreams bk.owners
+    ++ builtins.filter (n: lib.any (st: st.name == n) streams) bk.streams
+    ++ map (b: "KV_${b}") (builtins.filter (n: lib.any (b: b.name == n) buckets) bk.buckets)
+  );
+  backupErrors = lib.optionals backupOn (
+    lib.optional (!(lib.any (t: t.name == bk.reader) natsThings))
+      "bnox.nats.backup.reader: \"${bk.reader}\" is no enabled thing that uses NATS (bnox D062)"
+    ++ map (o: "bnox.nats.backup.owners: \"${o}\" owns no stream or bucket (bnox D062)") (builtins.filter (o: ownerStreams o == [ ]) bk.owners)
+    ++ map (n: "bnox.nats.backup.streams: \"${n}\" is no stream bnox makes (bnox D062)") (builtins.filter (n: !(lib.any (st: st.name == n) streams)) bk.streams)
+    ++ map (n: "bnox.nats.backup.buckets: \"${n}\" is no bucket bnox makes (<owner>-<bucket>; bnox D062)") (builtins.filter (n: !(lib.any (b: b.name == n) buckets)) bk.buckets)
+    ++ lib.optional (backupStreams == [ ]) "bnox.nats.backup: a reader but nothing listed to back up (bnox D062)"
+  );
+
   partUseErrors = lib.concatLists (
     lib.mapAttrsToList (
       n: a:
@@ -465,6 +483,8 @@ let
         publish = [
           "$JS.API.>"
           "$KV.${cfg.contractsBucket}.>"
+          # v0.8.0 (D062 point 4): a person restores by hand as ops
+          "$JS.SNAPSHOT.RESTORE.>"
         ];
         subscribe = [ ];
       };
@@ -479,6 +499,36 @@ let
         subscribe = [ ];
       };
       consume = [ ];
+    };
+  }
+  // lib.optionalAttrs backupOn {
+    # v0.8.0 (D062): reads the streams and buckets the host lists, all
+    # orgs; snapshots them; never creates, changes, deletes or restores
+    bnox-backup = {
+      type = "host";
+      readers = null; # root only; its reader gets the slot nats_seed_bnox-backup
+      owner = "host";
+      own = {
+        publish = [ ];
+        subscribe = [ ];
+      };
+      consume = [ ];
+      extra = {
+        publish = [
+          "$JS.API.INFO"
+          "$JS.API.STREAM.NAMES"
+          "$JS.API.STREAM.LIST"
+        ]
+        ++ lib.concatMap (st: [
+          "$JS.API.STREAM.INFO.${st}"
+          "$JS.API.STREAM.SNAPSHOT.${st}"
+          "$JS.API.CONSUMER.NAMES.${st}"
+          "$JS.API.CONSUMER.LIST.${st}"
+          "$JS.API.CONSUMER.INFO.${st}.*"
+          "$JS.SNAPSHOT.ACK.${st}.>"
+        ]) backupStreams;
+        subscribe = [ ];
+      };
     };
   }
   // deployActors;
@@ -862,7 +912,7 @@ let
       builtins.filter (t: t.space == null) natsThings
     );
 
-  errors = ownerErrors ++ grantErrors ++ actorErrors ++ packetErrors ++ storageErrors ++ partUseErrors;
+  errors = ownerErrors ++ grantErrors ++ actorErrors ++ packetErrors ++ storageErrors ++ partUseErrors ++ backupErrors;
 
   permissionsJson = pkgs.writeText "bnox-nats-permissions.json" (
     builtins.toJSON (
@@ -1170,6 +1220,29 @@ in
       internal = true;
       description = "Separate parts' actors (set by modules/things/parts.nix).";
     };
+    # v0.8.0 (D062): the read-only backup actor, bnox-backup
+    backup = {
+      reader = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "The thing whose units get bnox-backup's key (slot nats_seed_bnox-backup, as BNOX_BACKUP_SEED); null = no backup actor.";
+      };
+      owners = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = "Owners whose every stream and bucket bnox-backup may snapshot.";
+      };
+      streams = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = "Single streams (<owner>-<kind>-<split>) bnox-backup may snapshot.";
+      };
+      buckets = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        description = "Single buckets (<owner>-<bucket>) bnox-backup may snapshot.";
+      };
+    };
     grants = lib.mkOption {
       type = lib.types.attrsOf (lib.types.listOf (lib.types.submodule grantModule));
       default = { };
@@ -1236,6 +1309,8 @@ in
         # D050: an actor's grants, name -> the orgs each covers
         grantsTable = actor: builtins.listToAttrs (map (g: lib.nameValuePair (grantName g) (g.filledOrgs or (grantOrgs actor g))) (grantsOf actor));
         opsInbox = identities.ops.inbox;
+        # v0.8.0 (D062)
+        backup = { on = backupOn; streams = backupStreams; inbox = "${root}.inbox.bnox-backup"; };
       };
     }
     (lib.mkIf natsEnabled {
@@ -1351,9 +1426,9 @@ in
             )}
             # the implied nats_seed slots (D-016): written only on change, so a
             # slot's path unit does not restart things on every boot
-            slot() { # identity slot-file
+            slot() { # identity slot-file [variable]
               tmp=$(mktemp)
-              printf 'NATS_SEED=%s\n' "$(cat ${stateDir}/$1.seed)" > "$tmp"
+              printf '%s=%s\n' "''${3:-NATS_SEED}" "$(cat ${stateDir}/$1.seed)" > "$tmp"
               if ! cmp -s "$tmp" "$2"; then
                 install -m 0600 -o root -g root "$tmp" "$2"
                 echo "wrote $2"
@@ -1366,6 +1441,9 @@ in
             ${lib.concatStringsSep "\n" (
               lib.mapAttrsToList (n: a: "slot ${n} /var/lib/bnox/secrets/${a.thing}/nats_seed_${n}") cfg.partActors
             )}
+            ${lib.optionalString (backupOn && identities ? bnox-backup)
+              # v0.8.0 (D062): its own variable, beside the reader's own NATS_SEED
+              "slot bnox-backup /var/lib/bnox/secrets/${bk.reader}/nats_seed_bnox-backup BNOX_BACKUP_SEED"}
           '';
         };
 

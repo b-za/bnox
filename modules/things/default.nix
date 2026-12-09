@@ -1,5 +1,6 @@
 { lib, config, ... }:
 let
+  top = config;
   hardening = import ./hardening.nix { inherit lib; };
   loader = import ./loader.nix { inherit lib; };
 
@@ -213,6 +214,14 @@ let
         };
         # v0.7.0 (D057): the only host name the thing may have
         fixedName = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; };
+        # v0.8.0 (D063): the ports the manifest names; bnox numbers them per
+        # host name (bnox.ports.computed); the host may pin a number
+        ports = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; };
+        portPins = lib.mkOption {
+          type = lib.types.attrsOf lib.types.port;
+          default = { };
+          description = "Host: a fixed number for a named port of this thing (bnox D063).";
+        };
         # v0.3.2 (bnox-bg D630 point 5): versioned deps. A thing's manifest
         # may name the contract version it serves (`contract = 24;`) and the
         # range it accepts from each dependency (`depContracts.bnox_graph =
@@ -342,6 +351,8 @@ let
               thingSource = config.source;
               thingName = name;
               thingEnable = config.enable;
+              # v0.8.0 (D063)
+              thingPorts = top.bnox.ports.computed.${name} or { };
             };
           });
           default = { };
@@ -499,6 +510,46 @@ let
 
   portUsers = builtins.filter (comp: comp.ingressPort != null) enabledComponents;
   portGroups = lib.groupBy (comp: toString comp.ingressPort) portUsers;
+  # ---- v0.8.0 (D063): named ports ------------------------------------------
+  # sorted by thing, then name; pinned ones keep their number, the rest take
+  # the next free one from the base
+  wantedPorts = lib.sort (a: b: if a.thing == b.thing then a.name < b.name else a.thing < b.thing) (
+    lib.concatMap (t: map (n: { thing = t.name; name = n; pin = t.portPins.${n} or null; }) t.ports) enabledThingsList
+  );
+  pinnedNumbers = builtins.filter (n: n != null) (map (w: w.pin) wantedPorts);
+  nextFree = n: if builtins.elem n pinnedNumbers then nextFree (n + 1) else n;
+  assignedPorts =
+    (builtins.foldl' (
+      acc: w:
+      if w.pin != null then
+        acc // { out = acc.out ++ [ (w // { port = w.pin; }) ]; }
+      else
+        let n = nextFree acc.next; in { next = n + 1; out = acc.out ++ [ (w // { port = n; }) ]; }
+    ) { next = top.bnox.ports.base; out = [ ]; } wantedPorts).out;
+  portsComputed = lib.mapAttrs (_: ws: builtins.listToAttrs (map (w: lib.nameValuePair w.name w.port) ws)) (
+    lib.groupBy (w: w.thing) assignedPorts
+  );
+  proxyPorts = builtins.attrValues (top.bnox.egress.computed.ports or { });
+  namedPortErrors =
+    lib.concatMap (
+      t:
+      map (n: "bnox: ${t.name} names port \"${n}\": a port name is lowercase letters, digits, - and _ (bnox D063)") (
+        builtins.filter (n: builtins.match "[a-z0-9_-]+" n == null) t.ports
+      )
+      ++ map (n: "bnox: bnox.things.${t.name}.portPins.${n}: ${t.name} names no port \"${n}\" (bnox D063)") (
+        builtins.filter (n: !(builtins.elem n t.ports)) (builtins.attrNames t.portPins)
+      )
+    ) enabledThingsList
+    ++ lib.concatLists (
+      lib.mapAttrsToList (
+        port: ws:
+        lib.optional (builtins.length ws > 1) "bnox: named port ${port} is given to ${lib.concatMapStringsSep ", " (w: "${w.thing}.${w.name}") ws} (bnox D063)"
+      ) (lib.groupBy (w: toString w.port) assignedPorts)
+    )
+    ++ map (w: "bnox: named port ${w.thing}.${w.name} (${toString w.port}) is an outbound proxy's port (bnox D063)") (
+      builtins.filter (w: builtins.elem w.port proxyPorts) assignedPorts
+    );
+
   portCollisions = lib.concatMap (
     port:
     let users = portGroups.${port}; in
@@ -536,6 +587,22 @@ in
     loader.topLevel
   ];
 
+  # v0.8.0 (D063)
+  options.bnox.ports = {
+    base = lib.mkOption {
+      type = lib.types.port;
+      default = 19000;
+      description = "Named ports are numbered from here, by thing and name (bnox D063).";
+    };
+    computed = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.attrsOf lib.types.port);
+      internal = true;
+      readOnly = true;
+      default = portsComputed;
+      description = "Each thing's named ports: thing -> name -> number.";
+    };
+  };
+
   options.bnox.things = lib.mkOption {
     type = lib.types.attrsOf (
       lib.types.submodule [
@@ -552,6 +619,6 @@ in
       assertion = false;
       message = msg;
     }
-  ) (depErrors ++ depContractErrorsFlat ++ depOfferErrors ++ fixedNameErrors ++ portCollisions ++ subjectCollisions);
+  ) (depErrors ++ depContractErrorsFlat ++ depOfferErrors ++ fixedNameErrors ++ portCollisions ++ subjectCollisions ++ namedPortErrors);
   config.warnings = depOfferWarnings;
 }

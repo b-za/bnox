@@ -16,7 +16,9 @@ let
         user = thing.name;
         inherit (comp) execStart;
         nats = thing.hardening.network.nats;
-        allSlots = thing.secrets ++ comp.secrets ++ lib.optional thing.hardening.network.nats "nats_seed";
+        allSlots = thing.secrets ++ comp.secrets ++ lib.optional thing.hardening.network.nats "nats_seed"
+          # v0.8.0 (D062): the backup actor's key, for its reader's components
+          ++ lib.optional (config.bnox.nats.backup.reader == thing.name) "nats_seed_bnox-backup";
         decl = bnoxDeclared.unit {
           thing = thing.name;
           inherit compName comp;

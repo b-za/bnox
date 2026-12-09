@@ -62,6 +62,9 @@ let
             { owner = "lib"; share = "libraries"; reader = "decl"; }
             { owner = "lib"; share = "libraries"; reader = "zed"; mount = "/lib"; }
           ];
+          # v0.8.0 (D063): one repo under two names; twinb pins its admin port
+          bnox.things.twina = { enable = true; fixture = true; source = "${fx}/traffic/twin"; components.front = { }; components.sandbox = { }; };
+          bnox.things.twinb = { enable = true; fixture = true; source = "${fx}/traffic/twin"; components.front = { }; components.sandbox = { }; portPins.admin = 19500; };
           bnox.identity.readers = [ "decl" ];
           bnox.outbound.grants = {
             zed = [ "anthropic.com" ];
@@ -116,6 +119,12 @@ let
     bnox.shared.folders.bg-more = { org = "bg"; };
     bnox.shared.grants = [ { thing = "decl"; name = "media"; folder = "bg-more"; } ];
   }).config;
+  # v0.8.0 (D063): named ports refused
+  portsBad = (host {
+    bnox.things.twina.components.front.execStart = lib.mkForce "/bin/x {port:nope}";
+    bnox.things.twina.portPins = { nope = 19600; admin = 19500; };
+  }).config;
+  portsProxy = (host { bnox.things.twina.portPins.admin = good.bnox.egress.computed.ports.box; }).config;
   allErrors = c: map (a: a.message) (builtins.filter (a: !a.assertion) c.assertions);
   anyErr = c: frag: lib.any (m: lib.hasInfix frag m) (allErrors c);
   bad = (host {
@@ -318,6 +327,26 @@ let
       in
       lib.hasInfix "skuid \"cell-zed\" drop" before && lib.hasInfix "oifname \"lo\" ct state established,related accept" before;
     "loopback: an unlisted part keeps every loopback port" = !(lib.hasInfix "oifname \"lo\" meta skuid \"pod-alice\"" rules);
+    # v0.8.0 (D063): named ports
+    "named ports: numbered per host name, sorted, a pin kept" =
+      good.bnox.ports.computed == { twina = { admin = 19000; front = 19001; }; twinb = { admin = 19500; front = 19002; }; };
+    "named ports: filled in execStart, env and BNOX_PORT_*" =
+      let e = good.systemd.services.twina-front; in
+      lib.hasInfix "--port 19001" e.serviceConfig.ExecStart
+      && e.environment.FRONT == "127.0.0.1:19001" && e.environment.BNOX_PORT_FRONT == "19001" && e.environment.BNOX_PORT_ADMIN == "19000"
+      && good.systemd.services.twinb-front.environment.BNOX_PORT_FRONT == "19002"
+      && good.systemd.services.twina-sandbox.environment.BNOX_PORT_FRONT == "19001";
+    "named ports: an ingressPort by name" =
+      good.bnox.things.twina.components.front.ingressPort == 19000 && good.bnox.things.twinb.components.front.ingressPort == 19500;
+    "named ports: each sandbox reaches only its own front" =
+      let l = a: (lib.findFirst (x: x.actor == a) { ports = [ ]; } out.loopbackLimited).ports; in
+      builtins.elem 19001 (l "twina-sandbox") && !(builtins.elem 19002 (l "twina-sandbox"))
+      && builtins.elem 19002 (l "twinb-sandbox") && !(builtins.elem 19001 (l "twinb-sandbox"));
+    "named ports: an unnamed port, a pin for no name and a duplicate are refused" =
+      anyErr portsBad "twina uses {port:nope}, which its manifest does not name"
+      && anyErr portsBad "portPins.nope: twina names no port \"nope\""
+      && anyErr portsBad "named port 19500 is given to twina.admin, twinb.admin";
+    "named ports: an outbound proxy's port is refused" = anyErr portsProxy "is an outbound proxy's port";
     "loopback: computed for validate" = (lib.findFirst (l: l.actor == "zed") null out.loopbackLimited).ports != [ ];
     "loopback: NATS left out is warned" = badWarns "zed has a NATS identity but its loopback list does not name \"nats\"";
     "loopback: refused with network none" = anyMsg bad "alice lists loopback ports but has network \"none\"";

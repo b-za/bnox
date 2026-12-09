@@ -23,10 +23,16 @@ let
 
   # {thing} and {home} in a unit's strings (D021); {package} is resolved by
   # the runtime (D038)
+  # v0.8.0 (D063): and {port:<name>}, the thing's number for that name
+  portsOf = thing: config.bnox.ports.computed.${thing} or { };
   expand =
     u: v:
     if builtins.isString v then
-      builtins.replaceStrings [ "{thing}" "{home}" ] [ u.thing u.home ] v
+      let ps = portsOf u.thing; in
+      builtins.replaceStrings
+        ([ "{thing}" "{home}" ] ++ map (n: "{port:${n}}") (builtins.attrNames ps))
+        ([ u.thing u.home ] ++ map toString (builtins.attrValues ps))
+        v
     else if builtins.isAttrs v then
       lib.mapAttrs (_: expand u) v
     else if builtins.isList v then
@@ -175,6 +181,14 @@ let
           BNOX_DEPS = builtins.toJSON deps;
         }
         // lib.optionalAttrs (u.instance != null) { BNOX_INSTANCE = u.instance; }
+        # v0.8.0 (D063): the thing's named ports
+        // lib.mapAttrs' (n: p: lib.nameValuePair "BNOX_PORT_${lib.toUpper (builtins.replaceStrings [ "-" ] [ "_" ] n)}" (toString p)) (portsOf u.thing)
+        # v0.8.0 (D062): the backup actor, for its reader's units
+        // lib.optionalAttrs (natsCfg.backup.reader == u.thing) {
+          BNOX_BACKUP_ACTOR = "bnox-backup";
+          BNOX_BACKUP_INBOX = natsCfg.computed.backup.inbox;
+          BNOX_BACKUP_STREAMS = builtins.toJSON natsCfg.computed.backup.streams;
+        }
         // lib.optionalAttrs nats {
           NATS_URL = if u.container then "nats://10.0.2.2:4222" else "nats://127.0.0.1:4222";
           BNOX_NATS_ROOT = root;
@@ -242,8 +256,20 @@ let
   packetFile = if config.bnox.identity.packet == null then null else builtins.path { path = config.bnox.identity.packet; name = "bnox-identity-packet.json"; };
 
   errors =
-    # env: the host overrides declared keys only
+    # v0.8.0 (D063): a {port:<name>} the manifest's ports do not name
     lib.concatLists (
+      lib.mapAttrsToList (
+        n: t:
+        let
+          strs = lib.concatMap (c: lib.optional (c.execStart != null) c.execStart ++ builtins.filter builtins.isString (builtins.attrValues c.envDeclared)) (builtins.attrValues t.components)
+            ++ builtins.filter builtins.isString (builtins.attrValues t.envDeclared);
+          used = lib.unique (lib.concatMap (x: map builtins.head (builtins.filter builtins.isList (builtins.split "\\{port:([^}]*)}" x))) strs);
+        in
+        map (p: "bnox: ${n} uses {port:${p}}, which its manifest does not name in ports (bnox D063)") (builtins.filter (p: !(builtins.elem p t.ports)) used)
+      ) (lib.filterAttrs (_: t: t.enable) things)
+    )
+    # env: the host overrides declared keys only
+    ++ lib.concatLists (
       lib.mapAttrsToList (
         n: t:
         let
