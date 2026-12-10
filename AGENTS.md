@@ -6,7 +6,7 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** [[261207174339-AJV3|bnox v0.7.x: fixes from installs on bghubtest]]
+**Current session:** none
 
 **Latest session:** [[261207174339-AJV3|bnox v0.7.x: fixes from installs on bghubtest]]
 
@@ -14,12 +14,16 @@
 
 - none
 
-**Handover** (from [[261207135757-45IY|bnox v0.6.4 (J011): stopped things stay stopped; root's build out of a thing's home]]):
+**Handover** (from [[261207174339-AJV3|bnox v0.7.x: fixes from installs on bghubtest]]):
 
-Written without asking bza (run as the bnox-bg chat's sub-agent); the chat relays.
+Agreed with bza (2026-12-10).
 
-1. **[[261207135747-UCU9|J011]]:** build both `testSystems` on bghubtest from this session's commit; with bza's OK tag v0.6.4-rc.1, switch: `bnox-pins-home-fixup` reports che's, brix's and speirsnix's `~/.cache` given back and `~/images` removed; brix-gateway stays inactive (also after a reboot and a deploy); che and speirsnix start and hermes' installer runs; `bnox-validate`. Then release v0.6.4 per [[261204151246-4RK1|D007]].
-2. The earlier open items ([[261207021842-OF7I|OF7I]], [[261207055703-EA7E|J009]]), owned by another session.
+1. **v0.8.x fixes from installs:** take what installs on bghub find (reported through bghub's session) into v0.8.x by [[261208015128-D4EP|J015]]'s route: a fix with an evaluation expectation, shellcheck, both `testSystems` built on bghub2, bza's OK, tag, switch, `bnox-validate`, reboot. Still unproven on a host:
+   - the bnox-backup actor ([[261209042735-6FNJ|D062]]), until bnox_backup installs;
+   - named ports ([[261209044818-F4YI|D063]]), until bnox-agent installs;
+   - parts' `reads` homes.
+2. **Keep the parts list current** ([[261209041837-U78W|U78W]], [[261209041837-OSFB|D061]]) from what other sessions report.
+3. **Answer other repos' questions with information** (bnox-email, bnox-backup, bnox-agent, …) when they come.
 
 ## Orientation
 
