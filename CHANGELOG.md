@@ -2,7 +2,9 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
-## v0.8.0 (unreleased)
+## v0.8.0 (2026-12-10)
+
+Proven on bghub2 (bghub, before go-live) through v0.8.0-rc.1. The switch and a reboot left no failed units, and all 17 space units succeeded. The broker's permissions changed only by `ops`' restore subject. `bnox-validate` gave 208 passed, 0 failed and 6 skipped, both times. bghub uses neither the backup actor nor named ports yet: both are proven by the evaluation tests and, for the backup actor, against a local nats-server (below). The final release is rc.1's code (5f7396d; b6eb771 notes).
 
 - **The backup actor** (D062, H2; bnox_backup): `bnox.nats.backup = { reader; owners; streams; buckets; }` makes a host actor `bnox-backup` that may read, list and snapshot the listed streams and buckets, all orgs, and acknowledge the snapshot's chunks. It may create, change, delete or restore nothing. Its key reaches the reader's components as `BNOX_BACKUP_SEED`. `ops` may now publish restore chunks, so a person restores by hand. `bnox-validate` gains a backup part. Checked against a local nats-server 2.14.1 with bnox's computed permissions: `bnox-backup` backed up 60 MiB in 484 chunks, where `ops` failed with "408 No Flow Response" (G165); `bnox-backup` was refused a delete; `ops` restored all 60,000 messages and the durable. Job J016.
 - **Named ports** (D063; bnox-agent's personas): a manifest names its ports (`ports = [ "front" ];`), bnox numbers them per host name from `bnox.ports.base` (19000), and the host may pin one (`portPins`). `{port:<name>}` fills `execStart`, `env` values, a part's `loopback` and a component's `ingressPort`; units are told `BNOX_PORT_<NAME>`. Each persona's sandbox then reaches only its own front. Job J016.

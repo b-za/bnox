@@ -12,7 +12,7 @@
 
 **Open jobs:**
 
-- [[261209045531-NCY6|J016]] — `in-progress`
+- none
 
 **Handover** (from [[261207135757-45IY|bnox v0.6.4 (J011): stopped things stay stopped; root's build out of a thing's home]]):
 
