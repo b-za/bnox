@@ -12,7 +12,7 @@
 
 **Open jobs:**
 
-- none
+- [[261211020451-5VZ4|bnox v0.8.1: per-install deps and gateway.mode stated (D064)]] — `open`
 
 **Handover** (from [[261207174339-AJV3|bnox v0.7.x: fixes from installs on bghubtest]]):
 
