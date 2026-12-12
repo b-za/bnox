@@ -2,7 +2,9 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
-## v0.8.1 (unreleased)
+## v0.8.1 (2026-12-12)
+
+Proven on bghubtest through v0.8.1-rc.1, with bnox_email v0.1.0-rc.3 and bnox_mcp v0.3.0-rc.1. bghub stayed on v0.8.0. The switch had no failed units and restarted only `bnox-nats-auth` and `podman-bnox_mcp`. Both modes (`bhtest_mcp`, `js_mcp`) took `bnox_email.read` and `.draft` on their org and `"-"`, in the broker's permissions and in `BNOX_PEOPLE_GRANTS`. bnox_mcp went from 2 to 6 tools for each person. `bnox-validate` gave 85 passed, 2 failed and 1 skipped, as under v0.8.0. Both failures were already known: the :993 outbound check (J017) and a mail-only install's `as/bh_mcp`. No reboot was done. The final release is rc.1's code (252a39c).
 
 - **Modes keep "-"** (D066; bghub-ec on bghubtest: bnox_mcp served 2 of bnox_email's 6 tools): a grant a mode names was filled for the mode's orgs only. That dropped `"-"` (no org), which the packet cannot list in a mode's orgs. It is now filled for the mode's orgs plus `"-"` whenever the person's grant covers `"-"`. This applies to the broker's permissions, `BNOX_PEOPLE_GRANTS` and checks run as a held mode. Job J018.
 
