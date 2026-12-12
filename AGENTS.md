@@ -12,7 +12,8 @@
 
 **Open jobs:**
 
-- [[261211020451-5VZ4|bnox v0.8.1: per-install deps and gateway.mode stated (D064)]] — `open`
+- [[261211020451-5VZ4|J017]] — `open`
+- [[261212051005-N7Q9|bnox v0.8.1: modes keep their person's grants on no org (D066)]] — `open`
 
 **Handover** (from [[261207174339-AJV3|bnox v0.7.x: fixes from installs on bghubtest]]):
 

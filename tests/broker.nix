@@ -101,6 +101,10 @@ let
     bnox.things.gwc = { enable = true; fixture = true; source = "${fx}/gateway-container"; components.main = { }; gateway.enable = true; };
   }).config;
   keysBad = (host { bnox.things.gw.heldKeys = [ "bh_admin" ]; }).config;
+  # v0.8.1 (D066): a person's grant on "-" (no org) stays their modes' too
+  dash = (host {
+    bnox.nats.grants.bh = lib.mkForce [ { owner = "shop"; offer = "buyer"; orgs = [ "-" "bg" "speirs" ]; } ];
+  }).config;
   agentsBad = (host {
     bnox.things.che.uses.toys.x = { thing = "shop"; artifact = "plugin"; };
     bnox.things.che.hostFiles."../etc/passwd" = "${fx}/shop/playbooks/buy.md";
@@ -417,6 +421,15 @@ let
     "people's grants: each held mode's orgs and grants (D051)" =
       builtins.fromJSON good.systemd.services.che-main.environment.BNOX_PEOPLE_GRANTS
       == { bh_mcp = { orgs = [ "bg" ]; grants = { "shop.buyer" = [ "bg" ]; }; }; };
+    "modes keep \"-\": a person's no-org grant is its modes' too (D066)" =
+      let dids = dash.bnox.nats.computed.identities; in
+      has dids.bh_admin.publish "test.command.bh_admin.-.shop.main.buy"
+      && has dids.bh_admin.publish "test.command.bh_admin.bg.shop.main.buy"
+      && !(has dids.bh_admin.publish "test.command.bh_admin.speirs.shop.main.buy")
+      && builtins.fromJSON dash.systemd.services.gw-main.environment.BNOX_PEOPLE_GRANTS
+        == { bh_mcp = { orgs = [ "bg" ]; grants = { "shop.buyer" = [ "bg" "-" ]; }; }; };
+    "modes keep \"-\" only when the person's grant has it (D066)" =
+      !(has ids.bh_admin.publish "test.command.bh_admin.-.shop.main.buy");
     "checks as a held mode: run under its key (D051)" =
       let v = good.bnox.validate.text; in lib.hasInfix "as/*/" v && lib.hasInfix "LoadCredential=person-$actor" v;
     "checks as a held mode: key, actor and inbox are set in the unit, after its environment file (v0.6.3)" =

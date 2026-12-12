@@ -720,17 +720,19 @@ let
   );
 
   # a mode's grants are its person's, named in the packet and filled for the
-  # mode's orgs (D028); host config grants base actors only
+  # mode's orgs (D028); host config grants base actors only. "-" is no org:
+  # a person's grant on "-" stays the mode's too (D066)
   grantsOf =
     actor:
     if actors ? ${actor} && actors.${actor} ? mode then
       let
         m = actors.${actor}.mode;
         base = cfg.grants.${m.person} or [ ];
+        fill = g: orgsOf actor ++ lib.optional (builtins.elem "-" (grantOrgs m.person g)) "-";
       in
       lib.concatMap (
         name:
-        map (g: g // { filledOrgs = orgsOf actor; }) (builtins.filter (g: grantName g == name) base)
+        map (g: g // { filledOrgs = fill g; }) (builtins.filter (g: grantName g == name) base)
       ) m.grants
     else
       cfg.grants.${actor} or [ ];

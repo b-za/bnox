@@ -2,6 +2,10 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
+## v0.8.1 (unreleased)
+
+- **Modes keep "-"** (D066; bghub-ec on bghubtest: bnox_mcp served 2 of bnox_email's 6 tools): a grant a mode names was filled for the mode's orgs only. That dropped `"-"` (no org), which the packet cannot list in a mode's orgs. It is now filled for the mode's orgs plus `"-"` whenever the person's grant covers `"-"`. This applies to the broker's permissions, `BNOX_PEOPLE_GRANTS` and checks run as a held mode. Job J018.
+
 ## v0.8.0 (2026-12-10)
 
 Proven on bghub2 (bghub, before go-live) through v0.8.0-rc.1. The switch and a reboot left no failed units, and all 17 space units succeeded. The broker's permissions changed only by `ops`' restore subject. `bnox-validate` gave 208 passed, 0 failed and 6 skipped, both times. bghub uses neither the backup actor nor named ports yet: both are proven by the evaluation tests and, for the backup actor, against a local nats-server (below). The final release is rc.1's code (5f7396d; b6eb771 notes).
