@@ -101,6 +101,24 @@ let
     bnox.things.gwc = { enable = true; fixture = true; source = "${fx}/gateway-container"; components.main = { }; gateway.enable = true; };
   }).config;
   keysBad = (host { bnox.things.gw.heldKeys = [ "bh_admin" ]; }).config;
+  # v0.8.2 (D064, D065): two installs of one gateway repo; the host sets the
+  # second's callees and mode (plain values over the manifest's)
+  perInstall = (host {
+    bnox.identity.packet = lib.mkForce "${fx}/packet-d064.json";
+    bnox.things.gw2 = {
+      enable = true; fixture = true; source = "${fx}/gateway"; components.main = { };
+      gateway.enable = true; gateway.mode = "admin";
+      deps = { shop = ">=3 <4"; };
+    };
+  }).config;
+  perInstallBad = (host {
+    bnox.identity.packet = lib.mkForce "${fx}/packet-d064.json";
+    bnox.things.gw2 = {
+      enable = true; fixture = true; source = "${fx}/gateway"; components.main = { };
+      gateway.enable = true; gateway.mode = "mcp";
+      deps = { nope = ""; };
+    };
+  }).config;
   # v0.8.1 (D066): a person's grant on "-" (no org) stays their modes' too
   dash = (host {
     bnox.nats.grants.bh = lib.mkForce [ { owner = "shop"; offer = "buyer"; orgs = [ "-" "bg" "speirs" ]; } ];
@@ -421,6 +439,24 @@ let
     "people's grants: each held mode's orgs and grants (D051)" =
       builtins.fromJSON good.systemd.services.che-main.environment.BNOX_PEOPLE_GRANTS
       == { bh_mcp = { orgs = [ "bg" ]; grants = { "shop.buyer" = [ "bg" ]; }; }; };
+    "gateway: units are told the manifest's mode (D065)" =
+      good.systemd.services.gw-main.environment.BNOX_GATEWAY_MODE == "mcp"
+      && gwc.virtualisation.oci-containers.containers.gwc-main.environment.BNOX_GATEWAY_MODE == "mcp"
+      && !(good.systemd.services.che-main.environment ? BNOX_GATEWAY_MODE);
+    "per install: the host sets a second install's mode and callees (D064, D065)" =
+      let e = perInstall.systemd.services.gw2-main; in
+      bnoxErrors perInstall == [ ]
+      && e.environment.BNOX_GATEWAY_MODE == "admin"
+      && has e.serviceConfig.LoadCredential "person-bh_admin:/var/lib/bnox/nats/bh_admin.seed"
+      && !(lib.any (c: lib.hasPrefix "person-bh_mcp" c) e.serviceConfig.LoadCredential)
+      && builtins.fromJSON e.environment.BNOX_DEPS == { shop = ">=3 <4"; }
+      && perInstall.systemd.services.gw-main.environment.BNOX_GATEWAY_MODE == "mcp"
+      && builtins.fromJSON perInstall.systemd.services.gw-main.environment.BNOX_DEPS == { };
+    "per install: a host-set callee must be an enabled thing (D064, D057)" =
+      anyErr perInstallBad "declares dependency \"nope\", but no enabled thing named \"nope\" exists";
+    "per install: a host-set mode its people don't consent to places no key (D064, D018)" =
+      lib.any (w: lib.hasInfix "gateway gw2 (mode mcp) holds no keys: no person's mcp mode is heldBy gw2" w) perInstallBad.warnings
+      && !(perInstallBad.systemd.services.gw2-main.serviceConfig ? LoadCredential);
     "modes keep \"-\": a person's no-org grant is its modes' too (D066)" =
       let dids = dash.bnox.nats.computed.identities; in
       has dids.bh_admin.publish "test.command.bh_admin.-.shop.main.buy"

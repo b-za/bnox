@@ -126,6 +126,8 @@ let
     let
       home = homeOf n;
       keys = placedKeys n t;
+      # v0.8.2 (D065): a gateway is told the mode in effect (host or manifest, D064)
+      gatewayEnv = lib.optionalAttrs (t.gateway.enable && t.gateway.mode != null) { BNOX_GATEWAY_MODE = t.gateway.mode; };
       cred = k: "person-${k}";
       units = unitsOf n t;
     in
@@ -160,6 +162,7 @@ let
                   BNOX_PEOPLE_KEYS = if u.container then "/run/bnox/credentials" else "/run/credentials/${u.service}.service";
                   BNOX_PEOPLE_GRANTS = peopleGrants keys;
                 }
+                // gatewayEnv
                 // lib.optionalAttrs sw.nixLd {
                   NIX_LD = "/run/current-system/sw/share/nix-ld/lib/ld.so";
                   NIX_LD_LIBRARY_PATH = "/run/current-system/sw/share/nix-ld/lib";
@@ -187,8 +190,9 @@ let
                 BNOX_PEOPLE = builtins.toJSON keys;
                 BNOX_PEOPLE_KEYS = "/run/bnox/credentials";
                 BNOX_PEOPLE_GRANTS = peopleGrants keys;
-              };
+              } // gatewayEnv;
             }
+            // lib.optionalAttrs (keys == [ ] && gatewayEnv != { }) { environment = gatewayEnv; }
             // lib.optionalAttrs t.stopped { autoStart = false; }
           )
         ) (builtins.filter (u: u.container) units)

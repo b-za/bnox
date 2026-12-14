@@ -76,7 +76,7 @@
         in
         {
           bnox-pin = tool "bnox-pin" [ pkgs.git pkgs.jq pkgs.gawk pkgs.gnugrep pkgs.coreutils ];
-          bnox-deploy = tool "bnox-deploy" [ pkgs.git pkgs.jq pkgs.openssh pkgs.coreutils ];
+          bnox-deploy = tool "bnox-deploy" [ pkgs.git pkgs.jq pkgs.openssh pkgs.coreutils pkgs.nix ];
           bnox-release = tool "bnox-release" [ pkgs.git pkgs.gnused pkgs.gnugrep pkgs.coreutils pkgs.openssh ];
         }
       );

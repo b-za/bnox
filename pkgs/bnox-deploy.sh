@@ -2,7 +2,8 @@
 # Run in the host repo, at the commit to deploy (v0.3.2; bnox-bg D632). Pushes
 # each pinned thing's tag to <dest>:/srv/<name> and this commit to
 # <dest>:/srv/bnox-host.git, then asks the host to deploy what changed and
-# prints its result. No sudo; the host never fetches from GitHub.
+# prints its result. No sudo; the host never fetches from GitHub: since
+# v0.8.2 (D067) each pinned commit's flake inputs are copied to its store.
 set -euo pipefail
 if [ $# -ne 2 ]; then
   echo "usage: bnox-deploy <ssh-destination> <pins path in the host repo>" >&2
@@ -25,6 +26,13 @@ for name in $(echo "$pins" | jq -r '.things | keys[]'); do
   [ "$got" = "$want" ] || { echo "bnox-deploy: $name $tag is $got upstream, the pins file says $want" >&2; exit 1; }
   echo "push $name $tag"
   git -C "$repo" push -q "ssh://$dest/srv/$name" "refs/tags/$tag:refs/tags/$tag"
+  # v0.8.2 (D067): the pinned commit's locked inputs, private ones included,
+  # into the host's store; flake sources are content-addressed, so the daemon
+  # takes them from a deployer who is not a trusted user
+  echo "copy $name's inputs"
+  nix --extra-experimental-features "nix-command flakes" flake archive \
+    --to "ssh-ng://$dest" "git+file://$repo?ref=refs/tags/$tag&rev=$want" \
+    || { echo "bnox-deploy: copying $name's flake inputs to $dest failed" >&2; exit 1; }
 done
 echo "push host repo $rev"
 git push -q "ssh://$dest/srv/bnox-host.git" "+$rev:refs/heads/deploy"

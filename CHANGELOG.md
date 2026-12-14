@@ -2,6 +2,13 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
+## v0.8.2 (unreleased)
+
+- **Private flake inputs** (D067; b-za/bnox#4, bnox-render's `bnox-chromium` on bghubtest): `bnox-deploy` now also copies each pinned commit's locked flake inputs, nested and private ones included, into the host's store (`nix flake archive --to ssh-ng://<dest>`). The host's build finds them by narHash and still never fetches from GitHub. The deployer needs `nix`, but not Nix trust: flake sources are content-addressed. Job J017.
+- **Per-install deps and gateway mode** (D064; bnox-mcp): the host may set `bnox.things.<name>.deps` and `.gateway.mode` per install, replacing the manifest's. Every check stays: a callee must be an enabled thing, its offers must be granted, and a key needs the packet's consent. This already worked through the loader's defaults; it is now stated and tested. Job J017.
+- **`BNOX_GATEWAY_MODE`** (D065): every unit of a thing with `gateway.enable` (container units included) is told the mode in effect. Job J017.
+- **`bnox-validate`'s outbound check** (bghub-ec on bghubtest: bnox_email's `outlook.office365.com:993` failed although its tunnel worked): a granted destination is now checked for the tunnel and a TLS handshake (`openssl s_client -proxy`), not with an HTTPS request, so a non-HTTP TLS port passes. Job J017.
+
 ## v0.8.1 (2026-12-12)
 
 Proven on bghubtest through v0.8.1-rc.1, with bnox_email v0.1.0-rc.3 and bnox_mcp v0.3.0-rc.1. bghub stayed on v0.8.0. The switch had no failed units and restarted only `bnox-nats-auth` and `podman-bnox_mcp`. Both modes (`bhtest_mcp`, `js_mcp`) took `bnox_email.read` and `.draft` on their org and `"-"`, in the broker's permissions and in `BNOX_PEOPLE_GRANTS`. bnox_mcp went from 2 to 6 tools for each person. `bnox-validate` gave 85 passed, 2 failed and 1 skipped, as under v0.8.0. Both failures were already known: the :993 outbound check (J017) and a mail-only install's `as/bh_mcp`. No reboot was done. The final release is rc.1's code (252a39c).

@@ -12,7 +12,7 @@ git commit -am "myhost: myapp v0.2.0"
 nix run github:b-za/bnox#bnox-deploy -- me@myhost hosts/myhost/pins.json
 ```
 
-`bnox-deploy` pushes each pinned tag to `/srv/<name>` and the host repo's commit to `/srv/bnox-host.git` over SSH (no sudo: the user is in `bnox.pins.deployers`), then asks the host to deploy. For each thing whose release changed, the host runs `<name>-build`:
+`bnox-deploy` pushes each pinned tag to `/srv/<name>` and the host repo's commit to `/srv/bnox-host.git` over SSH (no sudo: the user is in `bnox.pins.deployers`), then asks the host to deploy. Since v0.8.2 (D067) it also copies each pinned commit's locked flake inputs into the host's store (`nix flake archive --to ssh-ng://<dest>`), so a thing may have private inputs (e.g. `git+ssh`) and the host still never fetches. The deployer's machine needs `nix` and read access to those inputs; flake sources are content-addressed, so the deployer need not be a trusted Nix user. For each thing whose release changed, the host runs `<name>-build`:
 
 1. checks the commit and refuses ("rebuild the host first") if it differs from the one the host was built with in `.bnox/`, in any `path` artifact, or in any file the manifest declares it reads (`manifestInputs`, D046);
 2. builds each container image (`images.<system>.<component>`) and each package artifact (`packages.<system>.<output>`, and the checks package) from the commit's git objects;

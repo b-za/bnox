@@ -65,6 +65,10 @@ let
   '';
 
   hostOf = d: builtins.head (lib.splitString ":" d);
+  # v0.8.2 (bghub-ec on bghubtest): a granted destination is checked for the
+  # tunnel and a TLS handshake only (CONNECT answered, handshake completes),
+  # so a non-HTTP port such as IMAP's 993 passes when it works
+  withPort = d: if lib.hasInfix ":" d then d else "${d}:443";
   outboundPart = ''
     echo "== outbound"
     ${lib.concatMapStrings (
@@ -75,7 +79,7 @@ let
       in
       lib.optionalString (port != null && a.user != null) ''
         ${lib.concatMapStrings (d: ''
-          if ${asUser a.user} curl -sS -o /dev/null --max-time 15 -x http://127.0.0.1:${toString port} https://${d}/ 2>/dev/null; then
+          if ${asUser a.user} timeout 15 openssl s_client -brief -verify_return_error -proxy 127.0.0.1:${toString port} -connect ${withPort d} -servername ${hostOf d} </dev/null >/dev/null 2>&1; then
             ok "${a.actor} reaches ${d} through its proxy"
           else
             bad "${a.actor} cannot reach ${d} through its proxy"
@@ -405,6 +409,7 @@ let
       pkgs.natscli
       pkgs.jq
       pkgs.curl
+      pkgs.openssl
       pkgs.util-linux
       pkgs.iproute2
       pkgs.gawk

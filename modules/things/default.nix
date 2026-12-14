@@ -211,6 +211,7 @@ let
             })
           );
           default = { };
+          description = "Callee host name -> contract range (or { range; offers; }). From .bnox; the host may set it per install, replacing the manifest's (bnox D064).";
         };
         # v0.7.0 (D057): the only host name the thing may have
         fixedName = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; };
@@ -314,7 +315,7 @@ let
         hostFileDirs = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; internal = true; };
         hostFiles = lib.mkOption { type = lib.types.attrsOf lib.types.path; default = { }; description = "Host: files under the folders the thing declares."; };
         gateway = {
-          mode = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; description = "From .bnox: the mode it acts in for people."; };
+          mode = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; description = "The mode it acts in for people. From .bnox; the host may set it per install (bnox D064). Units are told it as BNOX_GATEWAY_MODE (D065)."; };
           enable = lib.mkOption { type = lib.types.bool; default = false; description = "Host: place the people's keys the packet consents to (bnox D018)."; };
         };
         heldKeys = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; description = "Host: named mode keys the thing holds (consent in the packet's heldBy)."; };
