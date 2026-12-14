@@ -2,7 +2,15 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
-## v0.8.2 (unreleased)
+## v0.8.2 (2026-12-14)
+
+Proven on bghubtest through v0.8.2-rc.1 (bghub e7d57ca); bghub stayed on v0.8.1.
+- **Switch:** restarted only `podman-bnox_mcp-bnox_mcp`, which took `BNOX_GATEWAY_MODE=mcp`.
+- **Deploy:** the rc's `bnox-deploy` copied each thing's inputs and deployed bnox-render v0.1.0, whose private `bnox-chromium` input had failed under v0.8.1. `bnox_render-build` succeeded, and renders worked.
+- **Input copy:** that deploy found the inputs already in the store from an earlier check. That check had already used the same `nix flake archive` to copy the two missing paths into bghubtest's store as `bh`, an untrusted deployer.
+- **`bnox-validate`:** 89 passed, 1 failed and 1 skipped, before and after a reboot. bnox_email's `:993` now passes, and every refusal and direct-drop check still passes. The one failure is the known `as/bh_mcp` of a mail-only install.
+
+The final release is rc.1's code (ec80899).
 
 - **Private flake inputs** (D067; b-za/bnox#4, bnox-render's `bnox-chromium` on bghubtest): `bnox-deploy` now also copies each pinned commit's locked flake inputs, nested and private ones included, into the host's store (`nix flake archive --to ssh-ng://<dest>`). The host's build finds them by narHash and still never fetches from GitHub. The deployer needs `nix`, but not Nix trust: flake sources are content-addressed. Job J017.
 - **Per-install deps and gateway mode** (D064; bnox-mcp): the host may set `bnox.things.<name>.deps` and `.gateway.mode` per install, replacing the manifest's. Every check stays: a callee must be an enabled thing, its offers must be granted, and a key needs the packet's consent. This already worked through the loader's defaults; it is now stated and tested. Job J017.
