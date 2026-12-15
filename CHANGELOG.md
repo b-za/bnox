@@ -14,7 +14,14 @@ Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fi
 - **Resource limits mean the same on every component** (D068). Memory, tasks, CPU quota and the four new keys now reach a non-separate container component's unit, which ignored them before without a word (bnox-ui's update (b)). A container's processes stay in its unit's cgroup. A separate host-install part now gets its CPU quota too: it was dropped like the containers' was before v0.8.3. Job J020.
 - **Part-only keys on a non-separate component are refused** (D068): `network` (other than its default), `loopback`, `imageUid`, `capabilities` and `writable`. Each is named in the error. **Breaking** for a manifest that sets one of them on a non-separate component. None of the repos checked on 2026-12-15 did (bnox-agent, bnox-auth, bnox-hermes, bnox-render). Job J020.
 
-## v0.8.3 (unreleased)
+## v0.8.3 (2026-12-15)
+
+Proven on bghubtest through v0.8.3-rc.1 (bghub 07a8c92); bghub stayed on v0.8.2.
+- **The CPU quota:** bnox-render v0.2.0-rc.1's manifest declares none, so a host tighten of 200% was the only source. Its `render` part showed `CPUQuotaPerSecUSec=2s`, while a part without one shows `infinity`.
+- **Switch:** restarted only that part.
+- **`bnox-validate`:** 89 passed, 1 failed and 1 skipped, unchanged (the known `as/bh_mcp`). The same after a reboot, and renders still worked.
+
+The release is rc.1's commit (c8cdd6b), tagged as it is: by then main already carried v0.9.0's work.
 
 - **A container part's CPU quota** (b-za/bnox#1, bnox-ui's update (a)): a separate container part's `hardening.cpuQuotaPercent` and its host `tighten` were accepted but never set. The part's unit now gets `CPUQuota=` from the lower of the two, as host-install units already did. Job J019.
 
