@@ -2,7 +2,15 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
-## v0.9.0 (unreleased)
+## v0.9.0 (2026-12-15)
+
+Proven on bghubtest through v0.9.0-rc.1 (bghub ed70015); bghub stayed on v0.8.2.
+- **The breaking refusal:** it refused nothing on either host. Evaluated against the rc, 0 of bghub's 168 services and 0 of bghubtest's 112 changed (limits and whole definitions compared).
+- **Switch:** with host tightens of all five keys on bnox_render's `render` part, it restarted only that part.
+- **The values:** the unit showed `MemoryHigh=805306368`, `MemorySwapMax=0`, `OOMScoreAdjust=1000`, `CPUWeight=20` and `CPUQuotaPerSecUSec=2s`. The container's own process ran with `oom_score_adj` 1000, and the cgroup had `memory.high` 805306368 and `memory.swap.max` 0.
+- **`bnox-validate`:** 89 passed, 1 failed and 1 skipped, unchanged (the known `as/bh_mcp`). The same after a reboot, and renders still worked.
+
+The final release is rc.1's code (1b8c2cf).
 
 - **More resource keys** (D068; b-za/bnox#1, bnox-render's headless browser). A component's `hardening`, and the host's `tighten`, take four more keys:
   - `memoryHighMiB` (`MemoryHigh=`, a soft limit);
