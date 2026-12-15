@@ -8,23 +8,19 @@
 
 **Current session:** none
 
-**Latest session:** [[261207174339-AJV3|bnox v0.7.x: fixes from installs on bghubtest]]
+**Latest session:** [[261215123623-3HK9|bnox v0.8.1–v0.9.0: answers to other repos, fixes from bghubtest, issues #1 and #4]]
 
 **Open jobs:**
 
-- [[261215102107-NKT4|bnox v0.8.3: a container part's CPU quota is applied]] — `open`
-- [[261215102107-X1FX|bnox v0.9.0: soft memory, swap, OOM score and CPU weight; resource limits on non-separate containers (D068)]] — `open`
+- none
 
-**Handover** (from [[261207174339-AJV3|bnox v0.7.x: fixes from installs on bghubtest]]):
+**Handover** (from [[261215123623-3HK9|bnox v0.8.1–v0.9.0: answers to other repos, fixes from bghubtest, issues #1 and #4]]):
 
-Agreed with bza (2026-12-10).
-
-1. **v0.8.x fixes from installs:** take what installs on bghub find (reported through bghub's session) into v0.8.x by [[261208015128-D4EP|J015]]'s route: a fix with an evaluation expectation, shellcheck, both `testSystems` built on bghub2, bza's OK, tag, switch, `bnox-validate`, reboot. Still unproven on a host:
-   - the bnox-backup actor ([[261209042735-6FNJ|D062]]), until bnox_backup installs;
-   - named ports ([[261209044818-F4YI|D063]]), until bnox-agent installs;
-   - parts' `reads` homes.
-2. **Keep the parts list current** ([[261209041837-U78W|U78W]], [[261209041837-OSFB|D061]]) from what other sessions report.
-3. **Answer other repos' questions with information** (bnox-email, bnox-backup, bnox-agent, …) when they come.
+1. **Answer other repos' questions with information** (bnox-mcp, bnox-email, bnox-ui, bnox-backup, bnox-agent, bghub-ec, …), and put any change request to bza as a decision before building. For releases, follow [[261211020451-5VZ4|J017]]'s route: build on bghubtest from a `nix flake archive` copy, bza's OK, tag an rc, bghub-ec proves it on bghubtest, then the final tag.
+2. **Prove what's still unproven, as installs come.** The bnox-backup actor ([[261209042735-6FNJ|D062]]) when bnox_backup installs. Named ports ([[261209044818-F4YI|D063]]) when bnox-agent installs. bnox-deploy's input copy ([[261214133849-JVPU|D067]]) at the next first deploy of a thing with private inputs (e.g. bghub-ui).
+3. **Semver:** bza to say whether a minor that refuses a manifest key matches the CHANGELOG's "major = breaking", or whether the rule should change (raised 2026-12-15).
+4. **Low priority, when bza takes them up:** the watchdog ([[261212051704-3C02|3C02]], b-za/bnox#2) and the batch part ([[261215102108-X3E4|X3E4]]).
+5. **Keep the parts list current** ([[261209041837-U78W|U78W]]) from what other sessions report.
 
 ## Orientation
 
