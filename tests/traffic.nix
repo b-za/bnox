@@ -89,6 +89,20 @@ let
   good = (host { }).config;
   # v0.8.3 (b-za/bnox#1): the host tightens a container part's CPU quota
   cpuTight = (host { bnox.things.pod.components.worker.tighten.cpuQuotaPercent = 50; }).config;
+  # v0.9.0 (D068): the stricter value wins; part-only keys on a non-separate
+  # component are refused; the OOM score is never lowered below 0
+  limitTight = (host {
+    bnox.things.pod.components.worker.tighten = { oomScoreAdjust = 1000; cpuWeight = 20; memoryHighMiB = 512; };
+  }).config;
+  limitLoose = (host {
+    bnox.things.pod.components.worker.tighten = { oomScoreAdjust = 100; memorySwapMaxMiB = 64; };
+  }).config;
+  partOnlyBad = (host {
+    bnox.things.box.components.main.partHardening = lib.mkForce { loopback = [ "nats" ]; imageUid = 1000; };
+  }).config;
+  oomNegative = builtins.tryEval (builtins.deepSeq
+    (host { bnox.things.pod.components.worker.tighten.oomScoreAdjust = -500; }).config.systemd.services."podman-pod-worker-alice".serviceConfig.OOMScoreAdjust
+    true);
   fx2 = (host { bnox.fixtures.sandbox-probe.enable = true; }).config;
   web = good.virtualisation.oci-containers.containers.decl-web // { serviceConfig = good.systemd.services.podman-decl-web.serviceConfig; };
   job = good.systemd.services.decl-job;
@@ -314,6 +328,22 @@ let
     "container part: its declared CPU quota (v0.8.3)" = aliceSvc.serviceConfig.CPUQuota == "150%";
     "container part: the host may tighten its CPU quota (v0.8.3)" =
       cpuTight.systemd.services."podman-pod-worker-alice".serviceConfig.CPUQuota == "50%";
+    "limits: a non-separate container's unit gets its limits (D068)" =
+      box.serviceConfig.MemoryMax == "512M" && box.serviceConfig.MemoryHigh == "384M" && box.serviceConfig.CPUWeight == "50";
+    "limits: a container part's swap and OOM score (D068)" =
+      aliceSvc.serviceConfig.MemorySwapMax == "0M" && aliceSvc.serviceConfig.OOMScoreAdjust == "500";
+    "limits: a host-install part's CPU quota (D068)" =
+      good.systemd.services.twina-sandbox.serviceConfig.CPUQuota == "80%";
+    "limits: the host tightens; the stricter value wins (D068)" =
+      let a = limitTight.systemd.services."podman-pod-worker-alice".serviceConfig; in
+      a.OOMScoreAdjust == "1000" && a.CPUWeight == "20" && a.MemoryHigh == "512M" && a.MemorySwapMax == "0M";
+    "limits: a looser host value changes nothing (D068)" =
+      let a = limitLoose.systemd.services."podman-pod-worker-alice".serviceConfig; in
+      a.OOMScoreAdjust == "500" && a.MemorySwapMax == "0M";
+    "limits: part-only keys on a non-separate component are refused (D068)" =
+      anyErr partOnlyBad "\"box.main\" is not separate, so hardening.loopback means nothing"
+      && anyErr partOnlyBad "\"box.main\" is not separate, so hardening.imageUid means nothing";
+    "limits: an OOM score below 0 is refused (D068)" = !oomNegative.success;
     "container part: the host may tighten network to none" = has alice.extraOptions "--network=none";
     "container part: its own runtime dir" = aliceSvc.environment.XDG_RUNTIME_DIR == "/run/bnox/rootless/pod-alice";
     "container part: an actor of its own for outbound" = has (actor "alice").granted "api.anthropic.com:443" && alice.environment.HTTPS_PROXY == "http://10.0.2.2:${toString out.ports.alice}";

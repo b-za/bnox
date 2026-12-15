@@ -19,7 +19,7 @@ bnox.things.<name>.rootless = false;   # default true; the host's setting, not t
 
 ## Separate container parts
 
-A component marked `separate` may be a container. Each instance gets its own user (`<thing>-<part>`, or `<thing>-<instance>` per instance), runs rootless, is its own actor (seed slot `nats_seed_<actor>`), has its home mounted at the same path, and is told `BNOX_THING`, `BNOX_PART`, `BNOX_INSTANCE`, `BNOX_HOME` and its NATS actor variables. Its `hardening` (network `localhost`|`none`, `memoryMaxMiB`, `tasksMax`) applies; the host may only tighten. Capabilities are refused for container parts. Host-install parts: [broker.md](./broker.md).
+A component marked `separate` may be a container. Each instance gets its own user (`<thing>-<part>`, or `<thing>-<instance>` per instance), runs rootless, is its own actor (seed slot `nats_seed_<actor>`), has its home mounted at the same path, and is told `BNOX_THING`, `BNOX_PART`, `BNOX_INSTANCE`, `BNOX_HOME` and its NATS actor variables. Its `hardening` applies, and the host may only tighten. That means network `localhost`|`none` and the resource limits: `memoryMaxMiB`, `tasksMax`, `cpuQuotaPercent` (since v0.8.3), and since v0.9.0 (D068) `memoryHighMiB`, `memorySwapMaxMiB`, `oomScoreAdjust` (0–1000, raise only) and `cpuWeight`. Capabilities are refused for container parts. Host-install parts: [broker.md](./broker.md).
 
 v0.5.1 (bnox D010), for a sandbox:
 

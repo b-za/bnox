@@ -2,6 +2,18 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
+## v0.9.0 (unreleased)
+
+- **More resource keys** (D068; b-za/bnox#1, bnox-render's headless browser). A component's `hardening`, and the host's `tighten`, take four more keys:
+  - `memoryHighMiB` (`MemoryHigh=`, a soft limit);
+  - `memorySwapMaxMiB` (`MemorySwapMax=`, 0 for no swap);
+  - `oomScoreAdjust` (`OOMScoreAdjust=`, 0–1000 only, so a thing can be killed first but never protected);
+  - `cpuWeight` (`CPUWeight=`, 1–10000).
+
+  The stricter value wins: the lower one, or the higher OOM score. Job J020.
+- **Resource limits mean the same on every component** (D068). Memory, tasks, CPU quota and the four new keys now reach a non-separate container component's unit, which ignored them before without a word (bnox-ui's update (b)). A container's processes stay in its unit's cgroup. A separate host-install part now gets its CPU quota too: it was dropped like the containers' was before v0.8.3. Job J020.
+- **Part-only keys on a non-separate component are refused** (D068): `network` (other than its default), `loopback`, `imageUid`, `capabilities` and `writable`. Each is named in the error. **Breaking** for a manifest that sets one of them on a non-separate component. None of the repos checked on 2026-12-15 did (bnox-agent, bnox-auth, bnox-hermes, bnox-render). Job J020.
+
 ## v0.8.3 (unreleased)
 
 - **A container part's CPU quota** (b-za/bnox#1, bnox-ui's update (a)): a separate container part's `hardening.cpuQuotaPercent` and its host `tighten` were accepted but never set. The part's unit now gets `CPUQuota=` from the lower of the two, as host-install units already did. Job J019.

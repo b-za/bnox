@@ -20,6 +20,7 @@
 #   bnox.things.<t>.heldKeys = [ "bh_proxy" ]; named mode keys for an agent (consent in the packet)
 { lib, config, pkgs, ... }:
 let
+  hardening = import ./hardening.nix { inherit lib; };
   things = lib.filterAttrs (_: t: t.enable) config.bnox.things;
   idc = config.bnox.identity.computed;
   homeOf = n: "/var/lib/${n}";
@@ -147,12 +148,6 @@ let
           u:
           let
             sw = u.c.hostInstall;
-            h = u.c.partHardening;
-            tg = u.c.tighten;
-            minOpt = a: b: if a == null then b else if b == null then a else lib.min a b;
-            cpu = minOpt h.cpuQuotaPercent tg.cpuQuotaPercent;
-            mem = minOpt h.memoryMaxMiB tg.memoryMaxMiB;
-            tasks = minOpt h.tasksMax tg.tasksMax;
           in
           lib.nameValuePair u.service (
             {
@@ -170,9 +165,8 @@ let
               serviceConfig =
                 lib.optionalAttrs (keys != [ ]) { LoadCredential = map (k: "${cred k}:/var/lib/bnox/nats/${k}.seed") keys; }
                 // lib.optionalAttrs sw.unixSockets { RestrictAddressFamilies = lib.mkForce "AF_UNIX AF_INET AF_INET6"; }
-                // lib.optionalAttrs (!u.container && cpu != null) { CPUQuota = "${toString cpu}%"; }
-                // lib.optionalAttrs (!u.container && mem != null) { MemoryMax = "${toString mem}M"; }
-                // lib.optionalAttrs (!u.container && tasks != null) { TasksMax = toString tasks; };
+                # v0.9.0 (D068): containers too; their processes stay in the unit's cgroup
+                // hardening.limits u.c.partHardening u.c.tighten;
             }
             # kept but stopped (D033): units.nix keeps every unit of it unwanted
           )

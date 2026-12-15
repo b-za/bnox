@@ -1,5 +1,33 @@
 { lib }:
+let
+  minOpt = a: b: if a == null then b else if b == null then a else lib.min a b;
+  maxOpt = a: b: if a == null then b else if b == null then a else lib.max a b;
+in
 {
+  # v0.9.0 (bnox D068): a component's resource limits, the same on every kind
+  # of unit. h: its declared hardening; t: the host's tighten. The stricter
+  # value wins (the lower one, the higher OOM score).
+  limits =
+    h: t:
+    let
+      v = {
+        mem = minOpt h.memoryMaxMiB t.memoryMaxMiB;
+        tasks = minOpt h.tasksMax t.tasksMax;
+        cpu = minOpt h.cpuQuotaPercent t.cpuQuotaPercent;
+        high = minOpt h.memoryHighMiB t.memoryHighMiB;
+        swap = minOpt h.memorySwapMaxMiB t.memorySwapMaxMiB;
+        oom = maxOpt h.oomScoreAdjust t.oomScoreAdjust;
+        weight = minOpt h.cpuWeight t.cpuWeight;
+      };
+    in
+    lib.optionalAttrs (v.mem != null) { MemoryMax = "${toString v.mem}M"; }
+    // lib.optionalAttrs (v.tasks != null) { TasksMax = toString v.tasks; }
+    // lib.optionalAttrs (v.cpu != null) { CPUQuota = "${toString v.cpu}%"; }
+    // lib.optionalAttrs (v.high != null) { MemoryHigh = "${toString v.high}M"; }
+    // lib.optionalAttrs (v.swap != null) { MemorySwapMax = "${toString v.swap}M"; }
+    // lib.optionalAttrs (v.oom != null) { OOMScoreAdjust = toString v.oom; }
+    // lib.optionalAttrs (v.weight != null) { CPUWeight = toString v.weight; };
+
   bundle =
     { writablePaths, ipAddressAllow ? [ ] }:
     {

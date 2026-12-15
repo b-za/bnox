@@ -24,7 +24,6 @@ let
     lib.filterAttrs (_: t: t.enable) config.bnox.things
   );
 
-  minOpt = a: b: if a == null then b else if b == null then a else lib.min a b;
 
   # every separate part instance
   instancesOf =
@@ -122,6 +121,19 @@ let
             "bnox: \"${thing.name}.${compName}\" lists instances but is not per-instance"
           ++ lib.optional (comp.perInstance && !comp.separate)
             "bnox: \"${thing.name}.${compName}\" is per-instance but not separate"
+          # v0.9.0 (D068): part-only keys mean nothing without a part's own
+          # user and network ("localhost", network's default, cannot be told
+          # apart from leaving it out)
+          ++ map (k: "bnox: \"${thing.name}.${compName}\" is not separate, so hardening.${k} means nothing; make it a separate part or drop the key (bnox D068)") (
+            lib.optionals (!comp.separate) (
+              let h = comp.partHardening; in
+              lib.optional (h.network != "localhost") "network"
+              ++ lib.optional (h.loopback != null) "loopback"
+              ++ lib.optional (h.imageUid != null) "imageUid"
+              ++ lib.optional (h.capabilities != [ ]) "capabilities"
+              ++ lib.optional (h.writable != [ ]) "writable"
+            )
+          )
           ++ map (
             r: "bnox: \"${thing.name}.${compName}\" reads \"${r.part}\", which is no separate part of ${thing.name}"
           ) (builtins.filter (r: !((thing.components.${r.part} or { separate = false; }).separate)) comp.reads)
@@ -138,8 +150,6 @@ let
       h = p.comp.partHardening;
       t = p.comp.tighten;
       net = if t.network == "none" then "none" else h.network;
-      mem = minOpt h.memoryMaxMiB t.memoryMaxMiB;
-      tasks = minOpt h.tasksMax t.tasksMax;
       caps = lib.concatStringsSep " " h.capabilities;
       slotFiles = map (s: "-/var/lib/bnox/secrets/${p.thing}/${s}") p.slots
         ++ lib.optional p.nats "/var/lib/bnox/secrets/${p.thing}/nats_seed_${p.actor}";
@@ -169,8 +179,8 @@ let
         RestrictAddressFamilies = if net == "none" then "AF_UNIX" else "AF_UNIX AF_INET AF_INET6";
       }
       // lib.optionalAttrs (p.decl.readOnly != [ ]) { ReadOnlyPaths = p.decl.readOnly; }
-      // lib.optionalAttrs (mem != null) { MemoryMax = "${toString mem}M"; }
-      // lib.optionalAttrs (tasks != null) { TasksMax = toString tasks; };
+      # v0.9.0 (D068): every resource limit (the CPU quota was dropped here before)
+      // hardening.limits h t;
     };
 
   slotPairs = lib.concatMap (

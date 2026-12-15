@@ -127,6 +127,12 @@ let
               memoryMaxMiB = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; };
               tasksMax = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; };
               cpuQuotaPercent = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; };
+              # v0.9.0 (D068): a soft memory limit, swap (0 for none), the OOM
+              # score (raise only: 0-1000), CPU weight
+              memoryHighMiB = lib.mkOption { type = lib.types.nullOr lib.types.ints.unsigned; default = null; };
+              memorySwapMaxMiB = lib.mkOption { type = lib.types.nullOr lib.types.ints.unsigned; default = null; };
+              oomScoreAdjust = lib.mkOption { type = lib.types.nullOr (lib.types.ints.between 0 1000); default = null; description = "OOMScoreAdjust: only raised (0-1000), so a thing can never protect itself."; };
+              cpuWeight = lib.mkOption { type = lib.types.nullOr (lib.types.ints.between 1 10000); default = null; description = "CPUWeight (1-10000; systemd's default is 100)."; };
               network = lib.mkOption { type = lib.types.enum [ "localhost" "none" ]; default = "localhost"; };
               # v0.5.1 (D010 point 1): the loopback ports the part reaches
               # ("nats" for the broker); null = every loopback port (v0.5.0)
@@ -153,11 +159,17 @@ let
               memoryMaxMiB = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; };
               tasksMax = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; };
               cpuQuotaPercent = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; };
+              # v0.9.0 (D068): a soft memory limit, swap (0 for none), the OOM
+              # score (raise only: 0-1000), CPU weight
+              memoryHighMiB = lib.mkOption { type = lib.types.nullOr lib.types.ints.unsigned; default = null; };
+              memorySwapMaxMiB = lib.mkOption { type = lib.types.nullOr lib.types.ints.unsigned; default = null; };
+              oomScoreAdjust = lib.mkOption { type = lib.types.nullOr (lib.types.ints.between 0 1000); default = null; description = "OOMScoreAdjust: only raised (0-1000), so a thing can never protect itself."; };
+              cpuWeight = lib.mkOption { type = lib.types.nullOr (lib.types.ints.between 1 10000); default = null; description = "CPUWeight (1-10000; systemd's default is 100)."; };
               network = lib.mkOption { type = lib.types.nullOr (lib.types.enum [ "none" ]); default = null; };
             };
           };
           default = { };
-          description = "Host: tighter limits for a separate part (never looser).";
+          description = "Host: tighter limits for a component (never looser; the stricter value wins, D068).";
         };
         reads = lib.mkOption {
           type = lib.types.listOf (lib.types.submodule {

@@ -87,11 +87,13 @@ ports = [ "front" "admin" ];      # .bnox/thing.nix
   package = "front";                # host-install: run a pinned package (D038)
   site = "public";                  # static-site: the artifact it serves (D020)
   hostInstall = { loginShell = true; nixLd = true; unixSockets = true; };   # host-install (D033)
-  hardening = { memoryMaxMiB = 1500; cpuQuotaPercent = 100; tasksMax = 64; };   # host-install units and separate container parts (CPU quota on containers since v0.8.3)
+  hardening = { memoryMaxMiB = 1500; cpuQuotaPercent = 100; tasksMax = 64; };   # resource limits, on every component
+  hardening = { memoryHighMiB = 300; memorySwapMaxMiB = 0; oomScoreAdjust = 1000; cpuWeight = 20; };   # v0.9.0 (D068)
   env, state, tmp, shared, secrets, outbound;       # as in thing.nix, for this component
 
   # a separate part: its own user, actor and hardening
   separate = true;
+  hardening = { network = "none"; loopback = [ "nats" ]; imageUid = 1000; writable = [ "cache" ]; };   # part-only keys: refused on a non-separate component (D068)
   perInstance = true;               # one per host-listed instance
   actorType = "agent";
   own.publish = [ … ];              # cells in its thing's space
@@ -114,7 +116,7 @@ A separate part gets the slots its own file declares and its own seed, never its
 | `bnox.things.<t>.gateway.enable` | places the people's keys the packet consents to (D018) |
 | `bnox.things.<t>.deps`, `.gateway.mode` | per install, replacing the manifest's (D064) |
 | `bnox.things.<t>.heldKeys = [ "bh_proxy" ]` | named mode keys for an agent, with the packet's consent |
-| `bnox.things.<t>.components.<c>.instances` / `.tighten` | a part's instances; tighter limits, never looser |
+| `bnox.things.<t>.components.<c>.instances` / `.tighten` | a part's instances; tighter limits for any component, never looser (the stricter value wins) |
 | `bnox.shared.folders.<f> = { org; }` / `bnox.shared.grants` | shared folders: traffic.md |
 | `bnox.things.<t>.portPins.<name> = <port>` | a fixed number for a named port (v0.8.0, D063) |
 
