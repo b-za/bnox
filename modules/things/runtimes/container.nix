@@ -37,6 +37,7 @@ let
         network = "localhost";
         memoryMaxMiB = null;
         tasksMax = null;
+        cpuQuotaPercent = null;
         imageUid = null;
         decl = bnoxDeclared.unit {
           thing = thing.name;
@@ -87,6 +88,8 @@ let
             network = if t.network == "none" then "none" else h.network;
             memoryMaxMiB = minOpt h.memoryMaxMiB t.memoryMaxMiB;
             tasksMax = minOpt h.tasksMax t.tasksMax;
+            # v0.8.3 (b-za/bnox#1): the part's CPU quota, as host-install units
+            cpuQuotaPercent = minOpt h.cpuQuotaPercent t.cpuQuotaPercent;
             # v0.5.1 (D010 point 2): the image's user becomes the part's user
             inherit (h) imageUid;
             decl = bnoxDeclared.unit {
@@ -252,7 +255,8 @@ let
                 LoadCredential = map (slot: "${slot}:${slotPath comp slot}") comp.allSlots;
               }
               // lib.optionalAttrs (comp.memoryMaxMiB != null) { MemoryMax = "${toString comp.memoryMaxMiB}M"; }
-              // lib.optionalAttrs (comp.tasksMax != null) { TasksMax = toString comp.tasksMax; };
+              // lib.optionalAttrs (comp.tasksMax != null) { TasksMax = toString comp.tasksMax; }
+              // lib.optionalAttrs (comp.cpuQuotaPercent != null) { CPUQuota = "${toString comp.cpuQuotaPercent}%"; };
           }
         else
           {

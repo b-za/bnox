@@ -87,6 +87,8 @@ let
     };
 
   good = (host { }).config;
+  # v0.8.3 (b-za/bnox#1): the host tightens a container part's CPU quota
+  cpuTight = (host { bnox.things.pod.components.worker.tighten.cpuQuotaPercent = 50; }).config;
   fx2 = (host { bnox.fixtures.sandbox-probe.enable = true; }).config;
   web = good.virtualisation.oci-containers.containers.decl-web // { serviceConfig = good.systemd.services.podman-decl-web.serviceConfig; };
   job = good.systemd.services.decl-job;
@@ -309,6 +311,9 @@ let
     # v0.6.0 (D041): a part gets its own slots, not the thing's
     "container part: not the thing's slots" = !(has aliceSvc.serviceConfig.LoadCredential "token:/var/lib/bnox/secrets/pod/token");
     "container part: its declared memory and task caps" = aliceSvc.serviceConfig.MemoryMax == "1024M" && aliceSvc.serviceConfig.TasksMax == "128";
+    "container part: its declared CPU quota (v0.8.3)" = aliceSvc.serviceConfig.CPUQuota == "150%";
+    "container part: the host may tighten its CPU quota (v0.8.3)" =
+      cpuTight.systemd.services."podman-pod-worker-alice".serviceConfig.CPUQuota == "50%";
     "container part: the host may tighten network to none" = has alice.extraOptions "--network=none";
     "container part: its own runtime dir" = aliceSvc.environment.XDG_RUNTIME_DIR == "/run/bnox/rootless/pod-alice";
     "container part: an actor of its own for outbound" = has (actor "alice").granted "api.anthropic.com:443" && alice.environment.HTTPS_PROXY == "http://10.0.2.2:${toString out.ports.alice}";

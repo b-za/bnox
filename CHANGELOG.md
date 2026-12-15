@@ -2,6 +2,10 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (semver meaning: patch = fixes, minor = feature batch, major = breaking). Earlier versions are the folders under `versions/`.
 
+## v0.8.3 (unreleased)
+
+- **A container part's CPU quota** (b-za/bnox#1, bnox-ui's update (a)): a separate container part's `hardening.cpuQuotaPercent` and its host `tighten` were accepted but never set. The part's unit now gets `CPUQuota=` from the lower of the two, as host-install units already did. Job J019.
+
 ## v0.8.2 (2026-12-14)
 
 Proven on bghubtest through v0.8.2-rc.1 (bghub e7d57ca); bghub stayed on v0.8.1.

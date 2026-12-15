@@ -87,7 +87,7 @@ ports = [ "front" "admin" ];      # .bnox/thing.nix
   package = "front";                # host-install: run a pinned package (D038)
   site = "public";                  # static-site: the artifact it serves (D020)
   hostInstall = { loginShell = true; nixLd = true; unixSockets = true; };   # host-install (D033)
-  hardening = { memoryMaxMiB = 1500; cpuQuotaPercent = 100; tasksMax = 64; };
+  hardening = { memoryMaxMiB = 1500; cpuQuotaPercent = 100; tasksMax = 64; };   # host-install units and separate container parts (CPU quota on containers since v0.8.3)
   env, state, tmp, shared, secrets, outbound;       # as in thing.nix, for this component
 
   # a separate part: its own user, actor and hardening

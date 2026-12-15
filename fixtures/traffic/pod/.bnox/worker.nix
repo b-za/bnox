@@ -5,5 +5,5 @@
   perInstance = true;
   actorType = "agent";
   outbound = [ "api.anthropic.com" ];
-  hardening = { network = "localhost"; memoryMaxMiB = 1024; tasksMax = 128; };
+  hardening = { network = "localhost"; memoryMaxMiB = 1024; tasksMax = 128; cpuQuotaPercent = 150; };
 }
