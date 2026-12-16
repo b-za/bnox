@@ -97,7 +97,7 @@ bnox sets `max_file_store` to `storeMax`, and checks that every on-disk stream's
 
 ```nix
 bnox.nats.backup = {
-  reader = "bnox_backup";                    # the thing whose units get its key
+  reader = "bnox_backup";                    # the thing whose units get its key, or "host"
   owners = [ "bnox_graph" "bnox_id" ];       # every stream and bucket of these owners
   streams = [ "bnox_wa-event-inbound" ];     # single streams
   buckets = [ "bnox_media-files" ];          # single buckets (<owner>-<bucket>)
@@ -105,6 +105,16 @@ bnox.nats.backup = {
 ```
 
 `bnox-backup` is a host actor, above orgs: a snapshot copies a stream's files and cannot be split by org. On each listed stream and bucket (`KV_<bucket>`) it may read the stream's info, list and read its consumers, snapshot it and acknowledge the snapshot's chunks (`$JS.SNAPSHOT.ACK.<stream>.>`, which `ops` lacks: G165's "408 No Flow Response"). It may also list stream names. It may not create, change, delete or restore anything. Its key reaches only the reader's components, in the slot `nats_seed_bnox-backup` as `BNOX_BACKUP_SEED` (beside the thing's own `NATS_SEED`), with `BNOX_BACKUP_ACTOR`, `BNOX_BACKUP_INBOX` and `BNOX_BACKUP_STREAMS` (JSON). An unknown reader, owner, stream or bucket is refused.
+
+**By hand, without a reader** (v0.9.2, D087). `reader = "host"` makes the same actor with the same permissions, but no thing gets its key: the seed stays in `/var/lib/bnox/nats/bnox-backup.seed`, root-only. A root shell then takes snapshots of the listed streams by hand:
+
+```bash
+sudo -i
+nats --nkey /var/lib/bnox/nats/bnox-backup.seed --inbox-prefix <root>.inbox.bnox-backup \
+  stream backup <stream> <folder>
+```
+
+Anything else (a stream not listed, a create, change or delete) is refused. `bnox-validate`'s backup checks are the same for either kind of reader.
 
 **Restore is by hand, as `ops`.** `ops` may publish restore chunks (`$JS.SNAPSHOT.RESTORE.>`). The stream must not exist, so a restore is:
 

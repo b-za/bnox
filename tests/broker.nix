@@ -83,6 +83,10 @@ let
   backupBad = (host {
     bnox.nats.backup = lib.mkForce { reader = "nope"; owners = [ "ghost" ]; streams = [ "x-event-main" ]; buckets = [ "y-z" ]; };
   }).config;
+  # v0.9.2 (D087, J023): the backup actor with no reader, its key root-only
+  hostReader = (host {
+    bnox.nats.backup = lib.mkForce { reader = "host"; owners = [ "shop" ]; streams = [ ]; buckets = [ ]; };
+  }).config;
   bad = (host {
     bnox.things.rogue = { enable = true; fixture = true; source = "${fx}/rogue"; components.main = { }; };
     bnox.nats.actors.shop = { }; # a host service with a thing's name
@@ -378,6 +382,22 @@ let
     "backup: an unknown reader, owner, stream or bucket is refused" =
       anyMsg backupBad "reader: \"nope\" is no enabled thing" && anyMsg backupBad "owners: \"ghost\" owns no stream"
       && anyMsg backupBad "streams: \"x-event-main\" is no stream" && anyMsg backupBad "buckets: \"y-z\" is no bucket";
+    # v0.9.2 (D087, J023): reader = "host"
+    "backup: reader host makes the actor, gives no thing its key" =
+      let
+        hids = hostReader.bnox.nats.computed.identities;
+        svcs = builtins.attrValues hostReader.systemd.services;
+        envFiles = lib.concatMap (s: lib.toList (s.serviceConfig.EnvironmentFile or [ ])) svcs;
+      in
+      bnoxErrors hostReader == [ ]
+      && hids ? bnox-backup && hids.bnox-backup.readers == null
+      && has hids.bnox-backup.publish "$JS.API.STREAM.SNAPSHOT.shop-event-main"
+      && hids.bnox-backup.subscribe == [ "test.inbox.bnox-backup.>" ]
+      && !(lib.hasInfix "nats_seed_bnox-backup" hostReader.systemd.services.bnox-nats-keygen.script)
+      && !(lib.any (f: lib.hasInfix "nats_seed_bnox-backup" f) envFiles)
+      && !(lib.any (s: (s.environment or { }) ? BNOX_BACKUP_SEED || (s.environment or { }) ? BNOX_BACKUP_STREAMS) svcs)
+      && lib.hasInfix "== backup" hostReader.bnox.validate.text
+      && lib.hasInfix "STREAM.SNAPSHOT.shop-event-main" hostReader.bnox.validate.text;
     "attention: a timer and its actor" = good.systemd.timers ? "bnox-store-attention" && has ids.bnox-store.publish "test.event.bnox-store.-.host.attention.>";
     "reload: users and permissions reload the broker" =
       lib.hasInfix "systemctl reload nats.service" good.systemd.services.bnox-nats-auth.script

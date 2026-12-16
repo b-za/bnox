@@ -2,6 +2,10 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fixes, minor = a feature batch that may break, marked **Breaking**; from v1.0.0 strict semver, major = breaking; bnox D085). Earlier versions are the folders under `versions/`.
 
+## v0.9.2 (unreleased)
+
+- **`bnox.nats.backup.reader = "host"`** (D087, for bghub's Phase 0 by hand): makes the `bnox-backup` actor with the same permissions, but gives no thing its key. The seed stays root-only in `/var/lib/bnox/nats`; the manual (`broker.md`) shows a snapshot by hand with natscli. Job J023.
+
 ## v0.9.1 (2026-12-16)
 
 Proven on bghubtest through v0.9.1-rc.1 (bghub SP26): identical toplevel, validate 92/1/1 (the known D051). The final was tagged with `--commit` on the rc's commit.
