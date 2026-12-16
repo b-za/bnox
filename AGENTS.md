@@ -6,7 +6,7 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** [[261216095545-SJ4K|bnox-backup's issues #3, #7 and #2: rulings; the stream router design]]
+**Current session:** none
 
 **Latest session:** [[261216095545-SJ4K|bnox-backup's issues #3, #7 and #2: rulings; the stream router design]]
 
@@ -15,13 +15,15 @@
 - [[261216193223-EWYU|J021]] — `open`
 - [[261216202927-9HOV|J023]] — `open`
 
-**Handover** (from [[261215123623-3HK9|bnox v0.8.1–v0.9.0: answers to other repos, fixes from bghubtest, issues #1 and #4]]):
+**Handover** (from [[261216095545-SJ4K|bnox-backup's issues #3, #7 and #2: rulings; the stream router design]]):
 
-1. **Answer other repos' questions with information** (bnox-mcp, bnox-email, bnox-ui, bnox-backup, bnox-agent, bghub-ec, …), and put any change request to bza as a decision before building. For releases, follow [[261211020451-5VZ4|J017]]'s route: build on bghubtest from a `nix flake archive` copy, bza's OK, tag an rc, bghub-ec proves it on bghubtest, then the final tag.
-2. **Prove what's still unproven, as installs come.** The bnox-backup actor ([[261209042735-6FNJ|D062]]) when bnox_backup installs. Named ports ([[261209044818-F4YI|D063]]) when bnox-agent installs. bnox-deploy's input copy ([[261214133849-JVPU|D067]]) at the next first deploy of a thing with private inputs (e.g. bghub-ui).
-3. **Semver:** bza to say whether a minor that refuses a manifest key matches the CHANGELOG's "major = breaking", or whether the rule should change (raised 2026-12-15).
-4. **Low priority, when bza takes them up:** the watchdog ([[261212051704-3C02|3C02]], b-za/bnox#2) and the batch part ([[261215102108-X3E4|X3E4]]).
-5. **Keep the parts list current** ([[261209041837-U78W|U78W]]) from what other sessions report.
+1. **Start [[261216202927-9HOV|J023]] (v0.9.2, `bnox.nats.backup.reader = "host"`)** when bza says. Build, then copy to bghubtest with `nix flake archive` and build both testSystems, checks and tools there. With bza's OK, tag the rc. Ask bghub's agent (b-za/bghub#3 or a message) to prove it: a snapshot by hand as `bnox-backup`, create and delete refused. Then the final. bghub then runs Phase 0 (its job 80XG; the GCS upload is bza and bghub's).
+2. **Round 1 in the thing repos** (D087, [[261216204015-0O8C|D090]]): when bza has closed the other sessions, check ListAgents per repo; where an agent runs, ask bza first. Otherwise launch sub-agents for each thing's release that reads `BNOX_STREAMS`. The issues are listed in this note's "Cross-repo work". Rework the three `host-map` branches (bnox-graph, bnox-wa, bnox-id) for [[261216154418-BPNI|D083]]. bnox-media's v0.5.0-rc.1 is already proved. Each rc goes to bghub to prove and pin.
+3. **Build [[261216193223-EWYU|J021]] (v0.10.0, spec [[261216102033-2737|2737]]).** Its rc is proved on bghubtest with a snapshot copy of bghub's streams ([[261216195311-QPI6|D086]]). On bghub: round-1 releases pinned, a fresh checked off-host snapshot, then the cut-over.
+4. **bnox-backup Phase 1** (its job 8QQU, D087) by a sub-agent after checking for a running agent. The handover is in b-za/bnox-backup#1 (comment 7784849388): draft the plugin format for bza's ruling, build Phase 1, and ask bza about relaying V9BU and SXXJ to bnox-auth.
+5. **Scope [[261216204015-GSVH|v0.11.0]] with bza** after v0.10.0, then round 2 (split step plus backup plugin per thing repo).
+6. **Low priority:** answer b-za/bnox#6; the watchdog ([[261212051704-3C02|3C02]], b-za/bnox#2, with the open path for when the broker is down); the batch part ([[261215102108-X3E4|X3E4]]).
+7. **Keep the parts list current** ([[261209041837-U78W|U78W]]).
 
 ## Orientation
 
@@ -169,7 +171,7 @@ How this repository works where the shipped sebig hows say nothing. Since sebig 
 9. (Dropped: the 0.0.4 rule against `boot-guide-generate`; sebig 0.0.6 has no such script — [[261204144947-QSJ6|D006]].)
 10. <!-- DEAD: superseded by [[261204144947-QSJ6]] -->`tools/` links into `.sebig/` are relative — [[261111224704-D004|tools/ links are relative]]<!-- /DEAD --> sebig 0.0.6 runs its scripts from `.sebig/tools/scripts/`; `tools/` holds only this repo's own files — [[261204144947-QSJ6|D006]]
 11. <!-- DEAD: superseded by [[261204151246-4RK1]] -->bnox's own process rules still apply alongside sebig: a version is `done` only after a real deploy and `bnox-validate` (archived D-017 §6); fixes are never copied back into a frozen version (series docs, `versions/*/docs/versioning.md`).<!-- /DEAD --> Releases are tags `vX.Y.Z` on the root flake, cut with `bnox-release`, never moved; a fix is a new release; a release is tagged only after it is proven on a host (a real thing through the whole deploy path, and `bnox-validate` or the host's own validate) — [[261204151246-4RK1|D007]], `manual/versioning.md`.
-12. bnox's session manages the code of all bnox repos: each task starts as an issue on that repo, commented on as it progresses, done by a sub-agent from bnox's session; anything that goes onto a host or test server is asked of bghub's running agent through issues and direct messages — [[261216203359-1COR|D089]] (from D077, D088)
+12. bnox's session manages the code of all bnox repos: each task starts as an issue on that repo, commented on as it progresses, done by a sub-agent from bnox's session (first checking for a running agent in that repo; if one runs, asking bza before launching a sub-agent); anything that goes onto a host or test server is asked of bghub's running agent through issues and direct messages — [[261216204015-0O8C|D090]] (from D077, D088, D089)
 
 #### What This Does Not Do
 

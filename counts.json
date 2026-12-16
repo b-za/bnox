@@ -1,16 +1,16 @@
 {
-  "generated_at": "2026-12-07T17:36:32Z",
-  "notes_total": 113,
+  "generated_at": "2026-12-16T20:41:01Z",
+  "notes_total": 162,
   "by_type": {
-    "project": 1, "finding-corpus": 1, "decision-corpus": 71, "question-corpus": 4, "job": 14, "alternative-how": 3, "spec": 1, "decision-how": 6, "session": 11, "guide": 1
+    "index": 1, "project": 1, "finding-corpus": 1, "decision-corpus": 98, "question-corpus": 4, "job": 23, "concept": 1, "alternative-how": 3, "spec": 2, "decision-how": 10, "session": 14, "guide": 1, "todo": 3
   },
   "by_tag": {
-    "versioning": 1, "env": 1, "egress": 2, "validation": 1, "sebig": 13, "things": 3, "sudo": 1, "validate": 4, "versions": 2, "agents": 2, "host-repos": 1, "hermes": 1, "identity": 1, "install": 1, "secrets": 3, "firewall": 1, "naming": 1, "images": 2, "networking": 1, "deployment": 56, "containers": 2, "migration": 1, "keys": 1, "nats": 53, "architecture": 1, "storage": 5, "process": 15, "scope": 1, "inbound": 1, "nixpkgs": 1, "host-install": 1
+    "versioning": 2, "env": 1, "egress": 2, "validation": 1, "backup": 12, "sebig": 13, "things": 3, "sudo": 1, "validate": 4, "versions": 2, "agents": 2, "host-repos": 1, "hermes": 1, "identity": 2, "traffic": 2, "install": 1, "secrets": 3, "firewall": 1, "naming": 1, "ports": 2, "images": 2, "networking": 1, "deployment": 80, "containers": 2, "migration": 1, "keys": 1, "nats": 59, "session": 1, "architecture": 1, "parts": 2, "storage": 5, "repos": 2, "process": 19, "scope": 1, "broker": 22, "inbound": 1, "platform": 2, "nixpkgs": 1, "host-install": 1
   },
-  "by_field": {"authority": {"judgement-by-agent": 6, "ruled-by-person": 71}, "status": {"draft": 1, "resolved": 1, "active": 2, "completed": 10, "done": 12, "in-progress": 2}, "priority": {"medium": 3, "low": 1, "high": 10}, "severity": {"low": 1}, "category": {"concern": 1}},
+  "by_field": {"authority": {"judgement-by-agent": 6, "ruled-by-person": 102}, "status": {"draft": 1, "approved": 1, "resolved": 1, "active": 1, "completed": 14, "done": 21, "open": 5}, "priority": {"medium": 7, "low": 3, "high": 16}, "severity": {"low": 1}, "category": {"concern": 1}},
   "links": {
-    "total": 690,
-    "checkable": 690,
+    "total": 1024,
+    "checkable": 1023,
     "dangling": 0
   }
 }
