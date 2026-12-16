@@ -6,9 +6,9 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** none
+**Current session:** [[261216095545-SJ4K|bnox-backup's issues #3, #7 and #2: rulings; the stream router design]]
 
-**Latest session:** [[261215123623-3HK9|bnox v0.8.1–v0.9.0: answers to other repos, fixes from bghubtest, issues #1 and #4]]
+**Latest session:** [[261216095545-SJ4K|bnox-backup's issues #3, #7 and #2: rulings; the stream router design]]
 
 **Open jobs:**
 
@@ -168,6 +168,7 @@ How this repository works where the shipped sebig hows say nothing. Since sebig 
 9. (Dropped: the 0.0.4 rule against `boot-guide-generate`; sebig 0.0.6 has no such script — [[261204144947-QSJ6|D006]].)
 10. <!-- DEAD: superseded by [[261204144947-QSJ6]] -->`tools/` links into `.sebig/` are relative — [[261111224704-D004|tools/ links are relative]]<!-- /DEAD --> sebig 0.0.6 runs its scripts from `.sebig/tools/scripts/`; `tools/` holds only this repo's own files — [[261204144947-QSJ6|D006]]
 11. <!-- DEAD: superseded by [[261204151246-4RK1]] -->bnox's own process rules still apply alongside sebig: a version is `done` only after a real deploy and `bnox-validate` (archived D-017 §6); fixes are never copied back into a frozen version (series docs, `versions/*/docs/versioning.md`).<!-- /DEAD --> Releases are tags `vX.Y.Z` on the root flake, cut with `bnox-release`, never moved; a fix is a new release; a release is tagged only after it is proven on a host (a real thing through the whole deploy path, and `bnox-validate` or the host's own validate) — [[261204151246-4RK1|D007]], `manual/versioning.md`.
+12. bnox drives the cross-repo work its designs need: each task in another repo starts as an issue on that repo, commented on as it progresses; done by that repo's running agent, or a sub-agent when none runs — [[261216101019-74PP|D077]]
 
 #### What This Does Not Do
 
