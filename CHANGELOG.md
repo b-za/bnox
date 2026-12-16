@@ -2,6 +2,10 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fixes, minor = a feature batch that may break, marked **Breaking**; from v1.0.0 strict semver, major = breaking; bnox D085). Earlier versions are the folders under `versions/`.
 
+## v0.9.1 (unreleased)
+
+- **`bnox-release --commit <rev>`** (b-za/bnox#5, bnox-media's VG1R): tags a final on the proved rc's commit instead of HEAD. The commit must carry the newest rc tag of the same version and be on the default branch; the checks run on a worktree of it. Refused for an rc. Thing repos copy the script again (`tools/scripts/release`). Job J022.
+
 ## v0.9.0 (2026-12-15)
 
 Proven on bghubtest through v0.9.0-rc.1 (bghub ed70015); bghub stayed on v0.8.2.

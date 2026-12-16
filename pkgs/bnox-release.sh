@@ -1,7 +1,10 @@
-# release <X.Y.Z[-rc.N]> [--contract N] [--build-on <ssh-dest>] [--notes <text>]
+# release <X.Y.Z[-rc.N]> [--commit <rev>] [--contract N] [--build-on <ssh-dest>] [--notes <text>]
 #
 # Cuts a release of this repo (bnox-bg D618 point 2, D630 point 4): checks,
 # then an annotated tag vX.Y.Z on the current commit, pushed with the branch.
+# --commit <rev> (bnox v0.9.1, b-za/bnox#5): tag a final on the proved rc's
+# commit instead of HEAD; the commit must carry the newest rc tag of the same
+# version and be on the default branch; checks run on a worktree of it.
 # Written once in bnox (pkgs/bnox-release.sh) and copied into each thing repo
 # as tools/scripts/release; change it in bnox, then copy again.
 #
@@ -14,14 +17,15 @@
 #   host first, then release vX.Y.Z on the same commit.
 set -euo pipefail
 die() { echo "release: $*" >&2; exit 1; }
-[ $# -ge 1 ] || die "usage: release <X.Y.Z[-rc.N]> [--contract N] [--build-on <ssh-dest>] [--notes <text>]"
+[ $# -ge 1 ] || die "usage: release <X.Y.Z[-rc.N]> [--commit <rev>] [--contract N] [--build-on <ssh-dest>] [--notes <text>]"
 version=$1; shift
-contract="" buildOn="" notes=""
+contract="" buildOn="" notes="" commit=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --contract) contract=$2; shift 2;;
     --build-on) buildOn=$2; shift 2;;
     --notes) notes=$2; shift 2;;
+    --commit) commit=$2; shift 2;;
     *) die "unknown flag $1";;
   esac
 done
@@ -47,6 +51,22 @@ last=$(git tag -l 'v[0-9]*' | grep -Ev -- '-rc\.' | sort -V | tail -1 || true)
 if [ -n "$last" ]; then
   newest=$(printf '%s\n%s\n' "${last#v}" "${version%%-rc.*}" | sort -V | tail -1)
   [ "$newest" = "${version%%-rc.*}" ] && [ "${last#v}" != "${version%%-rc.*}" ] || die "$tag is not above the last release $last"
+fi
+
+# 1b. --commit: a final on the proved rc's commit, checked on a worktree of it
+target=$(git rev-parse HEAD)
+if [ -n "$commit" ]; then
+  case "$version" in *-rc.*) die "--commit is for a final (X.Y.Z), not an rc";; esac
+  target=$(git rev-parse -q --verify "$commit^{commit}") || die "--commit $commit is no commit"
+  git merge-base --is-ancestor "$target" "origin/$branch" || die "$commit is not on origin/$branch"
+  rc=$(git tag -l "$tag-rc.*" | sort -V | tail -1)
+  [ -n "$rc" ] || die "no rc of $version is tagged (cut and prove $tag-rc.N first)"
+  [ "$(git rev-parse "$rc^{commit}")" = "$target" ] || die "$commit is not the newest rc of $version ($rc is at $(git rev-parse --short "$rc^{commit}"))"
+  wt=$(mktemp -d "${TMPDIR:-/tmp}/bnox-release.XXXXXX")
+  git worktree add -q --detach "$wt" "$target"
+  trap 'cd "$root"; git worktree remove --force "$wt" 2>/dev/null || true; rm -rf "$wt"' EXIT
+  cd "$wt"
+  echo "== --commit: checking $rc's commit $(git rev-parse --short "$target") on a worktree"
 fi
 
 # 2. the notes
@@ -103,6 +123,6 @@ msg="$tag"
 [ -n "$notes" ] && msg="$msg
 
 $notes"
-git tag -a "$tag" -m "$msg"
-git push -q origin "$tag"
-echo "released $tag at $(git rev-parse HEAD)"
+git -C "$root" tag -a "$tag" -m "$msg" "$target"
+git -C "$root" push -q origin "$tag"
+echo "released $tag at $target"
