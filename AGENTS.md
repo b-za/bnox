@@ -12,7 +12,7 @@
 
 **Open jobs:**
 
-- none
+- [[261216193223-EWYU|J021]] — `open`
 
 **Handover** (from [[261215123623-3HK9|bnox v0.8.1–v0.9.0: answers to other repos, fixes from bghubtest, issues #1 and #4]]):
 
