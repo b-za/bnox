@@ -112,6 +112,8 @@ let
   takenOrgs = plain: lib.concatMap (t: t.orgs) (installsOf plain);
   # the thing an actor is an install of (itself for every other actor)
   plainOf = a: if installActors ? ${a} then installActors.${a}.installOf else a;
+  # the actor of the install a unit belongs to: a part's thing's, not the part's
+  baseActor = thing: actor: let t = lib.findFirst (x: x.name == thing) null grammarThings; in if t == null then actor else actorOfThing t;
   # the orgs an install serves: a further install its own; a default
   # install "-" and every org of its thing not given to another
   servedOrgs =
@@ -1405,6 +1407,11 @@ in
       default = 3600;
       description = "How long the move waits for the org streams' sources to catch up.";
     };
+    move.requestSec = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 300;
+      description = "How long each of the move's JetStream requests waits for its answer (a large stream's update can hold the API for a minute).";
+    };
     move.readySec = lib.mkOption {
       type = lib.types.ints.positive;
       default = 600;
@@ -1506,10 +1513,14 @@ in
         # v0.10.0 (D078, D083): BNOX_STREAMS, { common: { org: real id } },
         # for the streams a thing owns and those it reads through a grant;
         # a host stream (one for every org) under "*"
+        # rc.2 on bghubtest (b-za/bghub#3, 7819077533): a separate part acts
+        # as <thing>-<part>, so its own streams are its thing's (the install
+        # it belongs to), not the part actor's; else it is told none of them
         streamsTable =
           thing: actor:
           let
-            own = builtins.filter (st: st.owner == plainOf actor && (st.org == null || builtins.elem st.org (streamServed actor))) streams;
+            base = baseActor thing actor;
+            own = builtins.filter (st: st.owner == plainOf base && (st.org == null || builtins.elem st.org (streamServed base))) streams;
             granted = lib.concatMap (
               g:
               let
@@ -1526,7 +1537,7 @@ in
         bucketsTable =
           thing: actor:
           let
-            own = map (b: { common = b.bucket; owner = b.owner; }) (builtins.filter (b: b.owner == plainOf actor) buckets);
+            own = map (b: { common = b.bucket; owner = b.owner; }) (builtins.filter (b: b.owner == plainOf (baseActor thing actor)) buckets);
             granted = lib.concatMap (
               g:
               let

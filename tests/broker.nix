@@ -503,7 +503,17 @@ let
       lib.hasInfix "JetStream did not answer within 600s" sc && lib.hasInfix "no answer\"; fi" sc && lib.hasInfix "= 10059 ] && return 1" sc
       && lib.hasInfix "still on test.moving.shop-bg-event-main: not cut over" sc && lib.hasInfix "retired now," sc
       && lib.hasInfix "\nready\n" sc && lib.hasInfix "\nready\n" (builtins.readFile "${p}/bin/bnox-move-prepare")
-      && good.systemd.services.bnox-nats-move.serviceConfig.TimeoutStartSec == 600 + 3600 + 300;
+      && good.systemd.services.bnox-nats-move.serviceConfig.TimeoutStartSec == 600 + 3600 + 1800;
+    "a separate part is told its thing's own streams in BNOX_STREAMS (rc.2 on bghubtest: auth, gs and render's parts got none)" =
+      let st = builtins.fromJSON good.systemd.services.agentbox-sandbox-kiem.environment.BNOX_STREAMS; in
+      st ? "agentbox-command-tasks" && st."agentbox-command-tasks" ? bg && st ? "agentbox-event-tamper" && st ? "shop-event-main";
+    "move (rc.2 on bghubtest): long request timeout, updates and durables checked by reading back; space units require the move" =
+      let sc = good.systemd.services.bnox-nats-move.script; in
+      lib.hasInfix "--timeout 300s" sc && lib.hasInfix "--timeout 2s req '$JS.API.INFO'" sc
+      && lib.hasInfix "|| has_subjects shop-bg-event-main " sc && lib.hasInfix "|| moved_durable shop-bg-event-journal audit" sc
+      && lib.hasInfix "|| retired shop-event-main ||" sc
+      && builtins.elem "bnox-nats-move.service" good.systemd.services.bnox-nats-space-shop.requires
+      && builtins.elem "bnox-nats-move.service" good.systemd.services.bnox-nats-space-host.requires;
     "swap: the map's generation names the org's stream; others keep theirs; the retire timer runs daily" =
       let names = map (st: st.name) swap.bnox.nats.computed.streams; e = builtins.fromJSON swap.systemd.services.shop-main.environment.BNOX_STREAMS; in
       bnoxErrors swap == [ ] && has names "shop-bg-event-main-g2" && !(has names "shop-bg-event-main") && has names "shop-speirs-event-main"

@@ -265,7 +265,10 @@ let
   moveLib = ''
     set -uo pipefail
     export NATS_NKEY=${seed}
-    n() { ${natscli}/bin/nats --inbox-prefix ${c.opsInbox} "$@"; }
+    # rc.2 on bghubtest (b-za/bghub#3, 7819077533): one slow STREAM.UPDATE
+    # (53 s) held the JetStream API, and the requests behind it timed out
+    # after natscli's default 5 s. The move's requests wait requestSec.
+    n() { ${natscli}/bin/nats --inbox-prefix ${c.opsInbox} --timeout ${toString cfg.move.requestSec}s "$@"; }
     req() { n req "$1" "$2" --raw 2>/dev/null; }
     ok() { [ -n "$1" ] && [ -z "$(printf '%s' "$1" | ${pkgs.jq}/bin/jq -r '.error.description // empty' 2>/dev/null)" ]; }
     jq() { ${pkgs.jq}/bin/jq "$@"; }
@@ -275,7 +278,7 @@ let
     # stop on any request that gets no answer.
     ready() {
       for _ in $(seq 1 ${toString cfg.move.readySec}); do
-        ok "$(req '$JS.API.INFO' '{}')" && return 0; sleep 1
+        ok "$(${natscli}/bin/nats --inbox-prefix ${c.opsInbox} --timeout 2s req '$JS.API.INFO' '{}' --raw 2>/dev/null)" && return 0; sleep 1
       done
       echo "bnox-move: JetStream did not answer within ${toString cfg.move.readySec}s; nothing done" >&2; exit 3
     }
@@ -294,6 +297,12 @@ let
       body=$(jq -c --arg old "$old" --arg mv "${root}.moving.$new" --args '. + {subjects: [$mv], sources: [{name: $old, subject_transforms: ($ARGS.positional | map({src: ., dest: ""}))}]}' "$@" <"$conf")
       r=$(req "\$JS.API.STREAM.CREATE.$new" "$body"); ok "$r" || { echo "bnox-move: $new: $(printf '%s' "$r" | jq -r '.error.description // "no answer"')" >&2; return 1; }
       echo "bnox-move: $new created, filling from $old"
+    }
+    has_subjects() { # stream config-file : true once the stream holds its subjects and has no sources
+      req "\$JS.API.STREAM.INFO.$1" '{}' | jq -e --slurpfile c "$2" '(.config.subjects == $c[0].subjects) and ((.config.sources // []) == [])' >/dev/null
+    }
+    moved_durable() { # stream durable : true when it exists and starts at a sequence (the move's)
+      req "\$JS.API.CONSUMER.INFO.$1.$2" '{}' | jq -e '.config.deliver_policy == "by_start_sequence"' >/dev/null
     }
     lag() { req "\$JS.API.STREAM.INFO.$1" '{}' | jq -r '[.sources[]?.lag] | add // 0'; }
     caught_up() { # new… : wait until no source lags
@@ -351,14 +360,14 @@ let
     ${lib.concatMapStringsSep "\n" (g: ''
       if live ${g.old} && ! retired ${g.old}; then
         o=$(req "\$JS.API.STREAM.INFO.${g.old}" '{}' | jq -c '.config + {subjects: ["${root}.retired.${g.old}"]}')
-        ok "$(req "\$JS.API.STREAM.UPDATE.${g.old}" "$o")" || { echo "bnox-move: ${g.old} could not be retired" >&2; exit 1; }
+        ok "$(req "\$JS.API.STREAM.UPDATE.${g.old}" "$o")" || retired ${g.old} || { echo "bnox-move: ${g.old} could not be retired" >&2; exit 1; }
         echo "bnox-move: ${g.old} retired"
         ${lib.concatMapStringsSep "\n  " (x: ''
-          ok "$(req "\$JS.API.STREAM.UPDATE.${x.name}" "$(jq -c '. ' ${x.config})")" || { echo "bnox-move: ${x.name} could not take its subjects" >&2; rc=1; }
+          ok "$(req "\$JS.API.STREAM.UPDATE.${x.name}" "$(jq -c '. ' ${x.config})")" || has_subjects ${x.name} ${x.config} || { echo "bnox-move: ${x.name} could not take its subjects" >&2; rc=1; }
           last=$(req "\$JS.API.STREAM.INFO.${x.name}" '{}' | jq -r '.state.last_seq')
           ${lib.concatMapStringsSep "\n  " (d: ''
             body=$(jq -c --argjson s "$((last + 1))" '. + {deliver_policy: "by_start_sequence", opt_start_seq: $s}' ${d.config})
-            ok "$(req "\$JS.API.CONSUMER.CREATE.${x.name}.${d.name}" "{\"stream_name\":\"${x.name}\",\"action\":\"create\",\"config\":$body}")" || { echo "bnox-move: durable ${x.name}/${d.name} not made" >&2; rc=1; }'') x.durables}'') g.news}
+            ok "$(req "\$JS.API.CONSUMER.CREATE.${x.name}.${d.name}" "{\"stream_name\":\"${x.name}\",\"action\":\"create\",\"config\":$body}")" || moved_durable ${x.name} ${d.name} || { echo "bnox-move: durable ${x.name}/${d.name} not made" >&2; rc=1; }'') x.durables}'') g.news}
         mkdir -p /var/lib/bnox/nats && echo "${g.old} $(date +%s)" >>/var/lib/bnox/nats/retired
         moved=$((moved + 1))
       elif live ${g.old}; then before=$((before + 1))
@@ -462,7 +471,10 @@ in
     systemd.services =
       lib.mapAttrs' (owner: _: lib.nameValuePair "bnox-nats-space-${owner}" (unitFor owner // {
         after = (unitFor owner).after ++ [ "bnox-nats-move.service" ];
-        wants = [ "bnox-nats-move.service" ];
+        # rc.2 on bghubtest: after a failed move the space units made the
+        # durables the move had not, from each org stream's first message,
+        # so the copied history would be delivered again. They require it.
+        requires = (unitFor owner).requires ++ [ "bnox-nats-move.service" ];
       })) c.owners
       // {
         bnox-nats-retire = {
@@ -478,7 +490,7 @@ in
           wantedBy = [ "multi-user.target" ];
           after = [ "nats.service" "bnox-nats-auth.service" ];
           requires = [ "nats.service" ];
-          serviceConfig = { Type = "oneshot"; RemainAfterExit = true; StateDirectory = "bnox/nats"; TimeoutStartSec = cfg.move.readySec + cfg.move.waitSec + 300; };
+          serviceConfig = { Type = "oneshot"; RemainAfterExit = true; StateDirectory = "bnox/nats"; TimeoutStartSec = cfg.move.readySec + cfg.move.waitSec + 1800; };
           path = [ pkgs.coreutils ];
           script = moveScript;
         };
