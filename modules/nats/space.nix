@@ -185,7 +185,14 @@ let
           # deliver policy change, which fails the unit (ops deletes the
           # durable by hand if the thing agrees; never bnox)
           if api "\$JS.API.CONSUMER.INFO.$1.$2" '{}' 2>/dev/null; then
-            api "\$JS.API.CONSUMER.CREATE.$1.$2" "{\"stream_name\":\"$1\",\"action\":\"update\",\"config\":$(cat "$3")}" && return 0
+            # v0.10.0 (D083, D091): a durable the move made at its stream's
+            # end keeps that start (by_start_sequence); the rest is declared
+            cfg=$(cat "$3")
+            live=$(n req "\$JS.API.CONSUMER.INFO.$1.$2" '{}' --raw 2>/dev/null)
+            if [ "$(printf '%s' "$live" | jq -r '.config.deliver_policy // empty')" = by_start_sequence ]; then
+              cfg=$(jq -c --argjson s "$(printf '%s' "$live" | jq '.config.opt_start_seq')" '. + {deliver_policy: "by_start_sequence", opt_start_seq: $s}' <<<"$cfg")
+            fi
+            api "\$JS.API.CONSUMER.CREATE.$1.$2" "{\"stream_name\":\"$1\",\"action\":\"update\",\"config\":$cfg}" && return 0
             echo "consumer $1/$2 could not be updated to its declared config; it keeps its old one" >&2
             return 1
           fi
@@ -227,6 +234,108 @@ let
         exit $rc
       '';
     };
+  # ---- v0.10.0 (D083, D086, D091; spec 2737 §9): the move -----------------
+  # A host that ran an earlier bnox holds each thing stream under its common
+  # name (<owner>-<kind>-<split>), capturing every org. The move gives each
+  # org its own stream:
+  #   prepare (while things run): create each org stream with a JetStream
+  #     source from the old one, filtered to its org; wait until caught up.
+  #     `bnox-move-prepare` (system.build.bnoxMovePrepare) runs this on the
+  #     old system before the switch, so the switch only cuts over.
+  #   cut-over (bnox-nats-move, at the switch, before the space units and
+  #     so before every NATS thing): prepare if not done; check that every
+  #     durable on an old stream has nothing pending (D091) — else stop
+  #     before cutting over and say which; then the old stream's subjects
+  #     move to <root>.retired.<old>, each org stream drops its source and
+  #     takes its subjects, and the declared durables are made at each org
+  #     stream's end. The old stream is kept (keepDays, stage 5).
+  moveGroups = builtins.attrValues (
+    lib.groupBy (g: g.common) (builtins.filter (st: st.org != null) c.streams)
+  );
+  movePlan = map (sts: let h = builtins.head sts; in {
+    old = h.common;
+    news = map (st: {
+      name = st.name;
+      config = streamConfig st;
+      subjects = st.subjects;
+      durables = map (k: { name = k.durable; config = consumerConfig k; }) (builtins.filter (k: k.stream == st.name) (c.ownConsumers ++ c.grantedConsumers));
+    }) sts;
+  }) moveGroups;
+  moveLib = ''
+    set -uo pipefail
+    export NATS_NKEY=${seed}
+    n() { ${natscli}/bin/nats --inbox-prefix ${c.opsInbox} "$@"; }
+    req() { n req "$1" "$2" --raw 2>/dev/null; }
+    ok() { [ -n "$1" ] && [ -z "$(printf '%s' "$1" | ${pkgs.jq}/bin/jq -r '.error.description // empty' 2>/dev/null)" ]; }
+    jq() { ${pkgs.jq}/bin/jq "$@"; }
+    live() { ok "$(req "\$JS.API.STREAM.INFO.$1" '{}')"; }
+    retired() { req "\$JS.API.STREAM.INFO.$1" '{}' | jq -e '.config.subjects == ["${root}.retired.'"$1"'"]' >/dev/null; }
+    source_into() { # old new config subject… : the org stream, filled from the old one
+      old=$1 new=$2 conf=$3; shift 3
+      live "$new" && return 0
+      body=$(jq -c --arg old "$old" --arg mv "${root}.moving.$new" --args '. + {subjects: [$mv], sources: [{name: $old, subject_transforms: ($ARGS.positional | map({src: ., dest: ""}))}]}' "$@" <"$conf")
+      r=$(req "\$JS.API.STREAM.CREATE.$new" "$body"); ok "$r" || { echo "bnox-move: $new: $(printf '%s' "$r" | jq -r '.error.description // "no answer"')" >&2; return 1; }
+      echo "bnox-move: $new created, filling from $old"
+    }
+    lag() { req "\$JS.API.STREAM.INFO.$1" '{}' | jq -r '[.sources[]?.lag] | add // 0'; }
+    caught_up() { # new… : wait until no source lags
+      for _ in $(seq 1 ${toString cfg.move.waitSec}); do
+        all=0; for x in "$@"; do l=$(lag "$x"); [ "$l" = 0 ] || all=1; done
+        [ $all = 0 ] && return 0; sleep 1
+      done
+      echo "bnox-move: sources still lag after ${toString cfg.move.waitSec}s: $*" >&2; return 1
+    }
+    pending() { # old: each durable with something pending or unacked
+      for d in $(req "\$JS.API.CONSUMER.NAMES.$1" '{}' | jq -r '.consumers[]?'); do
+        i=$(req "\$JS.API.CONSUMER.INFO.$1.$d" '{}')
+        p=$(printf '%s' "$i" | jq -r '(.num_pending // 0) + (.num_ack_pending // 0)')
+        [ "$p" = 0 ] || echo "$1/$d: $p pending"
+      done
+    }
+  '';
+  prepareScript = lib.concatMapStringsSep "\n" (g: ''
+    if live ${g.old} && ! retired ${g.old}; then
+      ${lib.concatMapStringsSep "\n  " (x: "source_into ${g.old} ${x.name} ${x.config} ${lib.escapeShellArgs x.subjects} || rc=1") g.news}
+      caught_up ${lib.concatMapStringsSep " " (x: x.name) g.news} || rc=1
+    fi
+  '') movePlan;
+  moveScript = ''
+    ${moveLib}
+    rc=0
+    ${prepareScript}
+    [ $rc = 0 ] || { echo "bnox-move: not prepared; nothing cut over" >&2; exit 1; }
+    # D091: nothing pending on an old stream, else stop before the cut-over
+    busy=""
+    ${lib.concatMapStringsSep "\n" (g: ''if live ${g.old} && ! retired ${g.old}; then busy="$busy$(pending ${g.old})"; fi'') movePlan}
+    if [ -n "$busy" ]; then
+      printf 'bnox-move: durables with pending messages; nothing cut over:\n%s\n' "$busy" >&2
+      exit 1
+    fi
+    ${lib.concatMapStringsSep "\n" (g: ''
+      if live ${g.old} && ! retired ${g.old}; then
+        o=$(req "\$JS.API.STREAM.INFO.${g.old}" '{}' | jq -c '.config + {subjects: ["${root}.retired.${g.old}"]}')
+        ok "$(req "\$JS.API.STREAM.UPDATE.${g.old}" "$o")" || { echo "bnox-move: ${g.old} could not be retired" >&2; exit 1; }
+        echo "bnox-move: ${g.old} retired"
+        ${lib.concatMapStringsSep "\n  " (x: ''
+          ok "$(req "\$JS.API.STREAM.UPDATE.${x.name}" "$(jq -c '. ' ${x.config})")" || { echo "bnox-move: ${x.name} could not take its subjects" >&2; rc=1; }
+          last=$(req "\$JS.API.STREAM.INFO.${x.name}" '{}' | jq -r '.state.last_seq')
+          ${lib.concatMapStringsSep "\n  " (d: ''
+            body=$(jq -c --argjson s "$((last + 1))" '. + {deliver_policy: "by_start_sequence", opt_start_seq: $s}' ${d.config})
+            ok "$(req "\$JS.API.CONSUMER.CREATE.${x.name}.${d.name}" "{\"stream_name\":\"${x.name}\",\"action\":\"create\",\"config\":$body}")" || { echo "bnox-move: durable ${x.name}/${d.name} not made" >&2; rc=1; }'') x.durables}'') g.news}
+        mkdir -p /var/lib/bnox/nats && echo "${g.old} $(date +%s)" >>/var/lib/bnox/nats/retired
+      fi
+    '') movePlan}
+    exit $rc
+  '';
+  movePrepare = pkgs.writeShellScriptBin "bnox-move-prepare" ''
+    [ "$(id -u)" = 0 ] || { echo "bnox-move-prepare: run as root (it uses the ops key)" >&2; exit 1; }
+    ${moveLib}
+    rc=0
+    ${prepareScript}
+    ${lib.concatMapStringsSep "\n" (g: ''if live ${g.old} && ! retired ${g.old}; then pending ${g.old}; fi'') movePlan}
+    exit $rc
+  '';
+
   # D015: attention for ops, at rising levels, never a limit
   levels = [ "notice" "warning" "urgent" ];
   attentionScript = ''
@@ -265,8 +374,24 @@ let
 in
 {
   config = lib.mkIf natsOn {
+    system.build.bnoxMovePrepare = movePrepare;
     systemd.services =
-      lib.mapAttrs' (owner: _: lib.nameValuePair "bnox-nats-space-${owner}" (unitFor owner)) c.owners
+      lib.mapAttrs' (owner: _: lib.nameValuePair "bnox-nats-space-${owner}" (unitFor owner // {
+        after = (unitFor owner).after ++ [ "bnox-nats-move.service" ];
+        wants = [ "bnox-nats-move.service" ];
+      })) c.owners
+      // {
+        # v0.10.0 (spec 2737 §9): the move, before every space unit
+        bnox-nats-move = {
+          description = "bnox: move thing streams to one per org (bnox D083)";
+          wantedBy = [ "multi-user.target" ];
+          after = [ "nats.service" "bnox-nats-auth.service" ];
+          requires = [ "nats.service" ];
+          serviceConfig = { Type = "oneshot"; RemainAfterExit = true; StateDirectory = "bnox/nats"; TimeoutStartSec = cfg.move.waitSec + 300; };
+          path = [ pkgs.coreutils ];
+          script = moveScript;
+        };
+      }
       // {
         bnox-store-attention = {
           description = "bnox: storage attention for ops (bnox D015)";

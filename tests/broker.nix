@@ -486,6 +486,13 @@ let
       has i."shop~v2".subscribeDeny "test.*.bh.-.shop.>" && has i."shop~v2".subscribeDeny "test.*.caller~s.-.shop.>"
       && !(has i.shop.subscribeDeny "test.*.bh.-.shop.>") && has i.shop.subscribeDeny "test.*.caller~s.-.shop.>" == false
       && i.caller.subscribeDeny != [ ];
+    "move: a unit before every space unit; it retires each old stream and makes durables at the org streams' ends (spec 2737 §9)" =
+      let m = good.systemd.services.bnox-nats-move; sc = m.script; in
+      builtins.elem "bnox-nats-move.service" good.systemd.services.bnox-nats-space-shop.after
+      && lib.hasInfix "source_into shop-event-main shop-bg-event-main" sc && lib.hasInfix "test.retired.shop-event-main" sc
+      && lib.hasInfix "CONSUMER.CREATE.shop-bg-event-journal.audit" sc && lib.hasInfix "by_start_sequence" sc
+      && lib.hasInfix "nothing cut over" sc && !(lib.hasInfix "source_into host-" sc)
+      && good.system.build ? bnoxMovePrepare;
     "install: the refusals of spec 2737 §1" =
       anyMsg instBad "org \"-\" is not one of shop's orgs" && anyMsg instBad "org \"nope\" is not one of shop's orgs"
       && anyMsg instBad "org \"speirs\" of shop is given to two installs" && anyMsg instBad "two installs of shop have the suffix \"a\""

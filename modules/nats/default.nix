@@ -1362,6 +1362,12 @@ in
       internal = true;
       description = "Separate parts' actors (set by modules/things/parts.nix).";
     };
+    # v0.10.0 (spec 2737 §9, D086): the move to streams per org
+    move.waitSec = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 3600;
+      description = "How long the move waits for the org streams' sources to catch up.";
+    };
     # v0.8.0 (D062): the read-only backup actor, bnox-backup
     backup = {
       reader = lib.mkOption {
