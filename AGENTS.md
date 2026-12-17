@@ -13,7 +13,6 @@
 **Open jobs:**
 
 - [[261216193223-EWYU|J021]] — `open`
-- [[261216202927-9HOV|J023]] — `in-progress`
 
 **Handover** (from [[261216095545-SJ4K|bnox-backup's issues #3, #7 and #2: rulings; the stream router design]]):
 
