@@ -10,6 +10,8 @@ Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fix
 - **Swaps:** `bnox.nats.map.<common>.<org>.generation` and `keepDays`, with a daily retire timer (D078).
 - **Units are told** `BNOX_STREAMS`, `BNOX_BUCKETS`, `BNOX_STATE`, `BNOX_INSTALL`, `BNOX_SUFFIX`; `BNOX_ORGS` now includes `-` for the default install (D080).
 - **`bnox-validate`** checks each org stream's subjects and that retired streams go after `keepDays`, lists thing-wide buckets, and accepts durables the move made at a stream's end.
+- **The move stops loudly instead of doing nothing** (rc.1 on bghubtest, b-za/bghub#3 7816658755: at the switch every request got no answer, so the move treated every old stream as gone, cut nothing over and exited 0; the space units then failed on overlapping subjects). The move and `bnox-move-prepare` first wait for JetStream to answer (`bnox.nats.move.readySec`, 600 by default). A request with no answer, or any error but "stream not found", stops the script (exit 3). An org stream still on its moving subject after the cut-over is an error, and the move ends with a line saying how many old streams it retired now, how many were retired before and how many are absent.
+- **`bnox-deploy`** keeps its ssh session to `bnox-deploy-request` alive (keep-alives, and a progress line a minute from the host), so a quiet build no longer leaves the Mac hanging after the host has finished (b-za/bnox#9, from bghub's round 1 finals).
 
 ## v0.9.2 (2026-12-17)
 

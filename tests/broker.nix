@@ -498,6 +498,12 @@ let
       && lib.hasInfix "CONSUMER.CREATE.shop-bg-event-journal.audit" sc && lib.hasInfix "by_start_sequence" sc
       && lib.hasInfix "nothing cut over" sc && !(lib.hasInfix "source_into host-" sc)
       && good.system.build ? bnoxMovePrepare;
+    "move (rc.1 on bghubtest): waits for JetStream, stops on a request with no answer, refuses an org stream left on its moving subject, says what it did" =
+      let sc = good.systemd.services.bnox-nats-move.script; p = good.system.build.bnoxMovePrepare; in
+      lib.hasInfix "JetStream did not answer within 600s" sc && lib.hasInfix "no answer\"; fi" sc && lib.hasInfix "= 10059 ] && return 1" sc
+      && lib.hasInfix "still on test.moving.shop-bg-event-main: not cut over" sc && lib.hasInfix "retired now," sc
+      && lib.hasInfix "\nready\n" sc && lib.hasInfix "\nready\n" (builtins.readFile "${p}/bin/bnox-move-prepare")
+      && good.systemd.services.bnox-nats-move.serviceConfig.TimeoutStartSec == 600 + 3600 + 300;
     "swap: the map's generation names the org's stream; others keep theirs; the retire timer runs daily" =
       let names = map (st: st.name) swap.bnox.nats.computed.streams; e = builtins.fromJSON swap.systemd.services.shop-main.environment.BNOX_STREAMS; in
       bnoxErrors swap == [ ] && has names "shop-bg-event-main-g2" && !(has names "shop-bg-event-main") && has names "shop-speirs-event-main"

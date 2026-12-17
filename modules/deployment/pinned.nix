@@ -281,12 +281,14 @@ let
       [ "''${#rev}" -eq 40 ] || { echo "bnox-deploy-request: need the full 40-hex commit" >&2; exit 2; }
       rm -f "${stateDir}/status/$rev"
       echo "$rev" > "${stateDir}/requests/$(date +%s%N)-$rev"
-      for _ in $(seq 1 1800); do
+      for i in $(seq 1 1800); do
         if [ -f "${stateDir}/status/$rev" ]; then
           cat "${stateDir}/status/$rev"
           grep -q '^result: ok$' "${stateDir}/status/$rev"
           exit $?
         fi
+        # a line a minute, so the deployer's session is never idle (b-za/bnox#9)
+        [ $((i % 60)) -ne 0 ] || echo "bnox-deploy-request: waiting, $((i / 60)) min"
         sleep 1
       done
       echo "bnox-deploy-request: no result after 30 minutes; see journalctl -u bnox-pins" >&2

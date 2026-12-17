@@ -36,5 +36,6 @@ for name in $(echo "$pins" | jq -r '.things | keys[]'); do
 done
 echo "push host repo $rev"
 git push -q "ssh://$dest/srv/bnox-host.git" "+$rev:refs/heads/deploy"
+# keep-alives: a quiet build must not let the session drop (b-za/bnox#9)
 # shellcheck disable=SC2029 # rev is expanded here on purpose
-ssh "$dest" bnox-deploy-request "$rev"
+ssh -o ServerAliveInterval=30 -o ServerAliveCountMax=6 "$dest" bnox-deploy-request "$rev"

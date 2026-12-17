@@ -6,9 +6,9 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** none
+**Current session:** [[261217140831-I1V2|bnox v0.10.0-rc.1 and the move test (J021)]]
 
-**Latest session:** [[261216205656-629I|bnox v0.9.2: backup reader host (J023)]]
+**Latest session:** [[261217140831-I1V2|bnox v0.10.0-rc.1 and the move test (J021)]]
 
 **Open jobs:**
 

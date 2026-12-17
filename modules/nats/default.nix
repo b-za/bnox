@@ -1405,6 +1405,11 @@ in
       default = 3600;
       description = "How long the move waits for the org streams' sources to catch up.";
     };
+    move.readySec = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 600;
+      description = "How long the move, its prepare and the retire timer wait for JetStream to answer after a broker (re)start before stopping.";
+    };
     # v0.8.0 (D062): the read-only backup actor, bnox-backup
     backup = {
       reader = lib.mkOption {
