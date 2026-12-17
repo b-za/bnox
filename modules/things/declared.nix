@@ -170,7 +170,11 @@ let
       served = if nats then natsCfg.computed.servedOrgs actor else orgs;
       addrs = config.bnox.inbound.addresses."${u.thing}.${u.compName}" or [ ];
       hosts = lib.unique (map (a: a.host) addrs);
-      packet = t.identityPacket && builtins.elem u.thing config.bnox.identity.readers && config.bnox.identity.packet != null;
+      # v0.10.0 (D082): a bnox-id install gets only its own registry's packet
+      sfx = if t.suffix != null then t.suffix else "";
+      packetFile = packetFiles.${sfx} or null;
+      packetAt = if sfx == "" then "/run/bnox/identity/packet.json" else "/run/bnox/identity/packet-${sfx}.json";
+      packet = t.identityPacket && builtins.elem u.thing config.bnox.identity.readers && packetFile != null;
       deps = t.depsRanges;
     in
     {
@@ -216,7 +220,7 @@ let
         // lib.optionalAttrs (state != { }) {
           BNOX_STATE = builtins.toJSON (lib.mapAttrs (n: _: { "*" = if u.container then state.${n}.mount else statePath n; }) state);
         }
-        // lib.optionalAttrs packet { BNOX_IDENTITY_PACKET = "/run/bnox/identity/packet.json"; }
+        // lib.optionalAttrs packet { BNOX_IDENTITY_PACKET = packetAt; }
         // lib.optionalAttrs (sharesOut != { }) { BNOX_SHARES = builtins.toJSON sharesOut; }
         // lib.optionalAttrs (sharedIn != { }) { BNOX_SHARED_IN = builtins.toJSON sharedIn; }
         # v0.7.1 (D059): each granted shared folder's org and where the unit sees it
@@ -246,7 +250,7 @@ let
         lib.mapAttrsToList (n: s: "${statePath n}:${s.mount}") state
         ++ map (g: "${g.path}:${g.mount}${lib.optionalString g.ro ":ro"}") sharedGrants
         ++ map (l: "${l.leaf}:${l.mount}:ro") myLeaves
-        ++ lib.optional packet "${packetFile}:/run/bnox/identity/packet.json:ro";
+        ++ lib.optional packet "${packetFile}:${packetAt}:ro";
       extraOptions =
         lib.optional (tmpWanted tmp) "--tmpfs=/tmp:rw,size=${toString (tmpSize tmp)}m,mode=1777"
         # the user's supplementary groups reach the container (shared folders)
@@ -268,7 +272,7 @@ let
           );
     };
 
-  packetFile = if config.bnox.identity.packet == null then null else builtins.path { path = config.bnox.identity.packet; name = "bnox-identity-packet.json"; };
+  packetFiles = lib.mapAttrs (x: f: builtins.path { path = f; name = if x == "" then "bnox-identity-packet.json" else "bnox-identity-packet-${x}.json"; }) config.bnox.identity.computed.packetFiles;
 
   errors =
     # v0.8.0 (D063): a {port:<name>} the manifest's ports do not name
@@ -425,9 +429,9 @@ in
     systemd.tmpfiles.rules =
       lib.optional (cfg.folders != { }) "d /var/lib/bnox/shared 0755 root root -"
       ++ lib.mapAttrsToList (f: _: "d /var/lib/bnox/shared/${f} 2770 root bnox-shared-${f} -") cfg.folders
-      ++ lib.optionals (packetFile != null && config.bnox.identity.readers != [ ]) [
-        "d /run/bnox/identity 0755 root root -"
-        "L+ /run/bnox/identity/packet.json - - - - ${packetFile}"
-      ];
+      ++ lib.optionals (packetFiles != { } && config.bnox.identity.readers != [ ]) (
+        [ "d /run/bnox/identity 0755 root root -" ]
+        ++ lib.mapAttrsToList (x: f: "L+ /run/bnox/identity/${if x == "" then "packet" else "packet-${x}"}.json - - - - ${f}") packetFiles
+      );
   };
 }

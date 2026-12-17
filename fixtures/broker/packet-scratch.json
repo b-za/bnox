@@ -1,0 +1,8 @@
+{
+  "packetVersion": 1,
+  "orgs": { "scratch": {} },
+  "actors": {
+    "bh": { "type": "person", "orgs": [ "scratch" ] },
+    "shop": { "type": "thing", "orgs": [ "scratch" ] }
+  }
+}

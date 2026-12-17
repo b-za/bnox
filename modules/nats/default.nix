@@ -234,7 +234,7 @@ let
   # are told in BNOX_STREAMS). The host's own streams are not a thing's data
   # and stay one each, capturing every org (org = null).
   orgToken = org: if org == "-" then "none" else org;
-  streamOrgs = owner: if owner == "host" then [ null ] else lib.unique ([ "-" ] ++ orgsOf owner);
+  streamOrgs = owner: if owner == "host" then [ null ] else lib.unique ([ "-" ] ++ orgsOf owner ++ takenOrgs owner);
   streamOf = owner: kind: split: org: if org == null then "${owner}-${kind}-${split}" else "${owner}-${orgToken org}-${kind}-${split}";
   streams = lib.concatLists (
     lib.mapAttrsToList (
@@ -1012,7 +1012,7 @@ let
       ++ lib.optional (t.suffix == null || t.suffix == "" || lib.hasInfix "." t.suffix || lib.hasInfix "~" t.suffix || isWild t.suffix) (say t "needs a suffix that is a plain token")
       ++ lib.optional (t.orgs == [ ]) (say t "serves no orgs")
       ++ map (o: say t "org \"${o}\" is not one of ${t.installOf}'s orgs in the identity packet") (
-        builtins.filter (o: o == "-" || !(builtins.elem o (orgsOf t.installOf))) t.orgs
+        builtins.filter (o: o == "-" || !(builtins.elem o (orgsOf t.installOf ++ orgsOf (actorOfThing t)))) t.orgs
       )
       ++ lib.optional (lib.any (c: c.separate) (builtins.attrValues t.components)) (say t "has separate parts, which a further install cannot have yet")
     ) (builtins.filter (t: t.installOf != null) enabledThingsList)

@@ -89,6 +89,16 @@ let
     bnox.things.shop_v2 = { enable = true; fixture = true; source = "${fx}/shop"; components.main = { }; installOf = "shop"; suffix = "v2"; orgs = [ "speirs" ]; };
     bnox.things.caller_s = { enable = true; fixture = true; source = "${fx}/caller"; components.main = { }; installOf = "caller"; suffix = "s"; orgs = [ "bg" ]; };
   }).config;
+  # v0.10.0 (D082, J021): a second registry; its actors act as <name>~scratch
+  regs = (host {
+    bnox.identity.packet = lib.mkForce null;
+    bnox.identity.packets = [ { packet = "${fx}/packet.json"; } { packet = "${fx}/packet-scratch.json"; suffix = "scratch"; } ];
+    bnox.things.shop_scratch = { enable = true; fixture = true; source = "${fx}/shop"; components.main = { }; installOf = "shop"; suffix = "scratch"; orgs = [ "scratch" ]; };
+  }).config;
+  regsBad = (host {
+    bnox.identity.packet = lib.mkForce null;
+    bnox.identity.packets = [ { packet = "${fx}/packet.json"; } { packet = "${fx}/packet.json"; suffix = "Two"; } { packet = "${fx}/packet-scratch.json"; } ];
+  }).config;
   instBad = (host {
     bnox.things.shop_a = { enable = true; fixture = true; source = "${fx}/shop"; components.main = { }; installOf = "shop"; suffix = "a"; orgs = [ "speirs" "-" ]; };
     bnox.things.shop_b = { enable = true; fixture = true; source = "${fx}/shop"; components.main = { }; installOf = "shop"; suffix = "a"; orgs = [ "speirs" "nope" ]; };
@@ -453,6 +463,14 @@ let
       && has i."caller~s".publish "$JS.API.CONSUMER.MSG.NEXT.shop-bg-event-main.caller-buyer"
       && !(has i.caller.publish "$JS.API.CONSUMER.MSG.NEXT.shop-bg-event-main.caller-buyer")
       && has i."caller~s".publish "test.command.caller~s.bg.shop.main.buy";
+    "registries: a suffixed packet's actors act as <name>~<suffix>; its orgs get streams" =
+      let i = regs.bnox.nats.computed.identities; names = map (st: st.name) regs.bnox.nats.computed.streams; e = regs.systemd.services.shop_scratch-main.environment; in
+      bnoxErrors regs == [ ] && i ? "bh~scratch" && has i."bh~scratch".subscribe "test.inbox.bh~scratch.>"
+      && has names "shop-scratch-command-main" && e.BNOX_ORGS == builtins.toJSON [ "scratch" ] && e.BNOX_NATS_ACTOR == "shop~scratch"
+      && builtins.elem "scratch" regs.bnox.identity.computed.orgIds;
+    "registries: orgs, the default and suffixes are not repeated" =
+      anyMsg regsBad "org \"bg\" is in more than one packet" && anyMsg regsBad "more than one packet without a suffix"
+      && anyMsg regsBad "packet suffix \"Two\" is not";
     "install: the refusals of spec 2737 §1" =
       anyMsg instBad "org \"-\" is not one of shop's orgs" && anyMsg instBad "org \"nope\" is not one of shop's orgs"
       && anyMsg instBad "org \"speirs\" of shop is given to two installs" && anyMsg instBad "two installs of shop have the suffix \"a\""

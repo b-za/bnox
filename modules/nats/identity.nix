@@ -14,24 +14,71 @@
 # Read strictly: an unknown key at any level, or an unknown packetVersion,
 # fails evaluation. This file checks the packet on its own; the checks
 # against what bnox registers (types, grants, heldBy) are in ./default.nix.
+#
+# v0.10.0 (D082, spec 2737 §2, J021): several registries. `packets` lists
+# them; one without a suffix is the default registry, whose names are
+# plain. A suffixed registry's actors act as <name>~<suffix> (modes as
+# <p>_<m>~<suffix>, their holders likewise). Orgs and bnoxIds must not
+# repeat across packets. `packet` alone is the one default registry.
 { lib, config, ... }:
 let
   cfg = config.bnox.identity;
   versions = [ 1 ];
 
-  packet =
-    if cfg.packet == null then
-      {
-        packetVersion = 1;
-        orgs = { };
-        actors = { };
-      }
-    else
-      lib.importJSON cfg.packet;
+  packetList =
+    if cfg.packets != [ ] then cfg.packets
+    else lib.optional (cfg.packet != null) { packet = cfg.packet; suffix = null; };
 
-  orgIds = builtins.attrNames (packet.orgs or { });
-  actorsIn = packet.actors or { };
-  persons = lib.filterAttrs (_: a: (a.type or null) == "person") actorsIn;
+  readOne =
+    entry:
+    let
+      packet = lib.importJSON entry.packet;
+      sfx = entry.suffix;
+      nm = n: if sfx == null then n else "${n}~${sfx}";
+      orgIds = builtins.attrNames (packet.orgs or { });
+      actorsIn = packet.actors or { };
+      persons = lib.filterAttrs (_: a: (a.type or null) == "person") actorsIn;
+      errors = map (m: if sfx == null then m else "${m} (packet ${sfx})") (checkPacket packet orgIds actorsIn persons);
+      modeActors = lib.concatMapAttrs (
+        p: a:
+        lib.mapAttrs' (
+          m: md:
+          lib.nameValuePair (nm "${p}_${m}") {
+            type = "person";
+            orgs = md.orgs or [ ];
+            mode = {
+              person = nm p;
+              name = m;
+              grants = md.grants or [ ];
+              heldBy = map nm (md.heldBy or [ ]);
+            };
+          }
+        ) (a.modes or { })
+      ) persons;
+    in
+    {
+      inherit errors orgIds modeActors packet;
+      suffix = sfx;
+      actors = lib.mapAttrs' (n: a: lib.nameValuePair (nm n) { inherit (a) type; orgs = a.orgs or [ ]; }) actorsIn;
+      persons = map nm (builtins.attrNames persons);
+      bnoxIds = lib.concatMap (a: lib.optional (a ? bnoxId) a.bnoxId) (builtins.attrValues persons);
+    };
+  read = map readOne packetList;
+  orgIds = lib.concatMap (r: r.orgIds) read;
+  merged = {
+    actors = lib.foldl' (acc: r: acc // r.actors) { } read;
+    modeActors = lib.foldl' (acc: r: acc // r.modeActors) { } read;
+    persons = lib.concatMap (r: r.persons) read;
+  };
+  sfxs = map (r: r.suffix) read;
+  acrossErrors =
+    lib.optional (cfg.packet != null && cfg.packets != [ ]) "bnox: identity: set bnox.identity.packets or packet, not both"
+    ++ map (o: "bnox: identity packet: org \"${o}\" is in more than one packet (bnox D082)") (lib.unique (builtins.filter (o: lib.count (x: x == o) orgIds > 1) orgIds))
+    ++ (let ids = lib.concatMap (r: r.bnoxIds) read; in
+      map (i: "bnox: identity packet: bnoxId ${i} is in more than one packet (bnox D082)") (lib.unique (builtins.filter (i: lib.count (x: x == i) ids > 1) ids)))
+    ++ lib.optional (lib.count (x: x == null) sfxs > 1) "bnox: identity: more than one packet without a suffix (one default registry, bnox D082)"
+    ++ map (x: "bnox: identity: two packets have the suffix \"${x}\" (bnox D082)") (lib.unique (builtins.filter (x: x != null && lib.count (y: y == x) sfxs > 1) sfxs))
+    ++ map (x: "bnox: identity: packet suffix \"${x}\" is not [a-z][a-z0-9]*") (builtins.filter (x: x != null && !(isName x)) sfxs);
 
   isName = n: builtins.match "[a-z][a-z0-9]*" n != null;
   isActorName = n: builtins.match "[a-z][a-z0-9_-]*" n != null;
@@ -49,18 +96,8 @@ let
       map (k: say "${where} has an unknown key \"${k}\" (strict reading, bnox D031)") (
         builtins.filter (k: !(builtins.elem k allowed)) (builtins.attrNames v)
       );
-  orgListErrors =
-    where: os:
-    if !(builtins.isList os) then
-      [ (say "${where}.orgs is not a list") ]
-    else
-      lib.optional (os == [ ]) (say "${where}.orgs is empty")
-      ++ map (o: say "${where} names org \"${o}\", which is not in orgs") (
-        builtins.filter (o: !(builtins.elem o orgIds)) os
-      );
-
-  modeErrors =
-    p: pa: m: md:
+  modeErrorsWith =
+    orgListErrors: p: pa: m: md:
     let
       where = "actors.${p}.modes.${m}";
     in
@@ -73,8 +110,8 @@ let
     ++ lib.optional (!(builtins.isList (md.grants or [ ]))) (say "${where}.grants is not a list")
     ++ lib.optional (!(builtins.isList (md.heldBy or [ ]))) (say "${where}.heldBy is not a list");
 
-  actorErrors =
-    n: a:
+  actorErrorsWith =
+    orgListErrors: modeErrors: n: a:
     let
       where = "actors.${n}";
       type = a.type or null;
@@ -94,8 +131,22 @@ let
     )
     ++ lib.concatLists (lib.mapAttrsToList (modeErrors n a) (if type == "person" then a.modes or { } else { }));
 
-  errors =
-    lib.optionals (cfg.packet != null) (
+  checkPacket =
+    packet: orgIds: actorsIn: persons:
+    let
+      orgListErrors =
+        where: os:
+        if !(builtins.isList os) then
+          [ (say "${where}.orgs is not a list") ]
+        else
+          lib.optional (os == [ ]) (say "${where}.orgs is empty")
+          ++ map (o: say "${where} names org \"${o}\", which is not in orgs") (
+            builtins.filter (o: !(builtins.elem o orgIds)) os
+          );
+      modeErrors = modeErrorsWith orgListErrors;
+      actorErrors = actorErrorsWith orgListErrors modeErrors;
+    in
+    (
       unknownKeys "the packet" [ "packetVersion" "orgs" "actors" ] packet
       ++ lib.optional (!(builtins.elem (packet.packetVersion or null) versions)) (
         say "packetVersion ${builtins.toJSON (packet.packetVersion or null)} is unknown to this bnox (knows ${builtins.toJSON versions})"
@@ -120,24 +171,7 @@ let
       )
     );
 
-  # name -> { type orgs } of every packet actor, plus every mode as its own
-  # actor <p>_<m> (type person, mode = { person; name; grants; heldBy })
-  modeActors = lib.concatMapAttrs (
-    p: a:
-    lib.mapAttrs' (
-      m: md:
-      lib.nameValuePair "${p}_${m}" {
-        type = "person";
-        orgs = md.orgs or [ ];
-        mode = {
-          person = p;
-          name = m;
-          grants = md.grants or [ ];
-          heldBy = md.heldBy or [ ];
-        };
-      }
-    ) (a.modes or { })
-  ) persons;
+  errors = acrossErrors ++ lib.concatMap (r: r.errors) read;
 in
 {
   options.bnox.identity = {
@@ -145,6 +179,16 @@ in
       type = lib.types.nullOr lib.types.path;
       default = null;
       description = "bnox_id's config packet (JSON), read at evaluation (level 1; bnox D031).";
+    };
+    packets = lib.mkOption {
+      type = lib.types.listOf (lib.types.submodule {
+        options = {
+          packet = lib.mkOption { type = lib.types.path; description = "The registry's packet (JSON)."; };
+          suffix = lib.mkOption { type = lib.types.nullOr lib.types.str; default = null; description = "null for the default registry; else its actors act as <name>~<suffix>."; };
+        };
+      });
+      default = [ ];
+      description = "v0.10.0 (D082): one packet per registry; each bnox-id install gets the packet of its own suffix.";
     };
     readers = lib.mkOption {
       type = lib.types.listOf lib.types.str;
@@ -156,10 +200,12 @@ in
       readOnly = true;
       internal = true;
       default = {
-        inherit errors modeActors orgIds;
-        packet = if cfg.packet == null then null else packet;
-        actors = lib.mapAttrs (_: a: { inherit (a) type; orgs = a.orgs or [ ]; }) actorsIn;
-        persons = builtins.attrNames persons;
+        inherit errors orgIds;
+        inherit (merged) modeActors actors persons;
+        # the default registry's packet, and every registry's by suffix
+        # ("" for the default), for the bnox-id install of that suffix
+        packet = let d = lib.findFirst (r: r.suffix == null) null read; in if d == null then null else d.packet;
+        packetFiles = builtins.listToAttrs (map (e: lib.nameValuePair (if e.suffix == null then "" else e.suffix) e.packet) packetList);
       };
       description = "The packet as bnox reads it (for ./default.nix and tests).";
     };
