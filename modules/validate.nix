@@ -332,6 +332,11 @@ let
   thingStreams = builtins.filter (st: st.org != null) c.streams;
   orgsPart = lib.optionalString (config.services.nats.enable && thingStreams != [ ]) ''
     echo "== streams per org"
+    # v0.10.0 (D095): a store that ran out of space keeps refusing writes
+    # to the stream it failed on until nats restarts
+    since=$(systemctl show nats.service -p ActiveEnterTimestamp --value 2>/dev/null)
+    n=$(journalctl -u nats.service --since "''${since:-today}" --no-pager 2>/dev/null | grep -c "no space left on device" || true)
+    if [ "''${n:-0}" = 0 ]; then ok "the broker has failed no write for space since it started"; else bad "the broker failed $n write(s) for lack of space since it started: free space, then restart nats"; fi
     ${lib.concatMapStrings (st: ''
       s=$(NATS_NKEY=/var/lib/bnox/nats/ops.seed nats --inbox-prefix ${c.opsInbox} \
         req "\$JS.API.STREAM.INFO.${st.name}" '{}' --raw --timeout 5s 2>/dev/null | jq -c '.config.subjects // empty' 2>/dev/null || true)

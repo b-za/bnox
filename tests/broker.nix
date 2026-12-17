@@ -269,7 +269,7 @@ let
       lib.all (o: lib.any (k: k.durable == "audit" && k.stream == "shop-${o}-event-journal") good.bnox.nats.computed.ownConsumers) [ "none" "bg" "speirs" ];
     "units are told BNOX_STREAMS, BNOX_BUCKETS, BNOX_STATE, BNOX_INSTALL, BNOX_SUFFIX; BNOX_ORGS has -" =
       let e = good.systemd.services.shop-main.environment; st = builtins.fromJSON e.BNOX_STREAMS; in
-      st."shop-event-main" == { "-" = "shop-none-event-main"; bg = "shop-bg-event-main"; speirs = "shop-speirs-event-main"; }
+      st."shop-event-main" == { "-" = "shop-none-event-main"; bg = "shop-bg-event-main"; speirs = "shop-speirs-event-main"; validate-none = "shop-validate-none-event-main"; }
       && e.BNOX_INSTALL == "shop" && e.BNOX_SUFFIX == "" && builtins.elem "-" (builtins.fromJSON e.BNOX_ORGS)
       && e ? BNOX_BUCKETS
       && (builtins.fromJSON good.systemd.services.caller-main.environment.BNOX_STREAMS) ? "shop-event-main";
@@ -373,7 +373,9 @@ let
       # (shop: -, bg, speirs; agentbox and allparts: -, bg)
       good.bnox.nats.computed.storage.declared == 3 * 1048576 + 3 * 2097152 + 1048576 + 64 * 1048576 + 16 * 1048576 + 16 * 1048576
       # agentbox tamper and tasks per org, its notes; allparts' work per org
-      + 2 * 1048576 + 2 * 1048576 + 1048576 + 2 * 1048576;
+      + 2 * 1048576 + 2 * 1048576 + 1048576 + 2 * 1048576
+      # v0.10.0 (D096): each thing stream's probe org stream, 1 MiB
+      + (lib.count (st: st.org == "validate-none") good.bnox.nats.computed.streams) * 1048576;
     "storage: uncapped streams and buckets are warned" = lib.any (w: lib.hasInfix "stream shop-bg-command-main has neither" w) good.warnings;
     "storage: a misfit is refused by default" = anyErr tight "above storeMax";
     "storage: a misfit with storeFit = warn switches" = !(anyErr tightWarn "above storeMax") && lib.any (w: lib.hasInfix "above storeMax" w) tightWarn.warnings;
@@ -459,7 +461,7 @@ let
       && e.BNOX_NATS_ACTOR == "shop~v2" && e.BNOX_NATS_INBOX == "test.inbox.shop~v2"
       && (builtins.fromJSON e.BNOX_STREAMS)."shop-event-main" == { speirs = "shop-speirs-event-main"; }
       && d.BNOX_ORGS == builtins.toJSON [ "-" "bg" ]
-      && (builtins.fromJSON d.BNOX_STREAMS)."shop-event-main" == { "-" = "shop-none-event-main"; bg = "shop-bg-event-main"; };
+      && (builtins.fromJSON d.BNOX_STREAMS)."shop-event-main" == { "-" = "shop-none-event-main"; bg = "shop-bg-event-main"; validate-none = "shop-validate-none-event-main"; };
     "install: a grantee install pulls its thing's durable in its orgs, filtered to its actor" =
       let i = inst.bnox.nats.computed.identities; in
       lib.any (k: k.durable == "caller-buyer" && k.stream == "shop-bg-event-main" && k.filters == [ "test.event.caller~s.bg.shop.main.>" ]) inst.bnox.nats.computed.grantedConsumers
@@ -508,6 +510,16 @@ let
       let v = good.bnox.validate.text; in
       lib.hasInfix "== streams per org" v && lib.hasInfix "STREAM.INFO.shop-bg-event-main" v && lib.hasInfix "/var/lib/bnox/nats/retired" v
       && lib.hasInfix "bucket shop-prices is thing-wide" v && lib.hasInfix "by_start_sequence" v;
+    "probe org (D096): a small validate-none stream per thing split, the default's durables in it, installs denied it; not in BNOX_ORGS" =
+      let st = lib.findFirst (s: s.name == "shop-validate-none-command-main") null good.bnox.nats.computed.streams; i = inst.bnox.nats.computed.identities; in
+      st != null && st.maxBytes == 1048576 && st.maxAgeDays == 1 && st.subjects == [ "test.command.*.validate-none.shop.main" "test.command.*.validate-none.shop.main.>" ]
+      && lib.any (k: k.durable == "audit" && k.stream == "shop-validate-none-event-journal") good.bnox.nats.computed.ownConsumers
+      && has i.shop.publish "$JS.API.CONSUMER.MSG.NEXT.shop-validate-none-command-main.>" && has i."shop~v2".subscribeDeny "test.*.*.validate-none.shop.>"
+      && !(builtins.elem "validate-none" (builtins.fromJSON good.systemd.services.shop-main.environment.BNOX_ORGS));
+    "disk (D095): the move checks free space first; attention watches the store's disk; validate reports failed writes" =
+      lib.hasInfix "Nothing copied." good.systemd.services.bnox-nats-move.script && lib.hasInfix "df -B1 --output=avail /var/lib/nats" good.systemd.services.bnox-nats-move.script
+      && lib.hasInfix "the store's disk at" good.systemd.services.bnox-store-attention.script
+      && lib.hasInfix "no space left on device" good.bnox.validate.text;
     "install: the refusals of spec 2737 §1" =
       anyMsg instBad "org \"-\" is not one of shop's orgs" && anyMsg instBad "org \"nope\" is not one of shop's orgs"
       && anyMsg instBad "org \"speirs\" of shop is given to two installs" && anyMsg instBad "two installs of shop have the suffix \"a\""

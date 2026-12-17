@@ -118,6 +118,8 @@ let
     a:
     if installActors ? ${a} then installActors.${a}.orgs
     else [ "-" ] ++ builtins.filter (o: !(builtins.elem o (takenOrgs a))) (orgsOf a);
+  # the orgs whose streams an install reads: the default also the probe org
+  streamServed = a: servedOrgs a ++ lib.optional (!(installActors ? ${a})) probeOrg;
 
   # every owner's config: the host's and each grammar thing's
   owners = {
@@ -234,7 +236,10 @@ let
   # are told in BNOX_STREAMS). The host's own streams are not a thing's data
   # and stay one each, capturing every org (org = null).
   orgToken = org: if org == "-" then "none" else org;
-  streamOrgs = owner: if owner == "host" then [ null ] else lib.unique ([ "-" ] ++ orgsOf owner ++ takenOrgs owner);
+  # v0.10.0 (D096): the probe org: no packet can name it ([a-z][a-z0-9]*);
+  # things' checks reach a thing there without touching data
+  probeOrg = "validate-none";
+  streamOrgs = owner: if owner == "host" then [ null ] else lib.unique ([ "-" ] ++ orgsOf owner ++ takenOrgs owner ++ [ probeOrg ]);
   # v0.10.0 (D078, spec 2737 §7): an org's stream may be swapped for
   # another generation: bnox.nats.map.<common>.<org>.generation (0: none)
   generationOf = common: org: ((cfg.map.${common} or { }).${org} or { generation = 0; }).generation;
@@ -263,8 +268,8 @@ let
                   (abs "${kind}.*.${if org == null then "*" else org}.${owner}.${split}")
                   (abs "${kind}.*.${if org == null then "*" else org}.${owner}.${split}.>")
                 ];
-                inherit (s) maxAgeDays maxBytes softBytes;
-              }) (streamOrgs owner)
+              }
+              // (if org == probeOrg then { maxAgeDays = 1; maxBytes = 1048576; softBytes = null; } else { inherit (s) maxAgeDays maxBytes softBytes; })) (streamOrgs owner)
             ) (lib.filterAttrs (_: s: s.stored) splits)
           )
         ) sp.splits
@@ -481,7 +486,7 @@ let
   # the owner's streams of the orgs an install serves (the host's own:
   # every org)
   ownStreams = t: let a = actorOfThing t; o = plainOf a; in
-    map (s: s.name) (builtins.filter (s: s.owner == o && (s.org == null || builtins.elem s.org (servedOrgs a))) streams);
+    map (s: s.name) (builtins.filter (s: s.owner == o && (s.org == null || builtins.elem s.org (streamServed a))) streams);
   # an own cell's actor slot naming the thing names the install instead
   ownCellFor = t: c: let tk = lib.splitString "." c; in
     if t.installOf != null && builtins.length tk > 1 && builtins.elemAt tk 1 == t.installOf
@@ -982,7 +987,7 @@ let
       sfx = if installActors ? ${name} then installActors.${name}.suffix else null;
       instSfxs = map (t: t.suffix) (installsOf plain);
       isThingActor = (a.owner or null) == plain && plain != "host" && builtins.elem (a.type or "") [ "thing" "agent" ] && owners ? ${plain};
-      thingOrgs = lib.unique (orgsOf plain ++ takenOrgs plain);
+      thingOrgs = lib.unique (orgsOf plain ++ takenOrgs plain ++ [ probeOrg ]);
       served = servedOrgs name;
       # who the "-" traffic of actor n goes to
       dashTo = n: let s' = suffixOfActor n; in if s' != null && builtins.elem s' instSfxs then s' else null;
@@ -1447,6 +1452,8 @@ in
     attention = {
       soft = lib.mkOption { type = lib.types.listOf lib.types.float; default = [ 1.0 1.5 2.0 ]; description = "usage / softBytes levels: notice, warning, urgent."; };
       host = lib.mkOption { type = lib.types.listOf lib.types.float; default = [ 0.70 0.85 0.95 ]; description = "total usage / storeMax levels."; };
+      # v0.10.0 (D095): the disk JetStream stores on
+      disk = lib.mkOption { type = lib.types.listOf lib.types.float; default = [ 0.80 0.90 0.95 ]; description = "used / size of the store's file system: notice, warning, urgent."; };
       intervalMin = lib.mkOption { type = lib.types.ints.positive; default = 15; };
     };
     streamMaxAgeDaysCap = lib.mkOption {
@@ -1497,7 +1504,7 @@ in
         streamsTable =
           thing: actor:
           let
-            own = builtins.filter (st: st.owner == plainOf actor && (st.org == null || builtins.elem st.org (servedOrgs actor))) streams;
+            own = builtins.filter (st: st.owner == plainOf actor && (st.org == null || builtins.elem st.org (streamServed actor))) streams;
             granted = lib.concatMap (
               g:
               let

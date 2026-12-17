@@ -294,6 +294,23 @@ let
       done
     }
   '';
+  storeDir = config.services.nats.settings.jetstream.store_dir or config.services.nats.dataDir;
+  # v0.10.0 (D095): copying needs about the old streams' size again, plus
+  # a margin; refuse before creating anything when the store lacks it
+  diskCheck = ''
+    need=0
+    ${lib.concatMapStringsSep "\n" (g: ''if live ${g.old} && ! retired ${g.old}; then
+      b=$(req "\$JS.API.STREAM.INFO.${g.old}" '{}' | jq -r '.state.bytes // 0'); need=$((need + b))
+      for x in ${lib.concatMapStringsSep " " (x: x.name) g.news}; do live "$x" && need=$((need - $(req "\$JS.API.STREAM.INFO.$x" '{}' | jq -r '.state.bytes // 0'))); done
+    fi'') movePlan}
+    [ "$need" -lt 0 ] && need=0
+    need=$((need + need / 10 + 268435456))
+    free=$(df -B1 --output=avail ${storeDir} | tail -1 | tr -d ' ')
+    if [ "$free" -lt "$need" ]; then
+      echo "bnox-move: ${storeDir} has $free bytes free; the move needs about $need (the old streams again, plus 10% and 256 MiB). Nothing copied." >&2
+      exit 1
+    fi
+  '';
   prepareScript = lib.concatMapStringsSep "\n" (g: ''
     if live ${g.old} && ! retired ${g.old}; then
       ${lib.concatMapStringsSep "\n  " (x: "source_into ${g.old} ${x.name} ${x.config} ${lib.escapeShellArgs x.subjects} || rc=1") g.news}
@@ -303,6 +320,7 @@ let
   moveScript = ''
     ${moveLib}
     rc=0
+    ${diskCheck}
     ${prepareScript}
     [ $rc = 0 ] || { echo "bnox-move: not prepared; nothing cut over" >&2; exit 1; }
     # D091: nothing pending on an old stream, else stop before the cut-over
@@ -361,6 +379,7 @@ let
     [ "$(id -u)" = 0 ] || { echo "bnox-move-prepare: run as root (it uses the ops key)" >&2; exit 1; }
     ${moveLib}
     rc=0
+    ${diskCheck}
     ${prepareScript}
     ${lib.concatMapStringsSep "\n" (g: ''if live ${g.old} && ! retired ${g.old}; then pending ${g.old}; fi'') movePlan}
     exit $rc
@@ -394,6 +413,13 @@ let
       l=$(level "$r" ${lib.concatMapStringsSep " " toString cfg.attention.soft})
       [ -n "$l" ] && say "$l" "${x.what} at $r of its soft cap" "{\"what\":\"${x.what}\",\"bytes\":$b,\"softBytes\":${toString x.softBytes},\"ratio\":$r}"
     '') c.storage.soft}
+    # v0.10.0 (D095): the file system the store is on
+    read -r size used <<<"$(df -B1 --output=size,used ${storeDir} | tail -1)"
+    if [ -n "''${size:-}" ] && [ "$size" -gt 0 ]; then
+      r=$(awk -v b="$used" -v s="$size" 'BEGIN { printf "%.3f", b / s }')
+      l=$(level "$r" ${lib.concatMapStringsSep " " toString cfg.attention.disk})
+      [ -n "$l" ] && say "$l" "the store's disk at $r used" "{\"what\":\"disk\",\"bytes\":$used,\"size\":$size,\"ratio\":$r}"
+    fi
     ${lib.optionalString (c.storage.max != null) ''
       r=$(awk -v b="$total" -v s=${toString c.storage.max} 'BEGIN { printf "%.3f", b / s }')
       l=$(level "$r" ${lib.concatMapStringsSep " " toString cfg.attention.host})
