@@ -235,7 +235,15 @@ let
   # and stay one each, capturing every org (org = null).
   orgToken = org: if org == "-" then "none" else org;
   streamOrgs = owner: if owner == "host" then [ null ] else lib.unique ([ "-" ] ++ orgsOf owner ++ takenOrgs owner);
-  streamOf = owner: kind: split: org: if org == null then "${owner}-${kind}-${split}" else "${owner}-${orgToken org}-${kind}-${split}";
+  # v0.10.0 (D078, spec 2737 §7): an org's stream may be swapped for
+  # another generation: bnox.nats.map.<common>.<org>.generation (0: none)
+  generationOf = common: org: ((cfg.map.${common} or { }).${org} or { generation = 0; }).generation;
+  streamOf =
+    owner: kind: split: org:
+    if org == null then "${owner}-${kind}-${split}"
+    else
+      let g = generationOf "${owner}-${kind}-${split}" org; in
+      "${owner}-${orgToken org}-${kind}-${split}${lib.optionalString (g > 0) "-g${toString g}"}";
   streams = lib.concatLists (
     lib.mapAttrsToList (
       owner: sp:
@@ -247,6 +255,8 @@ let
               split: s:
               map (org: {
                 name = streamOf owner kind split org;
+                # the id without its generation: every generation is <base> or <base>-g<n>
+                base = if org == null then "${owner}-${kind}-${split}" else "${owner}-${orgToken org}-${kind}-${split}";
                 common = "${owner}-${kind}-${split}";
                 inherit owner kind split org;
                 subjects = [
@@ -1054,7 +1064,17 @@ let
       ++ map (x: "bnox: two installs of ${plain} have the suffix \"${x}\" (bnox D082)") (lib.unique (builtins.filter (x: lib.count (y: y == x) sufs > 1) sufs))
     ) (lib.unique (map (t: t.installOf) installThings));
 
-  errors = ownerErrors ++ grantErrors ++ actorErrors ++ packetErrors ++ storageErrors ++ partUseErrors ++ backupErrors ++ installErrors;
+  # v0.10.0 (D078): a map entry names a thing stream and one of its orgs
+  mapErrors = lib.concatLists (
+    lib.mapAttrsToList (
+      common: byOrg:
+      lib.mapAttrsToList (org: _: "bnox: bnox.nats.map.\"${common}\".${org}: no such stream of a thing for that org (bnox D078)") (
+        lib.filterAttrs (org: _: !(lib.any (st: st.common == common && st.org == org) streams)) byOrg
+      )
+    ) (builtins.removeAttrs cfg.map [ "keepDays" ])
+  );
+
+  errors = ownerErrors ++ grantErrors ++ actorErrors ++ packetErrors ++ storageErrors ++ partUseErrors ++ backupErrors ++ installErrors ++ mapErrors;
 
   permissionsJson = pkgs.writeText "bnox-nats-permissions.json" (
     builtins.toJSON (
@@ -1362,6 +1382,18 @@ in
       internal = true;
       description = "Separate parts' actors (set by modules/things/parts.nix).";
     };
+    # v0.10.0 (D078, spec 2737 §7): swaps, and how long a replaced or
+    # retired stream is kept
+    map = lib.mkOption {
+      type = lib.types.submodule {
+        freeformType = lib.types.attrsOf (lib.types.attrsOf (lib.types.submodule {
+          options.generation = lib.mkOption { type = lib.types.ints.unsigned; default = 0; description = "The org's generation of this stream; 0 is the first."; };
+        }));
+        options.keepDays = lib.mkOption { type = lib.types.ints.positive; default = 14; description = "Days a replaced or retired stream is kept before a timer deletes it."; };
+      };
+      default = { };
+      description = "Host: per common stream name and org, the generation in use (bnox D078).";
+    };
     # v0.10.0 (spec 2737 §9, D086): the move to streams per org
     move.waitSec = lib.mkOption {
       type = lib.types.ints.positive;
@@ -1454,6 +1486,7 @@ in
           if cap == null || cap == 0 then st.maxAgeDays else if st.maxAgeDays == 0 || st.maxAgeDays > cap then cap else st.maxAgeDays;
         contractsBucket = contractsBucketEntry;
         inherit orgsOf brokerProbe actorOfThing servedOrgs plainOf;
+        keepDays = cfg.map.keepDays;
         # v0.10.0 (D079, spec 2737 §6): each thing's further installs
         installsOf = plain: map (t: { inherit (t) name orgs suffix; }) (installsOf plain);
         # D050: an actor's grants, name -> the orgs each covers

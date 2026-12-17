@@ -256,6 +256,7 @@ let
     old = h.common;
     news = map (st: {
       name = st.name;
+      inherit (st) base;
       config = streamConfig st;
       subjects = st.subjects;
       durables = map (k: { name = k.durable; config = consumerConfig k; }) (builtins.filter (k: k.stream == st.name) (c.ownConsumers ++ c.grantedConsumers));
@@ -325,7 +326,36 @@ let
         mkdir -p /var/lib/bnox/nats && echo "${g.old} $(date +%s)" >>/var/lib/bnox/nats/retired
       fi
     '') movePlan}
+    # v0.10.0 (D078, spec 2737 §7): a swap. Another generation that still
+    # captures an org stream's subjects is retired, so the space unit can
+    # make (or keep) the one the map names; filling it is the thing's or a
+    # restore's
+    ${lib.concatMapStringsSep "\n" (g: lib.concatMapStringsSep "\n" (x: ''
+      for o in $(req '$JS.API.STREAM.NAMES' '{"subject":"${builtins.head x.subjects}"}' | jq -r '.streams[]?'); do
+        [ "$o" = ${x.name} ] && continue
+        case "$o" in ${x.base}|${x.base}-g*) ;; *) continue;; esac
+        retired "$o" && continue
+        u=$(req "\$JS.API.STREAM.INFO.$o" '{}' | jq -c --arg r "${root}.retired.$o" '.config + {subjects: [$r]}')
+        ok "$(req "\$JS.API.STREAM.UPDATE.$o" "$u")" || { echo "bnox-move: $o could not be retired for ${x.name}" >&2; rc=1; continue; }
+        echo "bnox-move: $o replaced by ${x.name}"; echo "$o $(date +%s)" >>/var/lib/bnox/nats/retired
+      done'') g.news) movePlan}
     exit $rc
+  '';
+  # keepDays (spec 2737 §7): a retired stream is deleted once its time is up
+  retireScript = ''
+    ${moveLib}
+    f=/var/lib/bnox/nats/retired; [ -f "$f" ] || exit 0
+    now=$(date +%s); keep=""
+    while read -r st at; do
+      [ -n "$st" ] || continue
+      if [ $((now - at)) -lt $((${toString c.keepDays} * 86400)) ] || ! live "$st"; then
+        live "$st" && keep="$keep$st $at\n"; continue
+      fi
+      if retired "$st"; then
+        ok "$(req "\$JS.API.STREAM.DELETE.$st" '{}')" && echo "bnox-retire: deleted $st (retired $(date -d @"$at" -I 2>/dev/null || echo "$at"))" || keep="$keep$st $at\n"
+      fi
+    done <"$f"
+    printf "$keep" >"$f.new" && mv "$f.new" "$f"
   '';
   movePrepare = pkgs.writeShellScriptBin "bnox-move-prepare" ''
     [ "$(id -u)" = 0 ] || { echo "bnox-move-prepare: run as root (it uses the ops key)" >&2; exit 1; }
@@ -381,6 +411,13 @@ in
         wants = [ "bnox-nats-move.service" ];
       })) c.owners
       // {
+        bnox-nats-retire = {
+          description = "bnox: delete retired streams after keepDays (bnox D078)";
+          after = [ "nats.service" ];
+          serviceConfig.Type = "oneshot";
+          path = [ pkgs.coreutils ];
+          script = retireScript;
+        };
         # v0.10.0 (spec 2737 §9): the move, before every space unit
         bnox-nats-move = {
           description = "bnox: move thing streams to one per org (bnox D083)";
@@ -413,6 +450,10 @@ in
         OnBootSec = "5min";
         OnUnitActiveSec = "${toString cfg.attention.intervalMin}min";
       };
+    };
+    systemd.timers.bnox-nats-retire = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = { OnCalendar = "daily"; Persistent = true; };
     };
   };
 }

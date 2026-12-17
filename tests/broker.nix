@@ -99,6 +99,9 @@ let
     bnox.identity.packet = lib.mkForce null;
     bnox.identity.packets = [ { packet = "${fx}/packet.json"; } { packet = "${fx}/packet.json"; suffix = "Two"; } { packet = "${fx}/packet-scratch.json"; } ];
   }).config;
+  # v0.10.0 (D078): a swap of shop's bg events to generation 2
+  swap = (host { bnox.nats.map."shop-event-main".bg.generation = 2; bnox.nats.map.keepDays = 7; }).config;
+  swapBad = (host { bnox.nats.map."shop-event-main".nope.generation = 1; bnox.nats.map."ghost-event-main".bg.generation = 1; }).config;
   instBad = (host {
     bnox.things.shop_a = { enable = true; fixture = true; source = "${fx}/shop"; components.main = { }; installOf = "shop"; suffix = "a"; orgs = [ "speirs" "-" ]; };
     bnox.things.shop_b = { enable = true; fixture = true; source = "${fx}/shop"; components.main = { }; installOf = "shop"; suffix = "a"; orgs = [ "speirs" "nope" ]; };
@@ -493,6 +496,14 @@ let
       && lib.hasInfix "CONSUMER.CREATE.shop-bg-event-journal.audit" sc && lib.hasInfix "by_start_sequence" sc
       && lib.hasInfix "nothing cut over" sc && !(lib.hasInfix "source_into host-" sc)
       && good.system.build ? bnoxMovePrepare;
+    "swap: the map's generation names the org's stream; others keep theirs; the retire timer runs daily" =
+      let names = map (st: st.name) swap.bnox.nats.computed.streams; e = builtins.fromJSON swap.systemd.services.shop-main.environment.BNOX_STREAMS; in
+      bnoxErrors swap == [ ] && has names "shop-bg-event-main-g2" && !(has names "shop-bg-event-main") && has names "shop-speirs-event-main"
+      && e."shop-event-main".bg == "shop-bg-event-main-g2"
+      && lib.hasInfix "case \"$o\" in shop-bg-event-main|shop-bg-event-main-g*)" swap.systemd.services.bnox-nats-move.script
+      && lib.hasInfix "7 * 86400" swap.systemd.services.bnox-nats-retire.script && swap.systemd.timers.bnox-nats-retire.timerConfig.OnCalendar == "daily";
+    "swap: a map entry naming no thing stream or org is refused" =
+      anyMsg swapBad "bnox.nats.map.\"shop-event-main\".nope" && anyMsg swapBad "bnox.nats.map.\"ghost-event-main\".bg";
     "install: the refusals of spec 2737 §1" =
       anyMsg instBad "org \"-\" is not one of shop's orgs" && anyMsg instBad "org \"nope\" is not one of shop's orgs"
       && anyMsg instBad "org \"speirs\" of shop is given to two installs" && anyMsg instBad "two installs of shop have the suffix \"a\""
