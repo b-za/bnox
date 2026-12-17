@@ -2,7 +2,9 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fixes, minor = a feature batch that may break, marked **Breaking**; from v1.0.0 strict semver, major = breaking; bnox D085). Earlier versions are the folders under `versions/`.
 
-## v0.9.2 (unreleased)
+## v0.9.2 (2026-12-17)
+
+Proven on bghubtest through v0.9.2-rc.1 (bghub SP26): with `reader = "host"` over bnox_media, only the broker key units restarted. A `stream backup` by hand as `bnox-backup` worked. Create, delete and an unlisted read were refused and changed nothing. Validate gave 129/1/1 (37 new backup checks; the known `as/bh_mcp`). The final was tagged with `--commit` on the rc's commit (c0c9efa).
 
 - **`bnox.nats.backup.reader = "host"`** (D087, for bghub's Phase 0 by hand): makes the `bnox-backup` actor with the same permissions, but gives no thing its key. The seed stays root-only in `/var/lib/bnox/nats`; the manual (`broker.md`) shows a snapshot by hand with natscli. Job J023.
 
