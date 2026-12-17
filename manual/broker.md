@@ -23,7 +23,49 @@ Inboxes are `<root>.inbox.<actor>.>` (`BNOX_NATS_INBOX`); no other inbox prefix 
 
 ## Names (D038)
 
+<!-- DEAD: superseded by [[261216154418-BPNI]] -->
 Everything derives from the owner's name: actor `<owner>`, streams `<owner>-<kind>-<split>` (each over two subjects, the bare split `<root>.<kind>.*.*.<owner>.<split>` and `<root>.<kind>.*.*.<owner>.<split>.>`, so a message to the bare split is stored too), buckets `<owner>-<bucket>` (stream `KV_<owner>-<bucket>`), the durables bnox makes for grantees `<grantee>-<offer>`.
+<!-- /DEAD -->
+
+Everything derives from the owner's name (v0.10.0, D083): actor `<owner>`; streams **one per org**, `<owner>-<org>-<kind>-<split>` (`none` for org `-`), each over the bare split `<root>.<kind>.*.<org>.<owner>.<split>` and `…<split>.>`; buckets `<owner>-<bucket>` (stream `KV_<owner>-<bucket>`, thing-wide until the thing ships its split step); the durables bnox makes for grantees `<grantee>-<offer>`, in each of the grantee's orgs' streams. The host's own streams stay `host-<kind>-<split>`, over every org. A stream's **common name** is `<owner>-<kind>-<split>`; units are told the real ids in `BNOX_STREAMS` (`{ "<common>": { "<org>": "<id>" } }`), and `BNOX_BUCKETS` and `BNOX_STATE` likewise (thing-wide under `"*"`).
+
+## Streams per org, installs and the move (v0.10.0, spec 2737)
+
+**Orgs.** A thing's orgs are `-` plus its orgs in the identity packets. Each org stream gets the split's full caps, so the declared storage grows with the orgs (D092): raise `storeMax` where needed.
+
+**Further installs** (D082):
+
+```nix
+bnox.things.bnox_media    = { pin = …; };                                                   # the default install
+bnox.things.bnox_media_v2 = { pin = …; installOf = "bnox_media"; suffix = "v2"; orgs = [ "bg" ]; };
+```
+
+- A further install acts as `<thing>~<suffix>`, with its own inbox, Unix user, key and units. It serves its `orgs` and owns nothing: the thing's streams and buckets are the default's.
+- It has its thing's grants for its orgs. A grantee durable keeps the thing's name, so moving an org between installs keeps its position.
+- Units are told `BNOX_THING`, `BNOX_INSTALL`, `BNOX_SUFFIX` and `BNOX_ORGS`. The default install serves `-` and every org not given to another.
+- **Routing** is by deny lists on subscribe: an install is denied every org it does not serve. Org `-` goes by the caller's suffix, to the callee's install with that suffix, else the default (D084). Stored `-` traffic (commands) goes to the default only (D093).
+- A further install's contract, version and playbooks are published under `<thing>.org.<org>.` for each org it serves.
+- **Refused:** an org given to two installs; a suffix used twice; `installOf` naming no thing or a further install; `-` or an org outside the packets; separate parts on a further install.
+
+**Registries** (D082): `bnox.identity.packets = [ { packet = ./bg.json; } { packet = ./scratch.json; suffix = "scratch"; } ];`. A suffixed registry's actors act as `<name>~<suffix>`, and each bnox-id install gets only its own registry's packet. Orgs and bnoxIds must not repeat across packets.
+
+**Swaps** (D078):
+
+```nix
+bnox.nats.map."bnox_media-record-main".bg.generation = 2;   # default 0
+bnox.nats.map.keepDays = 14;
+```
+
+- A generation `n > 0` is the stream `<base>-g<n>`.
+- At the switch the other generation is retired (its subjects become `<root>.retired.<id>`), and the named one is made. Filling it is the thing's job (a migration) or a restore's.
+- `bnox-nats-retire` deletes retired streams daily, after `keepDays`.
+
+**The move** (D086, D091), from an earlier bnox:
+1. Before the switch, as root, run the new system's `bnox-move-prepare` (`system.build.bnoxMovePrepare`). It creates the org streams as sourced copies of the old ones while things run, waits until they have caught up, and lists any durable with messages pending.
+2. At the switch, `bnox-nats-move` (before every space unit) checks that nothing is pending, then retires each old stream, gives each org stream its subjects, and makes the durables at each stream's end.
+3. If anything is pending, it stops before the cut-over and says which durable. The old streams keep their subjects and are kept for `keepDays`: they are the way back.
+
+A thing that keeps a stream position of its own stores the stream id with it and resets when the id changes (D091).
 
 ## A thing's space (`.bnox/thing.nix`)
 

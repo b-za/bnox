@@ -319,11 +319,34 @@ let
       if [ -z "$live" ] || [ -n "$e" ]; then
         bad "${k.stream}/${k.durable}: ''${e:-no answer}"
       else
-        got=$(printf '%s' "$live" | jq -cS ".config | $norm")
         want=$(jq -cS "$norm" ${consumerConfig k})
+        # v0.10.0 (D091): a durable the move made starts at its stream's end
+        got=$(printf '%s' "$live" | jq -cS --argjson w "$want" ".config | $norm | if .deliver_policy == \"by_start_sequence\" then .deliver_policy = \$w.deliver_policy else . end")
         if [ "$got" = "$want" ]; then ok "${k.stream}/${k.durable}"; else bad "${k.stream}/${k.durable}: live $got, declared $want"; fi
       fi
     '') durables}
+  '';
+  # v0.10.0 (spec 2737 §10): each org of each thing has its streams,
+  # capturing exactly that org; retired streams are deleted in time; what
+  # is still thing-wide is listed
+  thingStreams = builtins.filter (st: st.org != null) c.streams;
+  orgsPart = lib.optionalString (config.services.nats.enable && thingStreams != [ ]) ''
+    echo "== streams per org"
+    ${lib.concatMapStrings (st: ''
+      s=$(NATS_NKEY=/var/lib/bnox/nats/ops.seed nats --inbox-prefix ${c.opsInbox} \
+        req "\$JS.API.STREAM.INFO.${st.name}" '{}' --raw --timeout 5s 2>/dev/null | jq -c '.config.subjects // empty' 2>/dev/null || true)
+      if [ "$s" = '${builtins.toJSON st.subjects}' ]; then ok "${st.name} captures org ${st.org}"; else bad "${st.name}: subjects ''${s:-missing}, want "${lib.escapeShellArg (builtins.toJSON st.subjects)}; fi
+    '') thingStreams}
+    if [ -f /var/lib/bnox/nats/retired ]; then
+      now=$(date +%s)
+      while read -r st at; do
+        [ -n "$st" ] || continue
+        if [ $((now - at)) -le $(((${toString c.keepDays} + 1) * 86400)) ]; then ok "retired $st kept within keepDays"; else bad "retired $st is past keepDays (bnox-nats-retire)"; fi
+      done </var/lib/bnox/nats/retired
+    fi
+    ${lib.concatMapStrings (b: ''
+      skip "bucket ${b.name} is thing-wide: its orgs cannot move installs until ${b.owner} ships its split step"
+    '') (builtins.filter (b: b.owner != "host") c.buckets)}
   '';
   # v0.8.0 (D062): an answer from the JetStream API means the broker let
   # the request through; a refused publish gets none
@@ -397,6 +420,7 @@ let
     ${statePart}
     ${sharesPart}
     ${durablesPart}
+    ${orgsPart}
     ${backupPart}
     ${checksPart}
     echo "== bnox-validate: $pass passed, $fail failed, $skipped skipped"

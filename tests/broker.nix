@@ -504,6 +504,10 @@ let
       && lib.hasInfix "7 * 86400" swap.systemd.services.bnox-nats-retire.script && swap.systemd.timers.bnox-nats-retire.timerConfig.OnCalendar == "daily";
     "swap: a map entry naming no thing stream or org is refused" =
       anyMsg swapBad "bnox.nats.map.\"shop-event-main\".nope" && anyMsg swapBad "bnox.nats.map.\"ghost-event-main\".bg";
+    "validate: org streams' subjects, retired streams, thing-wide buckets; moved durables accepted (spec 2737 §10)" =
+      let v = good.bnox.validate.text; in
+      lib.hasInfix "== streams per org" v && lib.hasInfix "STREAM.INFO.shop-bg-event-main" v && lib.hasInfix "/var/lib/bnox/nats/retired" v
+      && lib.hasInfix "bucket shop-prices is thing-wide" v && lib.hasInfix "by_start_sequence" v;
     "install: the refusals of spec 2737 §1" =
       anyMsg instBad "org \"-\" is not one of shop's orgs" && anyMsg instBad "org \"nope\" is not one of shop's orgs"
       && anyMsg instBad "org \"speirs\" of shop is given to two installs" && anyMsg instBad "two installs of shop have the suffix \"a\""

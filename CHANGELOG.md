@@ -2,6 +2,15 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fixes, minor = a feature batch that may break, marked **Breaking**; from v1.0.0 strict semver, major = breaking; bnox D085). Earlier versions are the folders under `versions/`.
 
+## v0.10.0 (unreleased)
+
+- **Breaking: every thing stream is renamed** (D083, spec 2737). Each thing's data now belongs to it and an org: streams are `<owner>-<org>-<kind>-<split>` (`none` for `-`), one per org, capturing only that org. Every thing on a host must first run a release that reads `BNOX_STREAMS` (round 1, D087). The switch moves the old streams (`bnox-move-prepare`, then `bnox-nats-move`; D086, D091), and the old ones are kept `keepDays`. Each org stream gets its split's full caps, so the declared storage grows with the orgs (D092). Job J021.
+- **Further installs of a thing** (D082, D083): `installOf`, `suffix`, `orgs`; acting as `<thing>~<suffix>`; grants per install; routing by deny lists, with org `-` going by the caller's suffix (D084, D093); contract keys per org.
+- **Registries:** `bnox.identity.packets`, with a packet per bnox-id install.
+- **Swaps:** `bnox.nats.map.<common>.<org>.generation` and `keepDays`, with a daily retire timer (D078).
+- **Units are told** `BNOX_STREAMS`, `BNOX_BUCKETS`, `BNOX_STATE`, `BNOX_INSTALL`, `BNOX_SUFFIX`; `BNOX_ORGS` now includes `-` for the default install (D080).
+- **`bnox-validate`** checks each org stream's subjects and that retired streams go after `keepDays`, lists thing-wide buckets, and accepts durables the move made at a stream's end.
+
 ## v0.9.2 (2026-12-17)
 
 Proven on bghubtest through v0.9.2-rc.1 (bghub SP26): with `reader = "host"` over bnox_media, only the broker key units restarted. A `stream backup` by hand as `bnox-backup` worked. Create, delete and an unlisted read were refused and changed nothing. Validate gave 129/1/1 (37 new backup checks; the known `as/bh_mcp`). The final was tagged with `--commit` on the rc's commit (c0c9efa).
