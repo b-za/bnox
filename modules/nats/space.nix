@@ -127,6 +127,11 @@ let
       isThing = owner != "host";
       cf = contractFiles owner;
       B = cfg.contractsBucket;
+      # v0.10.0 (D079, spec 2737 §6): for each org a further install serves,
+      # every key of that install's pinned commit under <thing>.org.<org>.
+      insts = if isThing then c.installsOf owner else [ ];
+      orgKeys = lib.concatMap (i: let f = contractFiles i.name; in map (o: { inherit o f; }) i.orgs) insts;
+      orgKeyNames = lib.concatMap (k: lib.optional (k.f.contract != null) "${owner}.org.${k.o}.contract" ++ [ "${owner}.org.${k.o}.version" ] ++ map (p: "${owner}.org.${k.o}.playbook.${p}") (builtins.attrNames k.f.playbooks)) orgKeys;
       files = map streamConfig sts ++ map bucketConfig bks ++ map consumerConfig cons;
     in
     {
@@ -136,7 +141,8 @@ let
       requires = [ "nats.service" ] ++ lib.optional isThing "bnox-nats-space-host.service";
       # a broker restart re-runs the setup (D035)
       partOf = [ "nats.service" ];
-      restartTriggers = files ++ lib.optionals isThing ([ cf.version ] ++ lib.optional (cf.contract != null) cf.contract ++ builtins.attrValues cf.playbooks);
+      restartTriggers = files ++ lib.optionals isThing ([ cf.version ] ++ lib.optional (cf.contract != null) cf.contract ++ builtins.attrValues cf.playbooks)
+        ++ lib.concatMap (k: [ k.f.version ] ++ lib.optional (k.f.contract != null) k.f.contract ++ builtins.attrValues k.f.playbooks) orgKeys;
       environment.NATS_NKEY = seed;
       path = [ natscli pkgs.coreutils pkgs.jq ];
       serviceConfig = {
@@ -206,6 +212,17 @@ let
             case "$keep" in *" $k "*) ;; *) n kv del ${B} "$k" --force >/dev/null && echo "deleted $k";; esac
           done
           ${lib.optionalString (cf.contract == null) "n kv del ${B} ${owner}.contract --force >/dev/null 2>&1 || true"}
+          # v0.10.0 (spec 2737 §6): the org keys of further installs; an
+          # org no longer given to one loses its keys
+          ${lib.concatMapStringsSep "\n" (k: lib.concatStringsSep "\n" (
+            lib.optional (k.f.contract != null) "put ${owner}.org.${k.o}.contract ${k.f.contract} || rc=1"
+            ++ [ "put ${owner}.org.${k.o}.version ${k.f.version} || rc=1" ]
+            ++ lib.mapAttrsToList (p: f: "put ${owner}.org.${k.o}.playbook.${p} ${f} || rc=1") k.f.playbooks
+          )) orgKeys}
+          keepOrg=" ${lib.concatStringsSep " " orgKeyNames} "
+          for k in $(n kv ls ${B} 2>/dev/null | grep "^${owner}\.org\." || true); do
+            case "$keepOrg" in *" $k "*) ;; *) n kv del ${B} "$k" --force >/dev/null && echo "deleted $k";; esac
+          done
         ''}
         exit $rc
       '';

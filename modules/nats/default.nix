@@ -1421,6 +1421,8 @@ in
           if cap == null || cap == 0 then st.maxAgeDays else if st.maxAgeDays == 0 || st.maxAgeDays > cap then cap else st.maxAgeDays;
         contractsBucket = contractsBucketEntry;
         inherit orgsOf brokerProbe actorOfThing servedOrgs plainOf;
+        # v0.10.0 (D079, spec 2737 §6): each thing's further installs
+        installsOf = plain: map (t: { inherit (t) name orgs suffix; }) (installsOf plain);
         # D050: an actor's grants, name -> the orgs each covers
         grantsTable = actor: builtins.listToAttrs (map (g: lib.nameValuePair (grantName g) (g.filledOrgs or (grantOrgs actor g))) (grantsOf actor));
         # v0.10.0 (D078, D083): BNOX_STREAMS, { common: { org: real id } },

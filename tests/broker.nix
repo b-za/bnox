@@ -471,6 +471,11 @@ let
     "registries: orgs, the default and suffixes are not repeated" =
       anyMsg regsBad "org \"bg\" is in more than one packet" && anyMsg regsBad "more than one packet without a suffix"
       && anyMsg regsBad "packet suffix \"Two\" is not";
+    "install: its contract keys go under <thing>.org.<org>. (spec 2737 §6); stale org keys are deleted" =
+      let sc = inst.systemd.services.bnox-nats-space-shop.script; in
+      lib.hasInfix "put shop.org.speirs.contract " sc && lib.hasInfix "put shop.org.speirs.version " sc
+      && lib.hasInfix "put shop.org.speirs.playbook.buy " sc && lib.hasInfix "grep \"^shop\\.org\\.\"" sc
+      && !(lib.hasInfix "put shop.org.bg." sc) && !(lib.hasInfix "shop.org." good.systemd.services.bnox-nats-space-shop.script);
     "install: the refusals of spec 2737 §1" =
       anyMsg instBad "org \"-\" is not one of shop's orgs" && anyMsg instBad "org \"nope\" is not one of shop's orgs"
       && anyMsg instBad "org \"speirs\" of shop is given to two installs" && anyMsg instBad "two installs of shop have the suffix \"a\""
