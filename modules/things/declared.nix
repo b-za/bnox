@@ -164,8 +164,10 @@ let
         ) shared
       );
       nats = t.hardening.network.nats;
-      actor = if u.actor != null then u.actor else u.thing;
+      # v0.10.0 (D082): a further install acts as <thing>~<suffix>
+      actor = if u.actor != null then u.actor else if t.installOf == null then u.thing else "${t.installOf}~${t.suffix}";
       orgs = natsCfg.computed.orgsOf actor;
+      served = if nats then natsCfg.computed.servedOrgs actor else orgs;
       addrs = config.bnox.inbound.addresses."${u.thing}.${u.compName}" or [ ];
       hosts = lib.unique (map (a: a.host) addrs);
       packet = t.identityPacket && builtins.elem u.thing config.bnox.identity.readers && config.bnox.identity.packet != null;
@@ -174,15 +176,15 @@ let
     {
       env =
         {
-          BNOX_THING = u.thing;
-          # v0.10.0 (D082, D083): the install's name and suffix (the default
-          # install: its thing's name, no suffix); the orgs it serves, "-"
-          # included for the default (D080 point 5)
+          # v0.10.0 (D082, D083): the thing, the install's name and suffix
+          # (the default install: its thing's name, no suffix); the orgs it
+          # serves, "-" included for the default (D080 point 5)
+          BNOX_THING = if t.installOf != null then t.installOf else u.thing;
           BNOX_INSTALL = u.thing;
-          BNOX_SUFFIX = "";
+          BNOX_SUFFIX = if t.suffix != null then t.suffix else "";
           BNOX_PART = u.compName;
           BNOX_HOME = u.home;
-          BNOX_ORGS = builtins.toJSON (if nats then lib.unique ([ "-" ] ++ orgs) else orgs);
+          BNOX_ORGS = builtins.toJSON (lib.unique served);
           BNOX_DEPS = builtins.toJSON deps;
         }
         // lib.optionalAttrs (u.instance != null) { BNOX_INSTANCE = u.instance; }

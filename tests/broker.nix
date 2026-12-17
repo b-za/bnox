@@ -83,6 +83,17 @@ let
   backupBad = (host {
     bnox.nats.backup = lib.mkForce { reader = "nope"; owners = [ "ghost" ]; streams = [ "x-event-main" ]; buckets = [ "y-z" ]; };
   }).config;
+  # v0.10.0 (D082, J021): further installs: shop_v2 serves speirs for
+  # shop; caller_s serves bg for caller (a grantee)
+  inst = (host {
+    bnox.things.shop_v2 = { enable = true; fixture = true; source = "${fx}/shop"; components.main = { }; installOf = "shop"; suffix = "v2"; orgs = [ "speirs" ]; };
+    bnox.things.caller_s = { enable = true; fixture = true; source = "${fx}/caller"; components.main = { }; installOf = "caller"; suffix = "s"; orgs = [ "bg" ]; };
+  }).config;
+  instBad = (host {
+    bnox.things.shop_a = { enable = true; fixture = true; source = "${fx}/shop"; components.main = { }; installOf = "shop"; suffix = "a"; orgs = [ "speirs" "-" ]; };
+    bnox.things.shop_b = { enable = true; fixture = true; source = "${fx}/shop"; components.main = { }; installOf = "shop"; suffix = "a"; orgs = [ "speirs" "nope" ]; };
+    bnox.things.shop_c = { enable = true; fixture = true; source = "${fx}/shop"; components.main = { }; installOf = "ghost"; suffix = "c"; orgs = [ "bg" ]; };
+  }).config;
   # v0.9.2 (D087, J023): the backup actor with no reader, its key root-only
   hostReader = (host {
     bnox.nats.backup = lib.mkForce { reader = "host"; owners = [ "shop" ]; streams = [ ]; buckets = [ ]; };
@@ -417,6 +428,35 @@ let
       && !(lib.any (s: (s.environment or { }) ? BNOX_BACKUP_SEED || (s.environment or { }) ? BNOX_BACKUP_STREAMS) svcs)
       && lib.hasInfix "== backup" hostReader.bnox.validate.text
       && lib.hasInfix "STREAM.SNAPSHOT.shop-bg-event-main" hostReader.bnox.validate.text;
+    # v0.10.0 (D082, J021): further installs
+    "install: no bnox errors; it acts as <thing>~<suffix> with its own inbox" =
+      let i = inst.bnox.nats.computed.identities; in
+      bnoxErrors inst == [ ] && i ? "shop~v2" && has i."shop~v2".subscribe "test.inbox.shop~v2.>"
+      && has i."shop~v2".publish "test.event.shop~v2.*.shop.journal.>" && has i."shop~v2".subscribe "test.command.*.*.shop.main.>";
+    "install: it owns nothing; it consumes only its orgs' streams, and the default no longer those" =
+      let i = inst.bnox.nats.computed.identities; names = map (st: st.name) inst.bnox.nats.computed.streams; in
+      !(lib.any (n: lib.hasPrefix "shop_v2" n || lib.hasPrefix "shop~v2" n) names) && !(inst.bnox.nats.computed.owners ? shop_v2)
+      && has i."shop~v2".publish "$JS.API.CONSUMER.MSG.NEXT.shop-speirs-command-main.>"
+      && !(has i."shop~v2".publish "$JS.API.CONSUMER.MSG.NEXT.shop-bg-command-main.>")
+      && !(has i.shop.publish "$JS.API.CONSUMER.MSG.NEXT.shop-speirs-command-main.>")
+      && has i.shop.publish "$JS.API.CONSUMER.MSG.NEXT.shop-none-command-main.>";
+    "install: what its units are told" =
+      let e = inst.systemd.services.shop_v2-main.environment; d = inst.systemd.services.shop-main.environment; in
+      e.BNOX_THING == "shop" && e.BNOX_INSTALL == "shop_v2" && e.BNOX_SUFFIX == "v2" && e.BNOX_ORGS == builtins.toJSON [ "speirs" ]
+      && e.BNOX_NATS_ACTOR == "shop~v2" && e.BNOX_NATS_INBOX == "test.inbox.shop~v2"
+      && (builtins.fromJSON e.BNOX_STREAMS)."shop-event-main" == { speirs = "shop-speirs-event-main"; }
+      && d.BNOX_ORGS == builtins.toJSON [ "-" "bg" ]
+      && (builtins.fromJSON d.BNOX_STREAMS)."shop-event-main" == { "-" = "shop-none-event-main"; bg = "shop-bg-event-main"; };
+    "install: a grantee install pulls its thing's durable in its orgs, filtered to its actor" =
+      let i = inst.bnox.nats.computed.identities; in
+      lib.any (k: k.durable == "caller-buyer" && k.stream == "shop-bg-event-main" && k.filters == [ "test.event.caller~s.bg.shop.main.>" ]) inst.bnox.nats.computed.grantedConsumers
+      && has i."caller~s".publish "$JS.API.CONSUMER.MSG.NEXT.shop-bg-event-main.caller-buyer"
+      && !(has i.caller.publish "$JS.API.CONSUMER.MSG.NEXT.shop-bg-event-main.caller-buyer")
+      && has i."caller~s".publish "test.command.caller~s.bg.shop.main.buy";
+    "install: the refusals of spec 2737 §1" =
+      anyMsg instBad "org \"-\" is not one of shop's orgs" && anyMsg instBad "org \"nope\" is not one of shop's orgs"
+      && anyMsg instBad "org \"speirs\" of shop is given to two installs" && anyMsg instBad "two installs of shop have the suffix \"a\""
+      && anyMsg instBad "(installOf ghost): names no enabled thing";
     "attention: a timer and its actor" = good.systemd.timers ? "bnox-store-attention" && has ids.bnox-store.publish "test.event.bnox-store.-.host.attention.>";
     "reload: users and permissions reload the broker" =
       lib.hasInfix "systemctl reload nats.service" good.systemd.services.bnox-nats-auth.script

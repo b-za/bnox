@@ -351,6 +351,25 @@ let
           type = lib.types.nullOr (lib.types.submodule { options.package = lib.mkOption { type = lib.types.str; }; });
           default = null;
         };
+        # v0.10.0 (D082, D083, J021): a further install of another thing.
+        # It acts as <installOf>~<suffix> on the broker, serves only `orgs`,
+        # and holds no data: the thing's streams, buckets and state are its
+        # default install's, per org (spec 2737 §1)
+        installOf = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          description = "Host: this entry is a further install of the named thing (its default install); null = a thing's default install.";
+        };
+        suffix = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          description = "Host: a further install's name on the broker, <installOf>~<suffix>.";
+        };
+        orgs = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          description = "Host: the orgs a further install serves; the default install serves - and every other org.";
+        };
         # v0.6.0 (D031): the thing asks for bnox_id's packet; the host grants
         # it in bnox.identity.readers
         identityPacket = lib.mkOption {
@@ -451,7 +470,8 @@ let
       enabledComps = lib.filterAttrs (_: c: c.enable) thing.components;
       own = lib.any (c: !c.separate) (builtins.attrValues enabledComps);
     in
-    lib.optional own { actor = thing.name; needs = thing.depsOffers; }
+    # v0.10.0 (D082): a further install has its thing's grants
+    lib.optional own { actor = if thing.installOf != null then thing.installOf else thing.name; needs = thing.depsOffers; }
     ++ lib.concatLists (
       lib.mapAttrsToList (cn: c: map (a: { actor = a; needs = c.partDepOffers; part = cn; }) (partActorsOf thing cn c)) (
         lib.filterAttrs (_: c: c.separate) enabledComps
@@ -517,7 +537,8 @@ let
 
   # v0.7.0 (D057): a fixed name is the only host name
   fixedNameErrors = map (t: "bnox: \"${t.name}\" may only be installed as \"${t.fixedName}\" (its manifest's fixedName, bnox D057)") (
-    builtins.filter (t: t.fixedName != null && t.fixedName != t.name) enabledThingsList
+    # v0.10.0 (D082): a further install of the fixed name is that thing
+    builtins.filter (t: t.fixedName != null && t.fixedName != t.name && t.installOf != t.fixedName) enabledThingsList
   );
   depContractErrorsFlat = lib.concatLists depContractErrors;
 

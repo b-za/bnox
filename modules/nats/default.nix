@@ -102,12 +102,28 @@ let
   natsThings = builtins.filter (t: t.hardening.network.nats) enabledThingsList;
   # things on the grammar: their manifest declares a space
   grammarThings = builtins.filter (t: t.space != null) natsThings;
+  # v0.10.0 (D082, J021): a further install acts as <installOf>~<suffix>,
+  # serves its `orgs`, and owns nothing: the space is its default's
+  installThings = builtins.filter (t: t.installOf != null) grammarThings;
+  defaultThings = builtins.filter (t: t.installOf == null) grammarThings;
+  actorOfThing = t: if t.installOf == null then t.name else "${t.installOf}~${t.suffix}";
+  installActors = builtins.listToAttrs (map (t: lib.nameValuePair (actorOfThing t) t) installThings);
+  installsOf = plain: builtins.filter (t: t.installOf == plain) installThings;
+  takenOrgs = plain: lib.concatMap (t: t.orgs) (installsOf plain);
+  # the thing an actor is an install of (itself for every other actor)
+  plainOf = a: if installActors ? ${a} then installActors.${a}.installOf else a;
+  # the orgs an install serves: a further install its own; a default
+  # install "-" and every org of its thing not given to another
+  servedOrgs =
+    a:
+    if installActors ? ${a} then installActors.${a}.orgs
+    else [ "-" ] ++ builtins.filter (o: !(builtins.elem o (takenOrgs a))) (orgsOf a);
 
   # every owner's config: the host's and each grammar thing's
   owners = {
     host = cfg.host;
   }
-  // builtins.listToAttrs (map (t: lib.nameValuePair t.name t.space) grammarThings);
+  // builtins.listToAttrs (map (t: lib.nameValuePair t.name t.space) defaultThings);
 
   # cell errors for an owner's cell; offer = true also wants {actor} and
   # {org}; offer = "watch" (D027) lets "*" stand in the actor slot
@@ -452,7 +468,14 @@ let
     "$JS.API.CONSUMER.LIST.${s}"
   ];
   hasOwnUnit = t: lib.any (c: c.enable && !c.separate) (builtins.attrValues t.components);
-  ownStreams = t: map (s: s.name) (builtins.filter (s: s.owner == t.name) streams);
+  # the owner's streams of the orgs an install serves (the host's own:
+  # every org)
+  ownStreams = t: let a = actorOfThing t; o = plainOf a; in
+    map (s: s.name) (builtins.filter (s: s.owner == o && (s.org == null || builtins.elem s.org (servedOrgs a))) streams);
+  # an own cell's actor slot naming the thing names the install instead
+  ownCellFor = t: c: let tk = lib.splitString "." c; in
+    if t.installOf != null && builtins.length tk > 1 && builtins.elemAt tk 1 == t.installOf
+    then lib.concatStringsSep "." ([ (builtins.head tk) (actorOfThing t) ] ++ lib.drop 2 tk) else c;
   contractsCells = [
     "$JS.API.INFO"
     "$JS.API.STREAM.INFO.KV_${cfg.contractsBucket}"
@@ -465,11 +488,14 @@ let
   thingActors = builtins.listToAttrs (
     map (
       t:
-      lib.nameValuePair t.name {
+      lib.nameValuePair (actorOfThing t) {
         type = t.actorType; # v0.6.0 (D033): thing | agent
         readers = t.name;
-        owner = t.name;
-        own = t.space.own;
+        owner = plainOf (actorOfThing t);
+        own = {
+          publish = map (ownCellFor t) t.space.own.publish;
+          subscribe = map (ownCellFor t) t.space.own.subscribe;
+        };
         # D040: a thing whose every component is a separate part runs no
         # process as itself: no consumer rights on its streams. D053: it
         # reads their info and its durables' info (its checks run as it)
@@ -678,7 +704,7 @@ let
             c:
             let
               kv = lib.splitString "." c.split;
-              D = "${actor}-${g.offer}";
+              D = "${plainOf actor}-${g.offer}";
             in
             lib.concatMap (
               st:
@@ -724,7 +750,7 @@ let
             in
             map (st: {
               stream = st.name;
-              durable = "${actor}-${g.offer}";
+              durable = "${plainOf actor}-${g.offer}";
               owner = g.owner;
               org = st.org;
               filters = lib.concatMap (org: map (x: abs (fill org x)) (offerFilter g.owner offer c.split)) (
@@ -772,6 +798,16 @@ let
   # mode's orgs (D028); host config grants base actors only. "-" is no org:
   # a person's grant on "-" stays the mode's too (D066)
   grantsOf =
+    actor:
+    # v0.10.0 (D082, J021): an install has its thing's grants, for the
+    # orgs it serves; a default install keeps the rest
+    if installActors ? ${actor} then
+      map (g: g // { filledOrgs = builtins.filter (o: builtins.elem o (servedOrgs actor)) (g.filledOrgs or (grantOrgs (plainOf actor) g)); }) (grantsOfBase (plainOf actor))
+    else if installsOf actor != [ ] then
+      map (g: g // { filledOrgs = builtins.filter (o: !(builtins.elem o (takenOrgs actor))) (g.filledOrgs or (grantOrgs actor g)); }) (grantsOfBase actor)
+    else
+      grantsOfBase actor;
+  grantsOfBase =
     actor:
     if actors ? ${actor} && actors.${actor} ? mode then
       let
@@ -841,7 +877,7 @@ let
     # every thing and agent needs an entry (D025); a part may inherit its
     # thing's, unless it is an agent (D032)
     ++ map (n: "bnox: ${thingActors.${n}.type} \"${n}\" has no entry in the identity packet, so no orgs (bnox D025)") (
-      builtins.filter (n: !(idc.actors ? ${n})) (builtins.attrNames thingActors)
+      builtins.filter (n: !(idc.actors ? ${n}) && !(installActors ? ${n})) (builtins.attrNames thingActors)
     )
     ++ map (n: "bnox: agent part \"${n}\" has no entry in the identity packet (bnox D032)") (
       builtins.filter (n: cfg.partActors.${n}.type == "agent" && !(idc.actors ? ${n})) (builtins.attrNames cfg.partActors)
@@ -963,7 +999,35 @@ let
       builtins.filter (t: t.space == null) natsThings
     );
 
-  errors = ownerErrors ++ grantErrors ++ actorErrors ++ packetErrors ++ storageErrors ++ partUseErrors ++ backupErrors;
+  # v0.10.0 (D082, spec 2737 §1): what a further install may not be
+  installErrors =
+    let
+      say = t: m: "bnox: thing \"${t.name}\" (installOf ${t.installOf}): ${m} (bnox D082)";
+      byName = builtins.listToAttrs (map (t: lib.nameValuePair t.name t) enabledThingsList);
+    in
+    lib.concatMap (
+      t:
+      lib.optional (!(byName ? ${t.installOf})) (say t "names no enabled thing")
+      ++ lib.optional (byName ? ${t.installOf} && byName.${t.installOf}.installOf != null) (say t "names a further install, not a default install")
+      ++ lib.optional (t.suffix == null || t.suffix == "" || lib.hasInfix "." t.suffix || lib.hasInfix "~" t.suffix || isWild t.suffix) (say t "needs a suffix that is a plain token")
+      ++ lib.optional (t.orgs == [ ]) (say t "serves no orgs")
+      ++ map (o: say t "org \"${o}\" is not one of ${t.installOf}'s orgs in the identity packet") (
+        builtins.filter (o: o == "-" || !(builtins.elem o (orgsOf t.installOf))) t.orgs
+      )
+      ++ lib.optional (lib.any (c: c.separate) (builtins.attrValues t.components)) (say t "has separate parts, which a further install cannot have yet")
+    ) (builtins.filter (t: t.installOf != null) enabledThingsList)
+    ++ lib.concatMap (
+      plain:
+      let
+        is = installsOf plain;
+        orgs = lib.concatMap (t: t.orgs) is;
+        sufs = map (t: t.suffix) is;
+      in
+      map (o: "bnox: org \"${o}\" of ${plain} is given to two installs (bnox D082)") (lib.unique (builtins.filter (o: lib.count (x: x == o) orgs > 1) orgs))
+      ++ map (x: "bnox: two installs of ${plain} have the suffix \"${x}\" (bnox D082)") (lib.unique (builtins.filter (x: lib.count (y: y == x) sufs > 1) sufs))
+    ) (lib.unique (map (t: t.installOf) installThings));
+
+  errors = ownerErrors ++ grantErrors ++ actorErrors ++ packetErrors ++ storageErrors ++ partUseErrors ++ backupErrors ++ installErrors;
 
   permissionsJson = pkgs.writeText "bnox-nats-permissions.json" (
     builtins.toJSON (
@@ -1237,7 +1301,7 @@ let
     };
   };
 
-  natsThingSlots = builtins.filter (t: identities ? ${t.name}) natsThings;
+  natsThingSlots = builtins.filter (t: identities ? ${actorOfThing t}) natsThings;
 in
 {
   imports = [
@@ -1356,7 +1420,7 @@ in
           in
           if cap == null || cap == 0 then st.maxAgeDays else if st.maxAgeDays == 0 || st.maxAgeDays > cap then cap else st.maxAgeDays;
         contractsBucket = contractsBucketEntry;
-        inherit orgsOf brokerProbe;
+        inherit orgsOf brokerProbe actorOfThing servedOrgs plainOf;
         # D050: an actor's grants, name -> the orgs each covers
         grantsTable = actor: builtins.listToAttrs (map (g: lib.nameValuePair (grantName g) (g.filledOrgs or (grantOrgs actor g))) (grantsOf actor));
         # v0.10.0 (D078, D083): BNOX_STREAMS, { common: { org: real id } },
@@ -1365,7 +1429,7 @@ in
         streamsTable =
           thing: actor:
           let
-            own = builtins.filter (st: st.owner == thing) streams;
+            own = builtins.filter (st: st.owner == plainOf actor && (st.org == null || builtins.elem st.org (servedOrgs actor))) streams;
             granted = lib.concatMap (
               g:
               let
@@ -1382,7 +1446,7 @@ in
         bucketsTable =
           thing: actor:
           let
-            own = map (b: { common = b.bucket; owner = b.owner; }) (builtins.filter (b: b.owner == thing) buckets);
+            own = map (b: { common = b.bucket; owner = b.owner; }) (builtins.filter (b: b.owner == plainOf actor) buckets);
             granted = lib.concatMap (
               g:
               let
@@ -1520,7 +1584,7 @@ in
               rm -f "$tmp"
             }
             ${lib.concatMapStringsSep "\n" (
-              t: "slot ${t.name} /var/lib/bnox/secrets/${t.name}/nats_seed"
+              t: "slot ${actorOfThing t} /var/lib/bnox/secrets/${t.name}/nats_seed"
             ) natsThingSlots}
             ${lib.concatStringsSep "\n" (
               lib.mapAttrsToList (n: a: "slot ${n} /var/lib/bnox/secrets/${a.thing}/nats_seed_${n}") cfg.partActors
