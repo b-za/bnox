@@ -528,7 +528,7 @@ let
       && lib.hasInfix "bucket shop-prices is thing-wide" v && lib.hasInfix "by_start_sequence" v;
     "probe org (D096): a small validate-none stream per thing split, the default's durables in it, installs denied it; not in BNOX_ORGS" =
       let st = lib.findFirst (s: s.name == "shop-validate-none-command-main") null good.bnox.nats.computed.streams; i = inst.bnox.nats.computed.identities; in
-      st != null && st.maxBytes == 1048576 && st.maxAgeDays == 1 && st.subjects == [ "test.command.*.validate-none.shop.main" "test.command.*.validate-none.shop.main.>" ]
+      st != null && st.maxBytes == 1048576 && st.maxAgeDays == (lib.findFirst (s: s.name == "shop-bg-command-main") null good.bnox.nats.computed.streams).maxAgeDays && st.discardOld && st.subjects == [ "test.command.*.validate-none.shop.main" "test.command.*.validate-none.shop.main.>" ]
       && lib.any (k: k.durable == "audit" && k.stream == "shop-validate-none-event-journal") good.bnox.nats.computed.ownConsumers
       && has i.shop.publish "$JS.API.CONSUMER.MSG.NEXT.shop-validate-none-command-main.>" && has i."shop~v2".subscribeDeny "test.*.*.validate-none.shop.>"
       && !(builtins.elem "validate-none" (builtins.fromJSON good.systemd.services.shop-main.environment.BNOX_ORGS));

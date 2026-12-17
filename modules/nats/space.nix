@@ -41,7 +41,8 @@ let
         max_age = ns (c.maxAgeDays s * 24 * 60 * 60);
         max_msg_size = -1;
         storage = "file";
-        discard = if s.maxBytes == null then "old" else "new";
+        # D097: a probe stream drops its oldest probes when full
+        discard = if s.maxBytes == null || (s.discardOld or false) then "old" else "new";
         num_replicas = 1;
         duplicate_window = ns 120;
       }

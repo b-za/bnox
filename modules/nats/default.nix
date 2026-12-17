@@ -271,7 +271,7 @@ let
                   (abs "${kind}.*.${if org == null then "*" else org}.${owner}.${split}.>")
                 ];
               }
-              // (if org == probeOrg then { maxAgeDays = 1; maxBytes = 1048576; softBytes = null; } else { inherit (s) maxAgeDays maxBytes softBytes; })) (streamOrgs owner)
+              // (if org == probeOrg then { inherit (s) maxAgeDays; maxBytes = 1048576; softBytes = null; discardOld = true; } else { inherit (s) maxAgeDays maxBytes softBytes; discardOld = false; })) (streamOrgs owner)
             ) (lib.filterAttrs (_: s: s.stored) splits)
           )
         ) sp.splits
