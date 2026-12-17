@@ -6,7 +6,7 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** [[261216205656-629I|bnox v0.9.2: backup reader host (J023)]]
+**Current session:** none
 
 **Latest session:** [[261216205656-629I|bnox v0.9.2: backup reader host (J023)]]
 
@@ -14,15 +14,20 @@
 
 - [[261216193223-EWYU|J021]] — `in-progress`
 
-**Handover** (from [[261216095545-SJ4K|bnox-backup's issues #3, #7 and #2: rulings; the stream router design]]):
+**Handover** (from [[261216205656-629I|bnox v0.9.2: backup reader host (J023)]]):
 
-1. **Start [[261216202927-9HOV|J023]] (v0.9.2, `bnox.nats.backup.reader = "host"`)** when bza says. Build, then copy to bghubtest with `nix flake archive` and build both testSystems, checks and tools there. With bza's OK, tag the rc. Ask bghub's agent (b-za/bghub#3 or a message) to prove it: a snapshot by hand as `bnox-backup`, create and delete refused. Then the final. bghub then runs Phase 0 (its job 80XG; the GCS upload is bza and bghub's).
-2. **Round 1 in the thing repos** (D087, [[261216204015-0O8C|D090]]): when bza has closed the other sessions, check ListAgents per repo; where an agent runs, ask bza first. Otherwise launch sub-agents for each thing's release that reads `BNOX_STREAMS`. The issues are listed in this note's "Cross-repo work". Rework the three `host-map` branches (bnox-graph, bnox-wa, bnox-id) for [[261216154418-BPNI|D083]]. bnox-media's v0.5.0-rc.1 is already proved. Each rc goes to bghub to prove and pin.
-3. **Build [[261216193223-EWYU|J021]] (v0.10.0, spec [[261216102033-2737|2737]]).** Its rc is proved on bghubtest with a snapshot copy of bghub's streams ([[261216195311-QPI6|D086]]). On bghub: round-1 releases pinned, a fresh checked off-host snapshot, then the cut-over.
-4. **bnox-backup Phase 1** (its job 8QQU, D087) by a sub-agent after checking for a running agent. The handover is in b-za/bnox-backup#1 (comment 7784849388): draft the plugin format for bza's ruling, build Phase 1, and ask bza about relaying V9BU and SXXJ to bnox-auth.
-5. **Scope [[261216204015-GSVH|v0.11.0]] with bza** after v0.10.0, then round 2 (split step plus backup plugin per thing repo).
-6. **Low priority:** answer b-za/bnox#6; the watchdog ([[261212051704-3C02|3C02]], b-za/bnox#2, with the open path for when the broker is down); the batch part ([[261215102108-X3E4|X3E4]]).
-7. **Keep the parts list current** ([[261209041837-U78W|U78W]]).
+1. **[[261216193223-EWYU|J021]], v0.10.0-rc.1:** wait for bghub's x86_64 build of bnox main 709952e (asked on b-za/bghub#3). If it builds, ask bza to tag `v0.10.0-rc.1` (`bnox-release`, without `--build-on`: D094).
+2. **J021, the move test on bghubtest, through bghub's agent:** it restores Phase 0's snapshots (57 streams and buckets, 1.3 GB) into today's names on bnox v0.9.x, pins the rc, runs `bnox-move-prepare` as root, then switches. It measures time, disk and memory (D086, D095), then runs validate. Fix what it finds, then the final with bza's OK.
+3. **J021 on bghub, through bghub's agent:** the round 1 finals pinned (tagged 2026-12-17); `storeMax` checked against the need (D092); a fresh checked off-host snapshot (D087); `bnox-move-prepare`; the cut-over. Expect bnox-graph's graphs to rebuild (about 17 minutes for bg) and bnox-xero's recon to re-seed (D091).
+4. **The on-demand sync** (bghub M3PW; b-za/bnox-xero#3, b-za/bnox-mcp#2): bnox-xero `v0.4.0-rc.1` (105c740) and bnox-mcp `v0.4.0-rc.1` (dd8fa94) are tagged and proved as far as bghubtest allows. The full proof is on bghub with bza's OK (`on_demand`, a run, the minute guard, the claude.ai tool). Then the finals.
+5. **bnox-backup Phase 1** (its job 8QQU, D087), by a sub-agent after checking for a running agent: SJ4K's item 4 (b-za/bnox-backup#1, comment 7784849388).
+6. **Scope [[261216204015-GSVH|v0.11.0]] with bza** after v0.10.0, then round 2: the split step plus a backup plugin per thing repo. Carry over:
+   - bnox-graph's `release-test` fix (b-za/bnox-graph#2);
+   - bghub-ui repinning bnox-ui `v0.4.0` (it pins `v0.4.0-rc.1`);
+   - bnox_wa's own records under `-` (b-za/bnox-wa#1);
+   - bnox-mcp's HN6X;
+   - each thing's own contract key at its org key as a further install.
+7. **Low priority:** answer b-za/bnox#6; the watchdog ([[261212051704-3C02|3C02]]); the batch part ([[261215102108-X3E4|X3E4]]); FAA8 §13's link to D062; keep the parts list current ([[261209041837-U78W|U78W]]).
 
 ## Orientation
 
