@@ -936,7 +936,7 @@ let
         ++ lib.concatMap consumeCells a.consume
         ++ lib.concatMap inspectCells (a.inspect or [ ])
         ++ partUseCells a
-        ++ lib.optionals (a.type != "person" && a.owner == name) (ownBucketCells name)
+        ++ lib.optionals (a.type != "person" && a.owner == plainOf name) (ownBucketCells (plainOf name))
         ++ lib.optionals (a.type != "host" || a.contracts or false) contractsCells
         ++ lib.concatMap (g: g.publish) gs
         ++ extra.publish
@@ -945,16 +945,43 @@ let
         [ (abs "inbox.${name}.>") ] ++ map abs a.own.subscribe ++ lib.concatMap (g: g.subscribe) gs ++ extra.subscribe
       );
       publishDeny = [ ];
+      subscribeDeny = routeDeny name a;
       # answer a request on its reply subject, whoever's inbox it is; a
       # thing may declare many replies per request (D029)
       allowResponses =
         let
-          r = (owners.${name} or { responses = null; }).responses or null;
+          r = (owners.${plainOf name} or { responses = null; }).responses or null;
         in
-        if r != null && a.owner == name then { max = r.max; expires = "${toString r.expiresSec}s"; } else true;
+        if r != null && a.owner == plainOf name then { max = r.max; expires = "${toString r.expiresSec}s"; } else true;
     };
 
   identities = lib.mapAttrs grammarIdentity actors;
+
+  # ---- v0.10.0 (D082, D083, D084; spec 2737 §4): routing by deny ----------
+  # Subjects carry org and actor, so the broker routes a thing's traffic
+  # between its installs by deny lists on subscribe (nats-server drops a
+  # denied message at delivery to a wider wildcard subscription). An
+  # install is denied every org of its thing it does not serve; org "-" is
+  # routed by the caller's actor token: a suffixed caller's "-" traffic
+  # goes to the callee's install with the same suffix, else to the default.
+  suffixOfActor = n: let p = lib.splitString "~" n; in if builtins.length p > 1 then lib.last p else null;
+  routeDeny =
+    name: a:
+    let
+      plain = plainOf name;
+      sfx = if installActors ? ${name} then installActors.${name}.suffix else null;
+      instSfxs = map (t: t.suffix) (installsOf plain);
+      isThingActor = (a.owner or null) == plain && plain != "host" && builtins.elem (a.type or "") [ "thing" "agent" ] && owners ? ${plain};
+      thingOrgs = lib.unique (orgsOf plain ++ takenOrgs plain);
+      served = servedOrgs name;
+      # who the "-" traffic of actor n goes to
+      dashTo = n: let s' = suffixOfActor n; in if s' != null && builtins.elem s' instSfxs then s' else null;
+      others = builtins.filter (n: dashTo n != sfx) (builtins.attrNames actors);
+    in
+    lib.optionals (isThingActor && installsOf plain != [ ]) (
+      map (o: abs "*.*.${o}.${plain}.>") (builtins.filter (o: !(builtins.elem o served)) thingOrgs)
+      ++ map (n: abs "*.${n}.-.${plain}.>") others
+    );
 
   # ---- register checks --------------------------------------------------
   actorErrors =
@@ -1032,7 +1059,7 @@ let
   permissionsJson = pkgs.writeText "bnox-nats-permissions.json" (
     builtins.toJSON (
       lib.mapAttrs (_: i: {
-        inherit (i) publish subscribe publishDeny allowResponses;
+        inherit (i) publish subscribe publishDeny subscribeDeny allowResponses;
       }) identities
     )
   );
@@ -1635,7 +1662,8 @@ in
                 | {nkey: $ARGS.named[.key],
                    permissions: ({publish: ({allow: .value.publish}
                                            + (if (.value.publishDeny | length) > 0 then {deny: .value.publishDeny} else {} end)),
-                                 subscribe: {allow: .value.subscribe}}
+                                 subscribe: ({allow: .value.subscribe}
+                                             + (if ((.value.subscribeDeny // []) | length) > 0 then {deny: .value.subscribeDeny} else {} end))}
                                 + (if (.value.allowResponses | type) == "object" then {allow_responses: .value.allowResponses}
                                    elif .value.allowResponses then {allow_responses: true} else {} end))} ]}}
             ' > "$dir/auth.json.new"

@@ -476,6 +476,16 @@ let
       lib.hasInfix "put shop.org.speirs.contract " sc && lib.hasInfix "put shop.org.speirs.version " sc
       && lib.hasInfix "put shop.org.speirs.playbook.buy " sc && lib.hasInfix "grep \"^shop\\.org\\.\"" sc
       && !(lib.hasInfix "put shop.org.bg." sc) && !(lib.hasInfix "shop.org." good.systemd.services.bnox-nats-space-shop.script);
+    "routing: the default is denied the orgs given away; an install every org it does not serve (spec 2737 §4)" =
+      let i = inst.bnox.nats.computed.identities; in
+      has i.shop.subscribeDeny "test.*.*.speirs.shop.>" && !(has i.shop.subscribeDeny "test.*.*.bg.shop.>")
+      && has i."shop~v2".subscribeDeny "test.*.*.bg.shop.>" && !(has i."shop~v2".subscribeDeny "test.*.*.speirs.shop.>")
+      && good.bnox.nats.computed.identities.shop.subscribeDeny == [ ];
+    "routing: org - goes by the caller's suffix, else to the default (D084)" =
+      let i = inst.bnox.nats.computed.identities; in
+      has i."shop~v2".subscribeDeny "test.*.bh.-.shop.>" && has i."shop~v2".subscribeDeny "test.*.caller~s.-.shop.>"
+      && !(has i.shop.subscribeDeny "test.*.bh.-.shop.>") && has i.shop.subscribeDeny "test.*.caller~s.-.shop.>" == false
+      && i.caller.subscribeDeny != [ ];
     "install: the refusals of spec 2737 §1" =
       anyMsg instBad "org \"-\" is not one of shop's orgs" && anyMsg instBad "org \"nope\" is not one of shop's orgs"
       && anyMsg instBad "org \"speirs\" of shop is given to two installs" && anyMsg instBad "two installs of shop have the suffix \"a\""
