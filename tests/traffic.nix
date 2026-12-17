@@ -205,13 +205,14 @@ let
     "declared: what every unit is told" =
       web.environment.BNOX_THING == "decl" && web.environment.BNOX_PART == "web" && web.environment.BNOX_HOME == "/var/lib/decl"
       && web.environment.NATS_URL == "nats://10.0.2.2:4222" && web.environment.BNOX_NATS_ACTOR == "decl"
-      && web.environment.BNOX_NATS_CONTRACTS == "test-contracts" && web.environment.BNOX_ORGS == "[\"bg\",\"speirs\"]"
+      && web.environment.BNOX_NATS_CONTRACTS == "test-contracts" && web.environment.BNOX_ORGS == "[\"-\",\"bg\",\"speirs\"]"
       && web.environment.BNOX_DEPS == "{}";
     "declared: BNOX_GRANTS, an empty table without grants (D050)" = web.environment.BNOX_GRANTS == "{}";
     "declared: the granted address (D024)" =
       web.environment.BNOX_BASE_URL == "https://decl.test" && lib.hasInfix "https://decl.test/app" web.environment.BNOX_INBOUND;
     "declared: state under the user's home, mounted" =
       has web.volumes "/var/lib/decl/state/db:/state" && web.environment.BNOX_STATE_DB == "/state"
+      && web.environment.BNOX_STATE == builtins.toJSON { db."*" = "/state"; }
       && good.systemd.tmpfiles.settings.bnox-state."/var/lib/decl/state/db".d == st;
     # v0.6.1 (bnox_auth on bghubtest): the parent is made, owned by the
     # thing, or tmpfiles makes it as root and refuses to go on; one entry for

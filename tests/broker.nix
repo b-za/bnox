@@ -217,21 +217,38 @@ let
     "grant on the host space (che → echo, no org)" = has ids.che.publish "test.command.che.-.host.echo.>";
     "every grammar actor has its own inbox" = has ids.shop.subscribe "test.inbox.shop.>" && has ids.kiem.subscribe "test.inbox.kiem.>";
     "an owner gets single messages from its own streams (C1T9)" =
-      has ids.shop.publish "$JS.API.STREAM.MSG.GET.shop-event-journal" && has ids.shop.publish "$JS.API.DIRECT.GET.shop-event-journal.>"
+      has ids.shop.publish "$JS.API.STREAM.MSG.GET.shop-bg-event-journal" && has ids.shop.publish "$JS.API.DIRECT.GET.shop-bg-event-journal.>"
       && !(lib.any (c: lib.hasPrefix "$JS.API.STREAM.MSG.GET.shop-" c) ids.kiem.publish);
-    "an owner consumes its own streams" = has ids.shop.publish "$JS.API.CONSUMER.MSG.NEXT.shop-command-main.>";
+    "an owner consumes its own streams" = has ids.shop.publish "$JS.API.CONSUMER.MSG.NEXT.shop-bg-command-main.>";
     "a host actor consumes its declared host stream" = has ids.echo.publish "$JS.ACK.host-command-echo.>";
     "{thing}: one repo under two names, each its own owner and stream" =
-      has streamNames "p_kiem-event-main" && has streamNames "p_zed-event-main";
+      has streamNames "p_kiem-bg-event-main" && has streamNames "p_zed-speirs-event-main";
     "{thing}: a thing's own cells name itself" =
       has ids.p_kiem.publish "test.event.p_kiem.*.p_kiem.main.>" && !(has ids.p_kiem.publish "test.event.p_zed.*.p_zed.main.>");
     "{thing}: a part's own cells name its thing" =
       has ids."p_zed-sandbox".publish "test.event.p_zed-sandbox.*.p_zed.main.>";
-    "streams: one per (kind, owner, split)" =
-      lib.all (has streamNames) [ "shop-command-main" "shop-event-main" "shop-event-journal" "host-command-echo" "host-event-deploy" "agentbox-event-tamper" ];
+    "streams: one per (kind, owner, split, org) (v0.10.0, D083)" =
+      lib.all (has streamNames) [ "shop-bg-command-main" "shop-bg-event-main" "shop-bg-event-journal" "host-command-echo" "host-event-deploy" "agentbox-bg-event-tamper" ];
     "a stream's subjects are its (kind, owner, split)" =
-      (lib.findFirst (s: s.name == "shop-event-journal") null good.bnox.nats.computed.streams).subjects
-      == [ "test.event.*.*.shop.journal" "test.event.*.*.shop.journal.>" ];
+      (lib.findFirst (s: s.name == "shop-bg-event-journal") null good.bnox.nats.computed.streams).subjects
+      == [ "test.event.*.bg.shop.journal" "test.event.*.bg.shop.journal.>" ];
+    # v0.10.0 (J021, D083): data per thing per org
+    "streams: org - has its own stream (none), the host's stay one for every org" =
+      has streamNames "shop-none-command-main" && has streamNames "shop-speirs-event-main"
+      && (lib.findFirst (s: s.name == "shop-none-event-main") null good.bnox.nats.computed.streams).subjects == [ "test.event.*.-.shop.main" "test.event.*.-.shop.main.>" ]
+      && (lib.findFirst (s: s.name == "host-command-echo") null good.bnox.nats.computed.streams).subjects == [ "test.command.*.*.host.echo" "test.command.*.*.host.echo.>" ]
+      && !(has streamNames "shop-event-main");
+    "streams: a grantee's durable is in each of its orgs' streams, filtered to that org" =
+      lib.all (k: k.durable != "kiem-buyer" || (k.stream == "shop-bg-event-main" && k.filters == [ "test.event.kiem.bg.shop.main.>" ])) good.bnox.nats.computed.grantedConsumers
+      && lib.any (k: k.durable == "antonie-buyer" && k.stream == "shop-speirs-event-main") good.bnox.nats.computed.grantedConsumers;
+    "streams: an owner's durable is in every org stream" =
+      lib.all (o: lib.any (k: k.durable == "audit" && k.stream == "shop-${o}-event-journal") good.bnox.nats.computed.ownConsumers) [ "none" "bg" "speirs" ];
+    "units are told BNOX_STREAMS, BNOX_BUCKETS, BNOX_STATE, BNOX_INSTALL, BNOX_SUFFIX; BNOX_ORGS has -" =
+      let e = good.systemd.services.shop-main.environment; st = builtins.fromJSON e.BNOX_STREAMS; in
+      st."shop-event-main" == { "-" = "shop-none-event-main"; bg = "shop-bg-event-main"; speirs = "shop-speirs-event-main"; }
+      && e.BNOX_INSTALL == "shop" && e.BNOX_SUFFIX == "" && builtins.elem "-" (builtins.fromJSON e.BNOX_ORGS)
+      && e ? BNOX_BUCKETS
+      && (builtins.fromJSON good.systemd.services.caller-main.environment.BNOX_STREAMS) ? "shop-event-main";
     "ops: platform cells only, never > (v0.8.0, D062: and restore chunks)" =
       ids.ops.publish == [ "$JS.API.>" "$KV.test-contracts.>" "$JS.SNAPSHOT.RESTORE.>" ] && !(has ids.ops.subscribe ">");
     "deploy unit: its events in the host space" = has ids.bnox-deploy-shop.publish "test.event.bnox-deploy-shop.-.host.deploy.shop.>";
@@ -312,26 +329,28 @@ let
     "buckets: a memory-only bucket, a ttl" =
       (lib.findFirst (b: b.name == "shop-presence") null good.bnox.nats.computed.buckets).memoryOnly
       && (lib.findFirst (b: b.name == "shop-carts") null good.bnox.nats.computed.buckets).ttl == "2h";
-    "consumers: the owner's own durable" = lib.any (k: k.durable == "audit" && k.stream == "shop-event-journal") good.bnox.nats.computed.ownConsumers;
+    "consumers: the owner's own durable" = lib.any (k: k.durable == "audit" && k.stream == "shop-bg-event-journal") good.bnox.nats.computed.ownConsumers;
     "consumers: a bnox-made durable per grantee, filtered to the grant" =
-      lib.any (k: k.durable == "kiem-buyer" && k.stream == "shop-event-main" && k.filters == [ "test.event.kiem.bg.shop.main.>" ]) good.bnox.nats.computed.grantedConsumers;
+      lib.any (k: k.durable == "kiem-buyer" && k.stream == "shop-bg-event-main" && k.filters == [ "test.event.kiem.bg.shop.main.>" ]) good.bnox.nats.computed.grantedConsumers;
     "consumers: the grantee pulls and acks its durable, never creates" =
-      has ids.kiem.publish "$JS.API.CONSUMER.MSG.NEXT.shop-event-main.kiem-buyer"
-      && has ids.kiem.publish "$JS.ACK.shop-event-main.kiem-buyer.>"
-      && !(lib.any (c: lib.hasPrefix "$JS.API.CONSUMER.CREATE.shop-event-main" c) ids.kiem.publish);
+      has ids.kiem.publish "$JS.API.CONSUMER.MSG.NEXT.shop-bg-event-main.kiem-buyer"
+      && has ids.kiem.publish "$JS.ACK.shop-bg-event-main.kiem-buyer.>"
+      && !(lib.any (c: lib.hasPrefix "$JS.API.CONSUMER.CREATE.shop-bg-event-main" c) ids.kiem.publish);
     "consumers: a mode's durable is its own" = lib.any (k: k.durable == "bh_admin-buyer") good.bnox.nats.computed.grantedConsumers;
     "watch: \"*\" in the actor slot, subscribe-only" =
       has ids.p_kiem.subscribe "test.event.*.bg.shop.main.>" && !(lib.any (c: lib.hasInfix ".shop.main." c && lib.hasPrefix "test." c) ids.p_kiem.publish);
     "watch: ephemeral push consumers only within the filter" =
-      has ids.p_kiem.publish "$JS.API.CONSUMER.CREATE.shop-event-main.*.test.event.*.bg.shop.main.>"
-      && !(lib.any (c: lib.hasPrefix "$JS.API.CONSUMER.MSG.NEXT.shop-event-main" c) ids.p_kiem.publish);
+      has ids.p_kiem.publish "$JS.API.CONSUMER.CREATE.shop-bg-event-main.*.test.event.*.bg.shop.main.>"
+      && !(lib.any (c: lib.hasPrefix "$JS.API.CONSUMER.MSG.NEXT.shop-bg-event-main" c) ids.p_kiem.publish);
     "responses: a declared count of replies" = ids.shop.allowResponses == { max = 100; expires = "300s"; } && ids.che.allowResponses == true;
     "storage: storeMax is the broker's max_file_store" = good.services.nats.settings.jetstream.max_file_store == 21474836480;
     "storage: the need counts caps and soft caps plus headroom" =
-      good.bnox.nats.computed.storage.declared == 1048576 + 2097152 + 1048576 + 64 * 1048576 + 16 * 1048576 + 16 * 1048576
-      # agentbox tamper, tasks and notes; allparts' work
-      + 4 * 1048576;
-    "storage: uncapped streams and buckets are warned" = lib.any (w: lib.hasInfix "stream shop-command-main has neither" w) good.warnings;
+      # v0.10.0 (D083): a split's caps hold for each of its org streams
+      # (shop: -, bg, speirs; agentbox and allparts: -, bg)
+      good.bnox.nats.computed.storage.declared == 3 * 1048576 + 3 * 2097152 + 1048576 + 64 * 1048576 + 16 * 1048576 + 16 * 1048576
+      # agentbox tamper and tasks per org, its notes; allparts' work per org
+      + 2 * 1048576 + 2 * 1048576 + 1048576 + 2 * 1048576;
+    "storage: uncapped streams and buckets are warned" = lib.any (w: lib.hasInfix "stream shop-bg-command-main has neither" w) good.warnings;
     "storage: a misfit is refused by default" = anyErr tight "above storeMax";
     "storage: a misfit with storeFit = warn switches" = !(anyErr tightWarn "above storeMax") && lib.any (w: lib.hasInfix "above storeMax" w) tightWarn.warnings;
     "storage: storeMax is required" = anyErr noMax "set bnox.nats.storeMax";
@@ -348,7 +367,7 @@ let
       let sc = good.systemd.services."bnox-nats-space-shop".script; in
       lib.hasInfix ''kv put test-contracts "$1" <"$2"'' sc && !(lib.hasInfix ''kv put test-contracts "$1" "$(cat'' sc);
     "space units: durables made, the grantee's included" =
-      lib.hasInfix "consumer shop-event-main kiem-buyer" good.systemd.services."bnox-nats-space-shop".script;
+      lib.hasInfix "consumer shop-bg-event-main kiem-buyer" good.systemd.services."bnox-nats-space-shop".script;
     # v0.7.2 (D060, bnox_graph rc.4 on bghubtest): an existing durable kept its old filter
     "space units: an existing durable is updated to its declared config, never deleted (v0.7.2)" =
       let sc = good.systemd.services."bnox-nats-space-shop".script; in
@@ -357,14 +376,14 @@ let
       && !(lib.hasInfix "CONSUMER.DELETE" sc) && !(lib.hasInfix "consumer rm" sc);
     "validate: every bnox-made durable is compared with its declared config (v0.7.2)" =
       let v = good.bnox.validate.text; in
-      lib.hasInfix "== durables" v && lib.hasInfix "CONSUMER.INFO.shop-event-main.kiem-buyer" v
+      lib.hasInfix "== durables" v && lib.hasInfix "CONSUMER.INFO.shop-bg-event-main.kiem-buyer" v
       && lib.all (k: lib.hasInfix "CONSUMER.INFO.${k.stream}.${k.durable}" v)
         (good.bnox.nats.computed.ownConsumers ++ good.bnox.nats.computed.grantedConsumers);
     # v0.8.0 (D062): the read-only backup actor
     "backup: bnox-backup snapshots and reads only what the host lists" =
       let p = ids.bnox-backup.publish; in
       lib.all (st: has p "$JS.API.STREAM.SNAPSHOT.${st}" && has p "$JS.API.STREAM.INFO.${st}" && has p "$JS.SNAPSHOT.ACK.${st}.>")
-        ([ "shop-event-main" "shop-command-main" "agentbox-command-tasks" "KV_agentbox-notes" ] ++ lib.optional (lib.any (b: b.owner == "shop") good.bnox.nats.computed.buckets) (builtins.head (map (b: b.stream) (builtins.filter (b: b.owner == "shop") good.bnox.nats.computed.buckets))))
+        ([ "shop-bg-event-main" "shop-bg-command-main" "agentbox-bg-command-tasks" "KV_agentbox-notes" ] ++ lib.optional (lib.any (b: b.owner == "shop") good.bnox.nats.computed.buckets) (builtins.head (map (b: b.stream) (builtins.filter (b: b.owner == "shop") good.bnox.nats.computed.buckets))))
       && !(lib.any (x: lib.hasInfix "allparts" x) p);
     "backup: bnox-backup never creates, changes, deletes or restores" =
       let p = ids.bnox-backup.publish; in
@@ -374,11 +393,11 @@ let
       lib.hasInfix "slot bnox-backup /var/lib/bnox/secrets/caller/nats_seed_bnox-backup BNOX_BACKUP_SEED" good.systemd.services.bnox-nats-keygen.script
       && has good.systemd.services.caller-main.serviceConfig.EnvironmentFile "-/var/lib/bnox/secrets/caller/nats_seed_bnox-backup"
       && !(has good.systemd.services.shop-main.serviceConfig.EnvironmentFile "-/var/lib/bnox/secrets/shop/nats_seed_bnox-backup")
-      && has (builtins.fromJSON good.systemd.services.caller-main.environment.BNOX_BACKUP_STREAMS) "shop-event-main"
+      && has (builtins.fromJSON good.systemd.services.caller-main.environment.BNOX_BACKUP_STREAMS) "shop-bg-event-main"
       && !(good.systemd.services.shop-main.environment ? BNOX_BACKUP_STREAMS);
     "backup: validate checks reads, snapshots and refusals" =
       let v = good.bnox.validate.text; in
-      lib.hasInfix "== backup" v && lib.hasInfix "STREAM.SNAPSHOT.shop-event-main" v && lib.hasInfix "STREAM.UPDATE.shop-event-main" v && lib.hasInfix "bnox-backup is refused unlisted" v;
+      lib.hasInfix "== backup" v && lib.hasInfix "STREAM.SNAPSHOT.shop-bg-event-main" v && lib.hasInfix "STREAM.UPDATE.shop-bg-event-main" v && lib.hasInfix "bnox-backup is refused unlisted" v;
     "backup: an unknown reader, owner, stream or bucket is refused" =
       anyMsg backupBad "reader: \"nope\" is no enabled thing" && anyMsg backupBad "owners: \"ghost\" owns no stream"
       && anyMsg backupBad "streams: \"x-event-main\" is no stream" && anyMsg backupBad "buckets: \"y-z\" is no bucket";
@@ -391,13 +410,13 @@ let
       in
       bnoxErrors hostReader == [ ]
       && hids ? bnox-backup && hids.bnox-backup.readers == null
-      && has hids.bnox-backup.publish "$JS.API.STREAM.SNAPSHOT.shop-event-main"
+      && has hids.bnox-backup.publish "$JS.API.STREAM.SNAPSHOT.shop-bg-event-main"
       && hids.bnox-backup.subscribe == [ "test.inbox.bnox-backup.>" ]
       && !(lib.hasInfix "nats_seed_bnox-backup" hostReader.systemd.services.bnox-nats-keygen.script)
       && !(lib.any (f: lib.hasInfix "nats_seed_bnox-backup" f) envFiles)
       && !(lib.any (s: (s.environment or { }) ? BNOX_BACKUP_SEED || (s.environment or { }) ? BNOX_BACKUP_STREAMS) svcs)
       && lib.hasInfix "== backup" hostReader.bnox.validate.text
-      && lib.hasInfix "STREAM.SNAPSHOT.shop-event-main" hostReader.bnox.validate.text;
+      && lib.hasInfix "STREAM.SNAPSHOT.shop-bg-event-main" hostReader.bnox.validate.text;
     "attention: a timer and its actor" = good.systemd.timers ? "bnox-store-attention" && has ids.bnox-store.publish "test.event.bnox-store.-.host.attention.>";
     "reload: users and permissions reload the broker" =
       lib.hasInfix "systemctl reload nats.service" good.systemd.services.bnox-nats-auth.script
@@ -559,21 +578,21 @@ let
     # v0.6.2 (D053; bnox_auth's streams check on bghubtest)
     "all-parts: the thing's actor reads its streams' and durables' info, nothing more (D053)" =
       let p = ids.allparts.publish; in
-      has p "$JS.API.STREAM.INFO.allparts-command-work" && has p "$JS.API.CONSUMER.INFO.allparts-command-work.>"
-      && has p "$JS.API.CONSUMER.NAMES.allparts-command-work"
+      has p "$JS.API.STREAM.INFO.allparts-bg-command-work" && has p "$JS.API.CONSUMER.INFO.allparts-bg-command-work.>"
+      && has p "$JS.API.CONSUMER.NAMES.allparts-bg-command-work"
       && !(lib.any (c: lib.hasInfix "MSG.NEXT.allparts" c || lib.hasInfix "MSG.GET.allparts" c || lib.hasPrefix "$JS.ACK.allparts" c
         || lib.hasPrefix "$JS.API.CONSUMER.DELETE.allparts" c) p);
     "parts: a part pulls and acks the durables it names (D039)" =
-      has ids.kiem.publish "$JS.API.CONSUMER.MSG.NEXT.agentbox-command-tasks.tasks"
-      && has ids.kiem.publish "$JS.ACK.agentbox-command-tasks.tasks.>"
-      && !(lib.any (c: lib.hasPrefix "$JS.API.CONSUMER.CREATE.agentbox-command-tasks" c) ids.kiem.publish);
+      has ids.kiem.publish "$JS.API.CONSUMER.MSG.NEXT.agentbox-bg-command-tasks.tasks"
+      && has ids.kiem.publish "$JS.ACK.agentbox-bg-command-tasks.tasks.>"
+      && !(lib.any (c: lib.hasPrefix "$JS.API.CONSUMER.CREATE.agentbox-bg-command-tasks" c) ids.kiem.publish);
     "parts: a part reads and writes the buckets it names (D042)" =
       has ids.kiem.publish "$KV.agentbox-notes.>" && has ids.kiem.publish "$JS.API.DIRECT.GET.KV_agentbox-notes.>";
     "parts: a part gets its own slots, not the thing's (D041)" =
       has svc.EnvironmentFile "-/var/lib/bnox/secrets/agentbox/sandbox_key"
       && !(has svc.EnvironmentFile "-/var/lib/bnox/secrets/agentbox/proxy_key");
     "parts: a thing with a non-separate component keeps its consumer rights" =
-      has ids.agentbox.publish "$JS.API.CONSUMER.MSG.NEXT.agentbox-event-tamper.>";
+      has ids.agentbox.publish "$JS.API.CONSUMER.MSG.NEXT.agentbox-bg-event-tamper.>";
     "parts: an all-parts thing's actor has no consumer rights (D040, D053: info only)" =
       !(lib.any (c: lib.hasPrefix "$JS.API.CONSUMER" c && lib.hasInfix "allparts-" c
         && !(lib.hasPrefix "$JS.API.CONSUMER.INFO." c || lib.hasPrefix "$JS.API.CONSUMER.NAMES." c || lib.hasPrefix "$JS.API.CONSUMER.LIST." c)) ids.allparts.publish)

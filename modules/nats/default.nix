@@ -210,27 +210,58 @@ let
     ) owners
   );
 
-  # ---- streams: one per (kind, owner, split) -----------------------------
+  # ---- streams ------------------------------------------------------------
+  # v0.10.0 (D083, J021): a thing's data belongs to it and an org. Each
+  # stored (kind, owner, split) of a thing has one stream per org it serves,
+  # "-" included: <owner>-<org>-<kind>-<split> ("none" for "-"), capturing
+  # only that org. Its common name stays <owner>-<kind>-<split> (what units
+  # are told in BNOX_STREAMS). The host's own streams are not a thing's data
+  # and stay one each, capturing every org (org = null).
+  orgToken = org: if org == "-" then "none" else org;
+  streamOrgs = owner: if owner == "host" then [ null ] else lib.unique ([ "-" ] ++ orgsOf owner);
+  streamOf = owner: kind: split: org: if org == null then "${owner}-${kind}-${split}" else "${owner}-${orgToken org}-${kind}-${split}";
   streams = lib.concatLists (
     lib.mapAttrsToList (
       owner: sp:
       lib.concatLists (
         lib.mapAttrsToList (
           kind: splits:
-          lib.mapAttrsToList (split: s: {
-            name = "${owner}-${kind}-${split}";
-            inherit owner kind split;
-            subjects = [
-              (abs "${kind}.*.*.${owner}.${split}")
-              (abs "${kind}.*.*.${owner}.${split}.>")
-            ];
-            inherit (s) maxAgeDays maxBytes softBytes;
-          }) (lib.filterAttrs (_: s: s.stored) splits)
+          lib.concatLists (
+            lib.mapAttrsToList (
+              split: s:
+              map (org: {
+                name = streamOf owner kind split org;
+                common = "${owner}-${kind}-${split}";
+                inherit owner kind split org;
+                subjects = [
+                  (abs "${kind}.*.${if org == null then "*" else org}.${owner}.${split}")
+                  (abs "${kind}.*.${if org == null then "*" else org}.${owner}.${split}.>")
+                ];
+                inherit (s) maxAgeDays maxBytes softBytes;
+              }) (streamOrgs owner)
+            ) (lib.filterAttrs (_: s: s.stored) splits)
+          )
         ) sp.splits
       )
     ) owners
   );
-  streamOf = owner: kind: split: "${owner}-${kind}-${split}";
+  # the streams of one (owner, kind, split) for the given orgs: those that
+  # exist (an org the owner does not serve has none)
+  streamsFor =
+    owner: kind: split: orgs:
+    builtins.filter (
+      st: st.owner == owner && st.kind == kind && st.split == split && (st.org == null || builtins.elem st.org orgs)
+    ) streams;
+  # a filter's org slot (abs: <root>.<kind>.<actor>.<org>.…) narrowed to one org
+  narrowOrg =
+    org: f:
+    let
+      t = lib.splitString "." f;
+      at = builtins.length (lib.splitString "." root) + 2;
+    in
+    if org == null || builtins.length t <= at then f
+    else if builtins.elemAt t at == "*" then lib.concatStringsSep "." (lib.take at t ++ [ org ] ++ lib.drop (at + 1) t)
+    else f;
 
   # ---- sizes and durations ----------------------------------------------
   units = { B = 1; KiB = 1024; MiB = 1048576; GiB = 1073741824; TiB = 1099511627776; };
@@ -273,15 +304,12 @@ let
     a:
     lib.concatMap (
       d:
-      let
-        k = lib.findFirst (k: k.owner == a.owner && k.durable == d) null ownConsumers;
-      in
-      lib.optionals (k != null) [
+      lib.concatMap (k: [
         "$JS.API.STREAM.INFO.${k.stream}"
         "$JS.API.CONSUMER.INFO.${k.stream}.${d}"
         "$JS.API.CONSUMER.MSG.NEXT.${k.stream}.${d}"
         "$JS.ACK.${k.stream}.${d}.>"
-      ]
+      ]) (builtins.filter (k: k.owner == a.owner && k.durable == d) ownConsumers)
     ) (a.consumersUsed or [ ])
     ++ lib.concatLists (
       lib.mapAttrsToList (
@@ -306,14 +334,14 @@ let
   ownerStreams = o: map (st: st.name) (builtins.filter (st: st.owner == o) streams) ++ map (b: b.stream) (builtins.filter (b: b.owner == o) buckets);
   backupStreams = lib.unique (
     lib.concatMap ownerStreams bk.owners
-    ++ builtins.filter (n: lib.any (st: st.name == n) streams) bk.streams
+    ++ map (st: st.name) (builtins.filter (st: builtins.elem st.common bk.streams || builtins.elem st.name bk.streams) streams)
     ++ map (b: "KV_${b}") (builtins.filter (n: lib.any (b: b.name == n) buckets) bk.buckets)
   );
   backupErrors = lib.optionals backupOn (
     lib.optional (!backupByHost && !(lib.any (t: t.name == bk.reader) natsThings))
       "bnox.nats.backup.reader: \"${bk.reader}\" is no enabled thing that uses NATS, nor \"host\" (bnox D062, D087)"
     ++ map (o: "bnox.nats.backup.owners: \"${o}\" owns no stream or bucket (bnox D062)") (builtins.filter (o: ownerStreams o == [ ]) bk.owners)
-    ++ map (n: "bnox.nats.backup.streams: \"${n}\" is no stream bnox makes (bnox D062)") (builtins.filter (n: !(lib.any (st: st.name == n) streams)) bk.streams)
+    ++ map (n: "bnox.nats.backup.streams: \"${n}\" is no stream bnox makes (bnox D062)") (builtins.filter (n: !(lib.any (st: st.name == n || st.common == n) streams)) bk.streams)
     ++ map (n: "bnox.nats.backup.buckets: \"${n}\" is no bucket bnox makes (<owner>-<bucket>; bnox D062)") (builtins.filter (n: !(lib.any (b: b.name == n) buckets)) bk.buckets)
     ++ lib.optional (backupStreams == [ ]) "bnox.nats.backup: a reader but nothing listed to back up (bnox D062)"
   );
@@ -650,10 +678,16 @@ let
             c:
             let
               kv = lib.splitString "." c.split;
-              S = streamOf g.owner (builtins.elemAt kv 0) (builtins.elemAt kv 1);
               D = "${actor}-${g.offer}";
-              filters = lib.concatMap (org: map (x: abs (fill org x)) (offerFilter g.owner offer c.split)) orgs;
             in
+            lib.concatMap (
+              st:
+              let
+                S = st.name;
+                filters = lib.concatMap (org: map (x: abs (fill org x)) (offerFilter g.owner offer c.split)) (
+                  if st.org == null then orgs else [ st.org ]
+                );
+              in
             if c.ephemeral then
               [ "$JS.API.STREAM.INFO.${S}" "$JS.FC.${S}.>" ] ++ map (f: "$JS.API.CONSUMER.CREATE.${S}.*.${f}") filters
             else
@@ -663,6 +697,7 @@ let
                 "$JS.API.CONSUMER.MSG.NEXT.${S}.${D}"
                 "$JS.ACK.${S}.${D}.>"
               ]
+            ) (streamsFor g.owner (builtins.elemAt kv 0) (builtins.elemAt kv 1) orgs)
           ) (offerConsumes offer);
         subscribe = lib.concatMap (org: map (c: abs (fill org c)) offer.subscribe) orgs;
       };
@@ -682,21 +717,24 @@ let
         if offer == null then
           [ ]
         else
-          map (
+          lib.concatMap (
             c:
             let
               kv = lib.splitString "." c.split;
             in
-            {
-              stream = streamOf g.owner (builtins.elemAt kv 0) (builtins.elemAt kv 1);
+            map (st: {
+              stream = st.name;
               durable = "${actor}-${g.offer}";
               owner = g.owner;
-              filters = lib.concatMap (org: map (x: abs (fill org x)) (offerFilter g.owner offer c.split)) orgs;
+              org = st.org;
+              filters = lib.concatMap (org: map (x: abs (fill org x)) (offerFilter g.owner offer c.split)) (
+                if st.org == null then orgs else [ st.org ]
+              );
               deliver = "all";
               ackWaitSec = 60;
               maxDeliver = -1;
               maxAckPending = 1000;
-            }
+            }) (streamsFor g.owner (builtins.elemAt kv 0) (builtins.elemAt kv 1) orgs)
           ) (builtins.filter (c: !c.ephemeral) (offerConsumes offer))
       ) (grantsOf actor)
     ) actors
@@ -705,19 +743,28 @@ let
   ownConsumers = lib.concatLists (
     lib.mapAttrsToList (
       owner: sp:
-      lib.mapAttrsToList (
-        c: cs:
-        let
-          kv = lib.splitString "." cs.split;
-        in
-        {
-          stream = streamOf owner (builtins.elemAt kv 0) (builtins.elemAt kv 1);
-          durable = c;
-          inherit owner;
-          filters = if cs.filter == [ ] then [ ] else map abs cs.filter;
-          inherit (cs) deliver ackWaitSec maxDeliver maxAckPending;
-        }
-      ) sp.consumers
+      lib.concatLists (
+        lib.mapAttrsToList (
+          c: cs:
+          let
+            kv = lib.splitString "." cs.split;
+          in
+          let
+            # a filter naming another org than the stream's has no place in it
+            fits = st: f: let t = lib.splitString "." f; i = builtins.length (lib.splitString "." root) + 2; in
+              st.org == null || builtins.length t <= i || builtins.elem (builtins.elemAt t i) [ "*" ">" st.org ];
+            on = st: map (f: narrowOrg st.org f) (builtins.filter (fits st) (map abs cs.filter));
+          in
+          map (st: {
+            stream = st.name;
+            durable = c;
+            inherit owner;
+            org = st.org;
+            filters = if cs.filter == [ ] then [ ] else on st;
+            inherit (cs) deliver ackWaitSec maxDeliver maxAckPending;
+          }) (builtins.filter (st: st.owner == owner && st.kind == builtins.elemAt kv 0 && st.split == builtins.elemAt kv 1 && (cs.filter == [ ] || on st != [ ])) streams)
+        ) sp.consumers
+      )
     ) owners
   );
 
@@ -1312,6 +1359,39 @@ in
         inherit orgsOf brokerProbe;
         # D050: an actor's grants, name -> the orgs each covers
         grantsTable = actor: builtins.listToAttrs (map (g: lib.nameValuePair (grantName g) (g.filledOrgs or (grantOrgs actor g))) (grantsOf actor));
+        # v0.10.0 (D078, D083): BNOX_STREAMS, { common: { org: real id } },
+        # for the streams a thing owns and those it reads through a grant;
+        # a host stream (one for every org) under "*"
+        streamsTable =
+          thing: actor:
+          let
+            own = builtins.filter (st: st.owner == thing) streams;
+            granted = lib.concatMap (
+              g:
+              let
+                offer = (owners.${g.owner} or { offers = { }; }).offers.${g.offer} or null;
+                orgs = g.filledOrgs or (grantOrgs actor g);
+              in
+              if offer == null then [ ]
+              else lib.concatMap (c: let kv = lib.splitString "." c.split; in streamsFor g.owner (builtins.elemAt kv 0) (builtins.elemAt kv 1) orgs) (offerConsumes offer)
+            ) (grantsOf actor);
+          in
+          lib.foldl' (acc: st: lib.recursiveUpdate acc { ${st.common}.${if st.org == null then "*" else st.org} = st.name; }) { } (own ++ granted);
+        # BNOX_BUCKETS, { common: { "*": real id } }: thing-wide until a thing
+        # ships its split step (D083); its own and those through a grant
+        bucketsTable =
+          thing: actor:
+          let
+            own = map (b: { common = b.bucket; owner = b.owner; }) (builtins.filter (b: b.owner == thing) buckets);
+            granted = lib.concatMap (
+              g:
+              let
+                offer = (owners.${g.owner} or { offers = { }; }).offers.${g.offer} or null;
+              in
+              if offer == null then [ ] else map (b: { common = b; owner = g.owner; }) (builtins.attrNames offer.buckets)
+            ) (grantsOf actor);
+          in
+          lib.foldl' (acc: b: acc // { "${b.owner}-${b.common}" = { "*" = bucketName b.owner b.common; }; }) { } (own ++ granted);
         opsInbox = identities.ops.inbox;
         # v0.8.0 (D062)
         backup = { on = backupOn; streams = backupStreams; inbox = "${root}.inbox.bnox-backup"; };

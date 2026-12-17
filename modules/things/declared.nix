@@ -175,9 +175,14 @@ let
       env =
         {
           BNOX_THING = u.thing;
+          # v0.10.0 (D082, D083): the install's name and suffix (the default
+          # install: its thing's name, no suffix); the orgs it serves, "-"
+          # included for the default (D080 point 5)
+          BNOX_INSTALL = u.thing;
+          BNOX_SUFFIX = "";
           BNOX_PART = u.compName;
           BNOX_HOME = u.home;
-          BNOX_ORGS = builtins.toJSON orgs;
+          BNOX_ORGS = builtins.toJSON (if nats then lib.unique ([ "-" ] ++ orgs) else orgs);
           BNOX_DEPS = builtins.toJSON deps;
         }
         // lib.optionalAttrs (u.instance != null) { BNOX_INSTANCE = u.instance; }
@@ -197,10 +202,18 @@ let
           BNOX_NATS_CONTRACTS = natsCfg.contractsBucket;
           # D050: its grants and the orgs each covers
           BNOX_GRANTS = builtins.toJSON (natsCfg.computed.grantsTable actor);
+          # v0.10.0 (D078, D083): the real stream ids, per common name and org
+          BNOX_STREAMS = builtins.toJSON (natsCfg.computed.streamsTable u.thing actor);
+          BNOX_BUCKETS = builtins.toJSON (natsCfg.computed.bucketsTable u.thing actor);
         }
         // lib.optionalAttrs (addrs != [ ]) { BNOX_INBOUND = builtins.toJSON addrs; }
         // lib.optionalAttrs (builtins.length hosts == 1) { BNOX_BASE_URL = "https://${builtins.head hosts}"; }
         // lib.mapAttrs' (n: _: lib.nameValuePair "BNOX_STATE_${lib.toUpper n}" (if u.container then state.${n}.mount else statePath n)) state
+        # v0.10.0 (D083): state per state name and org; thing-wide ("*")
+        # until the thing ships its split step
+        // lib.optionalAttrs (state != { }) {
+          BNOX_STATE = builtins.toJSON (lib.mapAttrs (n: _: { "*" = if u.container then state.${n}.mount else statePath n; }) state);
+        }
         // lib.optionalAttrs packet { BNOX_IDENTITY_PACKET = "/run/bnox/identity/packet.json"; }
         // lib.optionalAttrs (sharesOut != { }) { BNOX_SHARES = builtins.toJSON sharesOut; }
         // lib.optionalAttrs (sharedIn != { }) { BNOX_SHARED_IN = builtins.toJSON sharedIn; }

@@ -192,7 +192,7 @@ let
         if names == [ ] then
           { env = { }; }
         else if allParts then
-          unitDecl // { env = lib.filterAttrs (k: _: k != "BNOX_PART" && !(lib.hasPrefix "BNOX_STATE_" k)) unitDecl.env; }
+          unitDecl // { env = lib.filterAttrs (k: _: k != "BNOX_PART" && k != "BNOX_STATE" && !(lib.hasPrefix "BNOX_STATE_" k)) unitDecl.env; }
         else
           unitDecl;
       proxy = ob.ports.${n} or null;
