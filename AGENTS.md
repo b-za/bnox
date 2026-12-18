@@ -6,15 +6,15 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** none
+**Current session:** [[261218173316-1AG6|bnox: H8YS ruled (message approval); waiting for the move on bghub (J021)]]
 
-**Latest session:** [[261218093700-MLNL|bnox v0.10.0: the rc.4 check and the move on bghub (J021)]]
+**Latest session:** [[261218173316-1AG6|bnox: H8YS ruled (message approval); waiting for the move on bghub (J021)]]
 
 **Open jobs:**
 
 - [[261216193223-EWYU|J021]] — `in-progress`
 
-**Handover** (from [[261218093700-MLNL|bnox v0.10.0: the rc.4 check and the move on bghub (J021)]]):
+**Handover** (from [[261218173316-1AG6|bnox: H8YS ruled (message approval); waiting for the move on bghub (J021)]]):
 
 1. **[[261216193223-EWYU|J021]], the move on bghub** (weekend of 2026-12-19, b-za/bghub#3), through bghub's agent. v0.10.0 is tagged on 5c7c1d4.
    - Read its report: the snapshot (D087), storeMax (D092), `bnox-move-prepare`, the switch, and validate.
@@ -32,12 +32,12 @@
    - v0.1.0-rc.1 as a request to bghub, with its host side (#6, 7848020501);
    - the test group on che's number, then "BGHub Orders".
 4. **bnox-backup Phase 1:** bza sets the IAM condition; bghub runs the no-delete test (b-za/bghub#5); then the release.
-5. **Ask bza:**
-   - finding [[261218093226-H8YS|H8YS]] (when messages to other agents need his yes);
-   - bnox-backup's nine plugin-format points (spec 61M5 §8, job NJ2G), and its V9BU and 448D conflicts.
+5. **Ask bza:** bnox-backup's nine plugin-format points (spec 61M5 §8, job NJ2G), and its V9BU and 448D conflicts.
 6. **Thing fixes, by sub-agents:** b-za/bnox-email#4, b-za/bnox-gm#2, b-za/bnox-auth#2, b-za/bnox-xero#4 and #5; the thing repos' release scripts.
 7. **Scope [[261216204015-GSVH|v0.11.0]] with bza**, carrying over I1V2's list: bnox-graph#2, bghub-ui's bnox-ui v0.4.0, bnox-wa#1, bnox-mcp HN6X, contract keys per org.
 8. **Low priority:** b-za/bnox#6; [[261212051704-3C02|3C02]]; [[261215102108-X3E4|X3E4]]; FAA8 §13; [[261209041837-U78W|U78W]].
+
+Every message to another agent follows [[261218173316-6VVG|D102]].
 
 ## Orientation
 
@@ -186,6 +186,7 @@ How this repository works where the shipped sebig hows say nothing. Since sebig 
 10. <!-- DEAD: superseded by [[261204144947-QSJ6]] -->`tools/` links into `.sebig/` are relative — [[261111224704-D004|tools/ links are relative]]<!-- /DEAD --> sebig 0.0.6 runs its scripts from `.sebig/tools/scripts/`; `tools/` holds only this repo's own files — [[261204144947-QSJ6|D006]]
 11. <!-- DEAD: superseded by [[261204151246-4RK1]] -->bnox's own process rules still apply alongside sebig: a version is `done` only after a real deploy and `bnox-validate` (archived D-017 §6); fixes are never copied back into a frozen version (series docs, `versions/*/docs/versioning.md`).<!-- /DEAD --> Releases are tags `vX.Y.Z` on the root flake, cut with `bnox-release`, never moved; a fix is a new release; a release is tagged only after it is proven on a host (a real thing through the whole deploy path, and `bnox-validate` or the host's own validate) — [[261204151246-4RK1|D007]], `manual/versioning.md`.
 12. bnox's session manages the code of all bnox repos: each task starts as an issue on that repo, commented on as it progresses, done by a sub-agent from bnox's session (first checking for a running agent in that repo; if one runs, asking bza before launching a sub-agent); everything done on a host or test server, including copying, building and reading its state, is asked of bghub's running agent through issues and direct messages; bnox builds only on its own machine — [[261216204015-0O8C|D090]] (from D077, D088, D089), [[261217113615-A8MH|D094]]
+13. Messages to other repos' agents need bza's yes. His standing yes covers issues and issue comments on his bnox-related repos whose content he agreed in the chat. Anything else, including direct messages to another session's agent, is asked first — [[261218173316-6VVG|D102]] (from bnox-ui T1GY)
 
 #### What This Does Not Do
 
