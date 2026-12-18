@@ -6,7 +6,7 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** [[261218093700-MLNL|bnox v0.10.0: the rc.4 check and the move on bghub (J021)]]
+**Current session:** none
 
 **Latest session:** [[261218093700-MLNL|bnox v0.10.0: the rc.4 check and the move on bghub (J021)]]
 
@@ -14,33 +14,30 @@
 
 - [[261216193223-EWYU|J021]] — `in-progress`
 
-**Handover** (from [[261217140831-I1V2|bnox v0.10.0-rc.1 and the move test (J021)]]):
+**Handover** (from [[261218093700-MLNL|bnox v0.10.0: the rc.4 check and the move on bghub (J021)]]):
 
-1. **[[261216193223-EWYU|J021]], the rc.4 check on bghubtest,** through bghub's agent when bza frees it. rc.4 (5c7c1d4) is pinned there (host repo 6f227ca) but not switched. The steps are on b-za/bghub#3 (7836110147):
-   - the move should show 48 "retired before";
-   - the probe streams 1000 messages, no byte cap;
-   - graph's streams check should pass, and only email's and gm's selftests fail besides the known three.
-2. **J021, the move on bghub** (bza plans the weekend of 2026-12-19), through bghub's agent:
-   - a fresh, checked off-host snapshot (D087);
-   - `storeMax` against the need (D092; rc.2 needed 34.1 of 40 GiB, and the move doubles the store);
-   - things stopped before any build; `bnox-move-prepare`, then the switch in a quiet window.
-   - Expect graph's graphs to rebuild and xero's recon to re-seed (D091).
-   - Then bnox-validate, and the final `v0.10.0` with bza's yes.
-3. **bnox-backup Phase 1:**
-   - bza sets the IAM condition on the bucket (bnox-backup session 19K3);
-   - bghub runs the no-delete test (b-za/bghub#5);
-   - then the release with bza's yes, the host config to bghub, the restic key made on bza's MacBook, the first backup and a restore checked by hand.
-4. **Ask bza:**
-   - finding [[261218093226-H8YS|H8YS]], whether bnox adopts bnox-ui's T1GY (message approval) and sebig's H547;
-   - bnox-backup's nine plugin-format points (spec 61M5 §8, job NJ2G) and its V9BU and 448D conflicts.
-5. **Thing fixes, by sub-agents** (checking for a running agent first): b-za/bnox-email#4 and b-za/bnox-gm#2 (skip `-` in the selftest); b-za/bnox-auth#2 (microsoft-answers skips when off); b-za/bnox-xero#4 (log the sync outcome) and #5 (commit TestOracle's fixture, refresh the release script); refresh the other thing repos' release scripts.
-6. **Scope [[261216204015-GSVH|v0.11.0]] with bza** after v0.10.0, then round 2. Carry over:
-   - bnox-graph's `release-test` fix (b-za/bnox-graph#2);
-   - bghub-ui repinning bnox-ui `v0.4.0`;
-   - bnox_wa's records under `-` (b-za/bnox-wa#1);
-   - bnox-mcp's HN6X;
-   - contract keys per org as a further install.
-7. **Low priority:** b-za/bnox#6; the watchdog ([[261212051704-3C02|3C02]]); the batch part ([[261215102108-X3E4|X3E4]]); FAA8 §13's link to D062; the parts list ([[261209041837-U78W|U78W]]).
+1. **[[261216193223-EWYU|J021]], the move on bghub** (weekend of 2026-12-19, b-za/bghub#3), through bghub's agent. v0.10.0 is tagged on 5c7c1d4.
+   - Read its report: the snapshot (D087), storeMax (D092), `bnox-move-prepare`, the switch, and validate.
+   - A fault becomes v0.10.1.
+   - Then mark J021 done.
+2. **b-za/bghub#6, after the move.** bghub builds bnox-projects a69795d, bnox-wa 5eff4e9 and bnox-mcp 1a6fd72. Then, with bza's yes, tag:
+   - bnox-projects v0.5.0-rc.1;
+   - bnox-wa v0.4.0-rc.1;
+   - bnox-mcp v0.5.0-rc.1, with bnox's `pkgs/bnox-release.sh --commit`, since the repos' scripts are old.
+
+   bghub then pins and validates them.
+3. **bghub-orders ([[261218133511-OPAE|D099]]), b-za/bghub-orders#1:**
+   - the template installed from a chat with bza's yes ([[261218165054-F5MS|D100]]; bghub K4Y6);
+   - a bnox-checks package and the release script;
+   - v0.1.0-rc.1 as a request to bghub, with its host side (#6, 7848020501);
+   - the test group on che's number, then "BGHub Orders".
+4. **bnox-backup Phase 1:** bza sets the IAM condition; bghub runs the no-delete test (b-za/bghub#5); then the release.
+5. **Ask bza:**
+   - finding [[261218093226-H8YS|H8YS]] (when messages to other agents need his yes);
+   - bnox-backup's nine plugin-format points (spec 61M5 §8, job NJ2G), and its V9BU and 448D conflicts.
+6. **Thing fixes, by sub-agents:** b-za/bnox-email#4, b-za/bnox-gm#2, b-za/bnox-auth#2, b-za/bnox-xero#4 and #5; the thing repos' release scripts.
+7. **Scope [[261216204015-GSVH|v0.11.0]] with bza**, carrying over I1V2's list: bnox-graph#2, bghub-ui's bnox-ui v0.4.0, bnox-wa#1, bnox-mcp HN6X, contract keys per org.
+8. **Low priority:** b-za/bnox#6; [[261212051704-3C02|3C02]]; [[261215102108-X3E4|X3E4]]; FAA8 §13; [[261209041837-U78W|U78W]].
 
 ## Orientation
 

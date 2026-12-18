@@ -2,7 +2,7 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fixes, minor = a feature batch that may break, marked **Breaking**; from v1.0.0 strict semver, major = breaking; bnox D085). Earlier versions are the folders under `versions/`.
 
-## v0.10.0 (unreleased)
+## v0.10.0 (2026-12-18)
 
 - **Breaking: every thing stream is renamed** (D083, spec 2737). Each thing's data now belongs to it and an org: streams are `<owner>-<org>-<kind>-<split>` (`none` for `-`), one per org, capturing only that org. Every thing on a host must first run a release that reads `BNOX_STREAMS` (round 1, D087). The switch moves the old streams (`bnox-move-prepare`, then `bnox-nats-move`; D086, D091), and the old ones are kept `keepDays`. Each org stream gets its split's full caps, so the declared storage grows with the orgs (D092). Job J021.
 - **Further installs of a thing** (D082, D083): `installOf`, `suffix`, `orgs`; acting as `<thing>~<suffix>`; grants per install; routing by deny lists, with org `-` going by the caller's suffix (D084, D093); contract keys per org.
