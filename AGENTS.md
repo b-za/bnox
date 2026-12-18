@@ -6,9 +6,9 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** none
+**Current session:** [[261218093700-MLNL|bnox v0.10.0: the rc.4 check and the move on bghub (J021)]]
 
-**Latest session:** [[261217140831-I1V2|bnox v0.10.0-rc.1 and the move test (J021)]]
+**Latest session:** [[261218093700-MLNL|bnox v0.10.0: the rc.4 check and the move on bghub (J021)]]
 
 **Open jobs:**
 
