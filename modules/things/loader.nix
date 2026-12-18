@@ -33,7 +33,11 @@ let
         secrets = lib.mkDefault (manifest.secrets or [ ]);
         hardening.network.nats = lib.mkDefault (manifest.nats or false);
         # v0.4.0 (bnox D008): the thing's space on the broker's grammar
-        space = lib.mkDefault (expandThing name (manifest.space or null));
+        # v0.10.1 (b-za/bghub#3, 7853759704): on the grammar "{thing}" names
+        # the thing, so a further install's cells (and offers) take its
+        # default install's name; ownCellFor then puts the install's actor in
+        # the actor slot. Outbound, routes, env and state keep the entry's name.
+        space = lib.mkDefault (expandThing (if config.installOf != null then config.installOf else name) (manifest.space or null));
         # v0.5.0 (bnox D009): the thing's outbound destinations
         outbound = lib.mkDefault (expandThing name (manifest.outbound or [ ]));
         actorType = lib.mkDefault (manifest.actorType or "thing");
@@ -53,7 +57,7 @@ let
     };
 
   componentSubmodule =
-    { name, thingSource, thingEnable, thingName, thingPorts, ... }:
+    { name, thingSource, thingEnable, thingName, thingCellName, thingPorts, ... }:
     let
       # v0.8.0 (D063): "{port:<name>}" is the thing's number for that name
       port =
@@ -89,7 +93,7 @@ let
           h // lib.optionalAttrs ((h.loopback or null) != null) { loopback = map port h.loopback; }
         );
         reads = lib.mkDefault (comp.reads or [ ]);
-        own = lib.mkDefault (expandThing thingName (comp.own or { }));
+        own = lib.mkDefault (expandThing thingCellName (comp.own or { }));
         outbound = lib.mkDefault (expandThing thingName (comp.outbound or [ ]));
         routes = lib.mkDefault (expandThing thingName (comp.routes or [ ]));
         exposure = lib.mkDefault (comp.exposure or "local");

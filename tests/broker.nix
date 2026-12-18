@@ -447,7 +447,9 @@ let
     "install: no bnox errors; it acts as <thing>~<suffix> with its own inbox" =
       let i = inst.bnox.nats.computed.identities; in
       bnoxErrors inst == [ ] && i ? "shop~v2" && has i."shop~v2".subscribe "test.inbox.shop~v2.>"
-      && has i."shop~v2".publish "test.event.shop~v2.*.shop.journal.>" && has i."shop~v2".subscribe "test.command.*.*.shop.main.>";
+      && has i."shop~v2".publish "test.event.shop~v2.*.shop.journal.>" && has i."shop~v2".subscribe "test.command.*.*.shop.main.>"
+      # v0.10.1 (b-za/bghub#3): shop's cells say "{thing}"; an install's entry name is in none
+      && !(lib.any (c: lib.hasInfix "shop_v2" c) (lib.concatMap (a: a.publish ++ a.subscribe) [ i.shop i."shop~v2" ]));
     "install: it owns nothing; it consumes only its orgs' streams, and the default no longer those" =
       let i = inst.bnox.nats.computed.identities; names = map (st: st.name) inst.bnox.nats.computed.streams; in
       !(lib.any (n: lib.hasPrefix "shop_v2" n || lib.hasPrefix "shop~v2" n) names) && !(inst.bnox.nats.computed.owners ? shop_v2)

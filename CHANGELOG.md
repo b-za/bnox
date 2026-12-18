@@ -2,6 +2,10 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fixes, minor = a feature batch that may break, marked **Breaking**; from v1.0.0 strict semver, major = breaking; bnox D085). Earlier versions are the folders under `versions/`.
 
+## v0.10.2 (unreleased)
+
+- **A further install's cells name its thing** (b-za/bnox#11, b-za/bghub#3, 7853759704: bghub's routing proof on bghubtest stopped before building). `{thing}` in a manifest's `space` (its cells and offers) and in a component's `own` was expanded with the host entry's name. So `bnox_media_scratch` subscribed to `….bnox_media_scratch.main.>`, received no commands, and its writes landed in no stream. A further install now expands `{thing}` there with its default install's name, and its own actor takes the actor slot. Outbound, routes, env and state keep the entry's name. The test fixture `shop` now spells its cells with `{thing}`, as real things do, so the install tests cover this.
+
 ## v0.10.1 (2026-12-18)
 
 Proven on bghubtest through v0.10.1-rc.1 (bghub WW60, b-za/bghub#3): switch rc 0; the move a no-op (`0 retired now, 48 retired before, 1 absent`); validate 644/4/31, unchanged. The fixed wait itself was tested against a live nats-server on bnox's machine, because bghubtest had no unmoved streams left. The final was tagged with `--commit` on the rc's commit (358aa03).

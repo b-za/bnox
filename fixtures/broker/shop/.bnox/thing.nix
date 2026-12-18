@@ -1,5 +1,7 @@
 # a thing on the broker's grammar (bnox D008): its streams, own cells, offers;
 # v0.6.0: buckets, consumers, watch offers, streamed replies, its contract
+# v0.10.1 (b-za/bghub#3, 7853759704): its cells say "{thing}", as real things' cells
+# do, so a further install's expansion is tested
 {
   nats = true;
   contract = 3;
@@ -25,24 +27,24 @@
     consumers.audit = { split = "event.journal"; ackWaitSec = 60; };
     responses = { max = 100; expiresSec = 300; };
     own = {
-      subscribe = [ "command.*.*.shop.main.>" "request.*.*.shop.price.>" ];
+      subscribe = [ "command.*.*.{thing}.main.>" "request.*.*.{thing}.price.>" ];
       publish = [
-        "event.*.*.shop.main.>"
-        "event.shop.*.shop.journal.>"
+        "event.*.*.{thing}.main.>"
+        "event.{thing}.*.{thing}.journal.>"
       ];
     };
     offers.buyer = {
       publish = [
-        "command.{actor}.{org}.shop.main.buy"
-        "request.{actor}.{org}.shop.price.>"
+        "command.{actor}.{org}.{thing}.main.buy"
+        "request.{actor}.{org}.{thing}.price.>"
       ];
-      subscribe = [ "event.{actor}.{org}.shop.main.>" ];
+      subscribe = [ "event.{actor}.{org}.{thing}.main.>" ];
       consume = [ "event.main" ];
       buckets.prices = { access = "read"; keys = "{org}.>"; };
     };
     offers.watch = {
       watch = true;
-      subscribe = [ "event.*.{org}.shop.main.>" ];
+      subscribe = [ "event.*.{org}.{thing}.main.>" ];
       consume = [ { split = "event.main"; ephemeral = true; } ];
     };
   };

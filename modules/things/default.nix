@@ -382,6 +382,8 @@ let
             specialArgs = {
               thingSource = config.source;
               thingName = name;
+              # v0.10.1: the name "{thing}" takes in a component's own cells
+              thingCellName = if config.installOf != null then config.installOf else name;
               thingEnable = config.enable;
               # v0.8.0 (D063)
               thingPorts = top.bnox.ports.computed.${name} or { };
