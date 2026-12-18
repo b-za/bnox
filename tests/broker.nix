@@ -511,7 +511,7 @@ let
       let sc = good.systemd.services.bnox-nats-move.script; in
       lib.hasInfix "--timeout 300s" sc && lib.hasInfix "--timeout 2s req '$JS.API.INFO'" sc
       && lib.hasInfix "|| has_subjects shop-bg-event-main " sc && lib.hasInfix "|| moved_durable shop-bg-event-journal audit" sc
-      && lib.hasInfix "|| retired shop-event-main ||" sc
+      && lib.hasInfix "|| retired shop-event-main ||" sc && lib.hasInfix ".config.durable_name // empty' >/dev/null || continue" sc
       && builtins.elem "bnox-nats-move.service" good.systemd.services.bnox-nats-space-shop.requires
       && builtins.elem "bnox-nats-move.service" good.systemd.services.bnox-nats-space-host.requires;
     "swap: the map's generation names the org's stream; others keep theirs; the retire timer runs daily" =

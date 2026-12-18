@@ -316,6 +316,9 @@ let
     pending() { # old: each durable with something pending or unacked
       for d in $(req "\$JS.API.CONSUMER.NAMES.$1" '{}' | jq -r '.consumers[]?'); do
         i=$(req "\$JS.API.CONSUMER.INFO.$1.$d" '{}')
+        # D091 is about durables: an ephemeral reader (rc.3 on bghubtest:
+        # graph's, 226 197 pending) goes with its connection, not the move
+        printf '%s' "$i" | jq -e '.config.durable_name // empty' >/dev/null || continue
         p=$(printf '%s' "$i" | jq -r '(.num_pending // 0) + (.num_ack_pending // 0)')
         [ "$p" = 0 ] || echo "$1/$d: $p pending"
       done
