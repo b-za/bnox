@@ -36,12 +36,12 @@ let
         retention = "limits";
         max_consumers = -1;
         max_msgs_per_subject = -1;
-        max_msgs = -1;
+        max_msgs = if (s.maxMsgs or null) == null then -1 else s.maxMsgs;
         max_bytes = if s.maxBytes == null then -1 else s.maxBytes;
         max_age = ns (c.maxAgeDays s * 24 * 60 * 60);
         max_msg_size = -1;
         storage = "file";
-        # D097: a probe stream drops its oldest probes when full
+        # D097, D098: a probe stream drops its oldest probes when full
         discard = if s.maxBytes == null || (s.discardOld or false) then "old" else "new";
         num_replicas = 1;
         duplicate_window = ns 120;

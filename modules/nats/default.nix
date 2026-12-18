@@ -241,6 +241,9 @@ let
   # v0.10.0 (D096): the probe org: no packet can name it ([a-z][a-z0-9]*);
   # things' checks reach a thing there without touching data
   probeOrg = "validate-none";
+  # D098 (261218044046-CRXU): a probe stream keeps its newest 1000 probes (no byte cap: a
+  # record stream is never capped in bytes, D015); 1 MiB counts as its size
+  probeMaxMsgs = 1000;
   streamOrgs = owner: if owner == "host" then [ null ] else lib.unique ([ "-" ] ++ orgsOf owner ++ takenOrgs owner ++ [ probeOrg ]);
   # v0.10.0 (D078, spec 2737 §7): an org's stream may be swapped for
   # another generation: bnox.nats.map.<common>.<org>.generation (0: none)
@@ -271,7 +274,7 @@ let
                   (abs "${kind}.*.${if org == null then "*" else org}.${owner}.${split}.>")
                 ];
               }
-              // (if org == probeOrg then { inherit (s) maxAgeDays; maxBytes = 1048576; softBytes = null; discardOld = true; } else { inherit (s) maxAgeDays maxBytes softBytes; discardOld = false; })) (streamOrgs owner)
+              // (if org == probeOrg then { inherit (s) maxAgeDays; maxBytes = null; softBytes = 1048576; maxMsgs = probeMaxMsgs; discardOld = true; } else { inherit (s) maxAgeDays maxBytes softBytes; maxMsgs = null; discardOld = false; })) (streamOrgs owner)
             ) (lib.filterAttrs (_: s: s.stored) splits)
           )
         ) sp.splits
