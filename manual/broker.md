@@ -61,9 +61,14 @@ bnox.nats.map.keepDays = 14;
 - `bnox-nats-retire` deletes retired streams daily, after `keepDays`.
 
 **The move** (D086, D091), from an earlier bnox:
-1. Before the switch, as root, run the new system's `bnox-move-prepare` (`system.build.bnoxMovePrepare`). It creates the org streams as sourced copies of the old ones while things run, waits until they have caught up, and lists any durable with messages pending.
-2. At the switch, `bnox-nats-move` (before every space unit) checks that nothing is pending, then retires each old stream, gives each org stream its subjects, and makes the durables at each stream's end.
+1. Before the switch, as root, run the new system's `bnox-move-prepare` (`system.build.bnoxMovePrepare`). It creates the org streams as sourced copies of the old ones while things run, waits until each copy has caught up, and lists any durable with messages pending. A copy has caught up when its source reports no lag and it holds a message, or when the old stream has no message on its subjects (v0.10.1: a source reports lag 0 until its first message is copied).
+2. At the switch, `bnox-nats-move` (before every space unit) checks that nothing is pending and retires each old stream. It then waits again for each copy to catch up, gives it its subjects, and makes the durables at its end. A copy that hasn't caught up within `bnox.nats.move.waitSec` keeps its source and its moving subject, and the move fails.
 3. If anything is pending, it stops before the cut-over and says which durable. The old streams keep their subjects and are kept for `keepDays`: they are the way back.
+
+What to expect after the move (bghub, b-za/bghub#3 7850863933):
+- **Readers that rebuild from their stream are partial until they catch up** (D091). On bghub, bnox_graph took about 21 minutes for bg's 658 417 records. Meanwhile attention showed only part of the flags. Plan the window for it.
+- **A thing that re-seeds writes its stream again.** On bghub, bnox_xero's recon re-seeded from 0 and added 263 705 records (233 MB) to bg's stream. Count that in the need against `storeMax`.
+- **Copied messages carry the time they were copied.** A thing that reads a message's stored time sees the move's time, not the event's. On bghub, flags' "opened" times moved to the move.
 
 A thing that keeps a stream position of its own stores the stream id with it and resets when the id changes (D091).
 

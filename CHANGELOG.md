@@ -2,6 +2,11 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fixes, minor = a feature batch that may break, marked **Breaking**; from v1.0.0 strict semver, major = breaking; bnox D085). Earlier versions are the folders under `versions/`.
 
+## v0.10.1 (unreleased)
+
+- **The move waits until each copy holds the old stream's messages** (b-za/bnox#10, b-za/bghub#3 7850863933: on bghub, `bnox-move-prepare` returned while bnox_graph's bg record copy still lagged by 147 964). nats-server reports a source's lag as 0 until its first message is copied, so a fresh copy looked caught up. A copy has now caught up when its lag is 0 and it holds a message, or when the old stream has none on its subjects. The cut-over waits again after retiring each old stream and before the copy takes its subjects and drops its source. A copy that isn't caught up within `waitSec` stays on its moving subject, and the move fails instead of cutting it off. bghub was not affected: bghub checked the copies by hand before the switch.
+- **The manual says what to expect after the move:** readers rebuilding, re-seeds writing their stream again, and copied messages carrying the copy time.
+
 ## v0.10.0 (2026-12-18)
 
 - **Breaking: every thing stream is renamed** (D083, spec 2737). Each thing's data now belongs to it and an org: streams are `<owner>-<org>-<kind>-<split>` (`none` for `-`), one per org, capturing only that org. Every thing on a host must first run a release that reads `BNOX_STREAMS` (round 1, D087). The switch moves the old streams (`bnox-move-prepare`, then `bnox-nats-move`; D086, D091), and the old ones are kept `keepDays`. Each org stream gets its split's full caps, so the declared storage grows with the orgs (D092). Job J021.

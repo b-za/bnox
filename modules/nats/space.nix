@@ -305,13 +305,32 @@ let
     moved_durable() { # stream durable : true when it exists and starts at a sequence (the move's)
       req "\$JS.API.CONSUMER.INFO.$1.$2" '{}' | jq -e '.config.deliver_policy == "by_start_sequence"' >/dev/null
     }
-    lag() { req "\$JS.API.STREAM.INFO.$1" '{}' | jq -r '[.sources[]?.lag] | add // 0'; }
-    caught_up() { # new… : wait until no source lags
+    # v0.10.1 (b-za/bghub#3, 7850863933): on bghub the prepare returned while
+    # a copy still lagged by 147 964. nats-server sets a source's lag only
+    # when a copied message arrives, so a new copy reads lag 0 before its
+    # first one. A copy is caught up when its lag is 0 and it holds a
+    # message, or when the old stream has none on its subjects.
+    has_any() { # old subject : 0 a message, 1 none; no answer or another error stops the script
+      r=$(req "\$JS.API.STREAM.MSG.GET.$1" "$(jq -nc --arg s "$2" '{seq: 1, next_by_subj: $s}')")
+      ok "$r" && return 0
+      [ "$(printf '%s' "$r" | jq -r '.error.err_code // empty' 2>/dev/null)" = 10037 ] && return 1
+      echo "bnox-move: $1 on $2: $(printf '%s' "$r" | jq -r '.error.description // "no answer"' 2>/dev/null || echo "no answer"); stopping" >&2
+      exit 3
+    }
+    copied() { # old new subject… : true once new holds every message of old on its subjects
+      old=$1 new=$2; shift 2
+      i=$(req "\$JS.API.STREAM.INFO.$new" '{}')
+      ok "$i" || return 1
+      [ "$(printf '%s' "$i" | jq -r '[.sources[]?.lag] | add // 0')" = 0 ] || return 1
+      [ "$(printf '%s' "$i" | jq -r '.state.messages // 0')" != 0 ] && return 0
+      for s in "$@"; do has_any "$old" "$s" && return 1; done
+      return 0
+    }
+    wait_copied() { # old new subject… : wait until copied, at most waitSec
       for _ in $(seq 1 ${toString cfg.move.waitSec}); do
-        all=0; for x in "$@"; do l=$(lag "$x"); [ "$l" = 0 ] || all=1; done
-        [ $all = 0 ] && return 0; sleep 1
+        copied "$@" && return 0; sleep 1
       done
-      echo "bnox-move: sources still lag after ${toString cfg.move.waitSec}s: $*" >&2; return 1
+      echo "bnox-move: $2 has not caught up with $1 after ${toString cfg.move.waitSec}s" >&2; return 1
     }
     pending() { # old: each durable with something pending or unacked
       for d in $(req "\$JS.API.CONSUMER.NAMES.$1" '{}' | jq -r '.consumers[]?'); do
@@ -344,7 +363,7 @@ let
   prepareScript = lib.concatMapStringsSep "\n" (g: ''
     if live ${g.old} && ! retired ${g.old}; then
       ${lib.concatMapStringsSep "\n  " (x: "source_into ${g.old} ${x.name} ${x.config} ${lib.escapeShellArgs x.subjects} || rc=1") g.news}
-      caught_up ${lib.concatMapStringsSep " " (x: x.name) g.news} || rc=1
+      ${lib.concatMapStringsSep "\n  " (x: "wait_copied ${g.old} ${x.name} ${lib.escapeShellArgs x.subjects} || rc=1") g.news}
     fi
   '') movePlan;
   moveScript = ''
@@ -367,11 +386,17 @@ let
         ok "$(req "\$JS.API.STREAM.UPDATE.${g.old}" "$o")" || retired ${g.old} || { echo "bnox-move: ${g.old} could not be retired" >&2; exit 1; }
         echo "bnox-move: ${g.old} retired"
         ${lib.concatMapStringsSep "\n  " (x: ''
+          # v0.10.1: the old stream takes no more writes now; the copy takes
+          # its subjects (and drops its source) only once it holds them all.
+          # If not, it stays on its moving subject and the move fails below.
+          if ! wait_copied ${g.old} ${x.name} ${lib.escapeShellArgs x.subjects}; then rc=1
+          else
           ok "$(req "\$JS.API.STREAM.UPDATE.${x.name}" "$(jq -c '. ' ${x.config})")" || has_subjects ${x.name} ${x.config} || { echo "bnox-move: ${x.name} could not take its subjects" >&2; rc=1; }
           last=$(req "\$JS.API.STREAM.INFO.${x.name}" '{}' | jq -r '.state.last_seq')
           ${lib.concatMapStringsSep "\n  " (d: ''
             body=$(jq -c --argjson s "$((last + 1))" '. + {deliver_policy: "by_start_sequence", opt_start_seq: $s}' ${d.config})
-            ok "$(req "\$JS.API.CONSUMER.CREATE.${x.name}.${d.name}" "{\"stream_name\":\"${x.name}\",\"action\":\"create\",\"config\":$body}")" || moved_durable ${x.name} ${d.name} || { echo "bnox-move: durable ${x.name}/${d.name} not made" >&2; rc=1; }'') x.durables}'') g.news}
+            ok "$(req "\$JS.API.CONSUMER.CREATE.${x.name}.${d.name}" "{\"stream_name\":\"${x.name}\",\"action\":\"create\",\"config\":$body}")" || moved_durable ${x.name} ${d.name} || { echo "bnox-move: durable ${x.name}/${d.name} not made" >&2; rc=1; }'') x.durables}
+          fi'') g.news}
         mkdir -p /var/lib/bnox/nats && echo "${g.old} $(date +%s)" >>/var/lib/bnox/nats/retired
         moved=$((moved + 1))
       elif live ${g.old}; then before=$((before + 1))

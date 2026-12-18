@@ -514,6 +514,17 @@ let
       && lib.hasInfix "|| retired shop-event-main ||" sc && lib.hasInfix ".config.durable_name // empty' >/dev/null || continue" sc
       && builtins.elem "bnox-nats-move.service" good.systemd.services.bnox-nats-space-shop.requires
       && builtins.elem "bnox-nats-move.service" good.systemd.services.bnox-nats-space-host.requires;
+    "move (v0.10.1, bghub): a copy is caught up only when it holds a message or the old stream has none on its subjects; the prepare and the cut-over both wait, the cut-over after retiring the old stream" =
+      let sc = good.systemd.services.bnox-nats-move.script; p = builtins.readFile "${good.system.build.bnoxMovePrepare}/bin/bnox-move-prepare";
+          w = "wait_copied shop-event-main shop-bg-event-main 'test.event.*.bg.shop.main'"; in
+      !(lib.hasInfix "caught_up" sc) && lib.hasInfix "next_by_subj: $s" sc && lib.hasInfix "= 10037 ] && return 1" sc
+      && lib.hasInfix ".state.messages // 0')\" != 0 ] && return 0" sc
+      && lib.hasInfix "${w}" p
+      && lib.hasInfix "if ! ${w}" sc
+      && (let parts = lib.splitString "if ! ${w}" sc; before = lib.head parts; after = lib.last parts; in
+        builtins.length parts == 2
+        && lib.hasInfix "STREAM.UPDATE.shop-event-main\" \"$o\"" before && !(lib.hasInfix "STREAM.UPDATE.shop-bg-event-main" before)
+        && lib.hasInfix "STREAM.UPDATE.shop-bg-event-main" after);
     "swap: the map's generation names the org's stream; others keep theirs; the retire timer runs daily" =
       let names = map (st: st.name) swap.bnox.nats.computed.streams; e = builtins.fromJSON swap.systemd.services.shop-main.environment.BNOX_STREAMS; in
       bnoxErrors swap == [ ] && has names "shop-bg-event-main-g2" && !(has names "shop-bg-event-main") && has names "shop-speirs-event-main"
