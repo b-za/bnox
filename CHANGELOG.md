@@ -2,7 +2,9 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fixes, minor = a feature batch that may break, marked **Breaking**; from v1.0.0 strict semver, major = breaking; bnox D085). Earlier versions are the folders under `versions/`.
 
-## v0.10.1 (unreleased)
+## v0.10.1 (2026-12-18)
+
+Proven on bghubtest through v0.10.1-rc.1 (bghub WW60, b-za/bghub#3): switch rc 0; the move a no-op (`0 retired now, 48 retired before, 1 absent`); validate 644/4/31, unchanged. The fixed wait itself was tested against a live nats-server on bnox's machine, because bghubtest had no unmoved streams left. The final was tagged with `--commit` on the rc's commit (358aa03).
 
 - **The move waits until each copy holds the old stream's messages** (b-za/bnox#10, b-za/bghub#3 7850863933: on bghub, `bnox-move-prepare` returned while bnox_graph's bg record copy still lagged by 147 964). nats-server reports a source's lag as 0 until its first message is copied, so a fresh copy looked caught up. A copy has now caught up when its lag is 0 and it holds a message, or when the old stream has none on its subjects. The cut-over waits again after retiring each old stream and before the copy takes its subjects and drops its source. A copy that isn't caught up within `waitSec` stays on its moving subject, and the move fails instead of cutting it off. bghub was not affected: bghub checked the copies by hand before the switch.
 - **The manual says what to expect after the move:** readers rebuilding, re-seeds writing their stream again, and copied messages carrying the copy time.
