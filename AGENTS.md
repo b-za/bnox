@@ -6,9 +6,9 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** none
+**Current session:** [[261219151308-9HZ1|bnox: bghub-orders rc.2 on bghub and the test order]]
 
-**Latest session:** [[261218173316-1AG6|bnox: H8YS ruled (message approval); waiting for the move on bghub (J021)]]
+**Latest session:** [[261219151308-9HZ1|bnox: bghub-orders rc.2 on bghub and the test order]]
 
 **Open jobs:**
 
