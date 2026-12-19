@@ -5,6 +5,10 @@ Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fix
 ## v0.10.2 (unreleased)
 
 - **A further install's cells name its thing** (b-za/bnox#11, b-za/bghub#3, 7853759704: bghub's routing proof on bghubtest stopped before building). `{thing}` in a manifest's `space` (its cells and offers) and in a component's `own` was expanded with the host entry's name. So `bnox_media_scratch` subscribed to `….bnox_media_scratch.main.>`, received no commands, and its writes landed in no stream. A further install now expands `{thing}` there with its default install's name, and its own actor takes the actor slot. Outbound, routes, env and state keep the entry's name. The test fixture `shop` now spells its cells with `{thing}`, as real things do, so the install tests cover this.
+- **A further install can start, call and be probed** (b-za/bnox#12, b-za/bghub#3, J021's routing proof on v0.10.2-rc.1):
+  - Its units required `bnox-nats-space-<entry>`, which doesn't exist. They now require its thing's space unit.
+  - **Grants (D104):** a thing's grants may name its further installs' orgs (D025 counts them, and `own`/`*` include them). Each install gets its orgs, plus `-` when the thing's grant has it; its `-` calls go to the callee's install with its suffix. Before, an install in a suffixed registry's org could call nothing.
+  - Once a thing had a further install, routing denied its default install the probe org `validate-none`, so its own probes failed. The default now keeps it. validate's subscribe probes also honour the deny lists.
 
 ## v0.10.1 (2026-12-18)
 

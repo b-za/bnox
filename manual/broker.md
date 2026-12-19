@@ -41,7 +41,8 @@ bnox.things.bnox_media_v2 = { pin = …; installOf = "bnox_media"; suffix = "v2"
 ```
 
 - A further install acts as `<thing>~<suffix>`, with its own inbox, Unix user, key and units. It serves its `orgs` and owns nothing: the thing's streams and buckets are the default's.
-- It has its thing's grants for its orgs. A grantee durable keeps the thing's name, so moving an org between installs keeps its position.
+- It has its thing's grants for its orgs, and `-` when the thing's grant has `-` (D104). Grant the thing once: its grants may name its further installs' orgs, and `own` or `*` include them. A grantee durable keeps the thing's name, so moving an org between installs keeps its position.
+- Its units require its thing's space unit (`bnox-nats-space-<thing>`): a further install owns no space.
 - Units are told `BNOX_THING`, `BNOX_INSTALL`, `BNOX_SUFFIX` and `BNOX_ORGS`. The default install serves `-` and every org not given to another.
 - **Routing** is by deny lists on subscribe: an install is denied every org it does not serve. Org `-` goes by the caller's suffix, to the callee's install with that suffix, else the default (D084). Stored `-` traffic (commands) goes to the default only (D093).
 - A further install's contract, version and playbooks are published under `<thing>.org.<org>.` for each org it serves.

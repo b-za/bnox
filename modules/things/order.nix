@@ -93,7 +93,9 @@ let
       calleeSpaces = map (d: "bnox-nats-space-${d}.service") (builtins.filter isNats callees);
       # v0.6.4: a stopped callee's units are ordered, not pulled in
       wanted = builtins.filter (s: !(builtins.elem s (map (u: "${u}.service") config.bnox.computed.stoppedUnits))) calleeUnits;
-      own = [ "bnox-nats-keygen.service" "nats.service" "bnox-nats-space-${n}.service" ];
+      # v0.10.2 (b-za/bghub#3): a further install owns no space; its
+      # thing's space unit is its default install's
+      own = [ "bnox-nats-keygen.service" "nats.service" "bnox-nats-space-${if t.installOf != null then t.installOf else n}.service" ];
       ranged = lib.filterAttrs (_: r: r != "") t.depsRanges;
     in
     lib.nameValuePair u.service {

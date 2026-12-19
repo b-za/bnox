@@ -3,6 +3,7 @@
   "orgs": { "scratch": {} },
   "actors": {
     "bh": { "type": "person", "orgs": [ "scratch" ] },
-    "shop": { "type": "thing", "orgs": [ "scratch" ] }
+    "shop": { "type": "thing", "orgs": [ "scratch" ] },
+    "caller": { "type": "thing", "orgs": [ "scratch" ] }
   }
 }

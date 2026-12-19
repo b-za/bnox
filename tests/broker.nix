@@ -94,6 +94,10 @@ let
     bnox.identity.packet = lib.mkForce null;
     bnox.identity.packets = [ { packet = "${fx}/packet.json"; } { packet = "${fx}/packet-scratch.json"; suffix = "scratch"; } ];
     bnox.things.shop_scratch = { enable = true; fixture = true; source = "${fx}/shop"; components.main = { }; installOf = "shop"; suffix = "scratch"; orgs = [ "scratch" ]; };
+    # v0.10.2 (D104): a further install in the suffixed registry calls
+    # another, through its thing's one grant (its orgs and "-")
+    bnox.things.caller_scratch = { enable = true; fixture = true; source = "${fx}/caller"; components.main = { }; installOf = "caller"; suffix = "scratch"; orgs = [ "scratch" ]; };
+    bnox.nats.grants.caller = lib.mkForce [ { owner = "shop"; offer = "buyer"; orgs = [ "*" "-" ]; } ];
   }).config;
   regsBad = (host {
     bnox.identity.packet = lib.mkForce null;
@@ -457,6 +461,26 @@ let
       && !(has i."shop~v2".publish "$JS.API.CONSUMER.MSG.NEXT.shop-bg-command-main.>")
       && !(has i.shop.publish "$JS.API.CONSUMER.MSG.NEXT.shop-speirs-command-main.>")
       && has i.shop.publish "$JS.API.CONSUMER.MSG.NEXT.shop-none-command-main.>";
+    "install (v0.10.2, b-za/bghub#3): its units require spaces that exist (its thing's), and the default keeps its probe org" =
+      let svc = inst.systemd.services; reqs = lib.concatMap (u: svc.${u}.requires or [ ]) [ "shop_v2-main" "caller_s-main" ];
+          spaces = builtins.filter (r: lib.hasPrefix "bnox-nats-space-" r) reqs;
+          i = inst.bnox.nats.computed.identities; in
+      spaces != [ ] && lib.all (r: svc ? ${lib.removeSuffix ".service" r}) spaces
+      && builtins.elem "bnox-nats-space-shop.service" svc.shop_v2-main.requires
+      && !(lib.any (d: lib.hasInfix ".validate-none.shop." d) i.shop.subscribeDeny)
+      && lib.any (d: lib.hasInfix ".validate-none.shop." d) i."shop~v2".subscribeDeny;
+    "install (v0.10.2): validate's subscribe probes expect what the deny lists allow" =
+      let c = inst.bnox.nats.computed; cov = p: s: let pt = lib.splitString "." p; st = lib.splitString "." s;
+            go = a: b: if a == [ ] then b == [ ] else if lib.head a == ">" then b != [ ] else b != [ ] && (lib.head a == "*" || lib.head a == lib.head b) && go (lib.tail a) (lib.tail b); in go pt st; in
+      lib.all (n: let i = c.identities.${n}; in lib.all (k: (k.expect == "accept") == (lib.any (a: cov a k.subject) i.subscribe && !(lib.any (d: cov d k.subject) i.subscribeDeny))) c.subChecks.${n}) [ "shop" "shop~v2" ];
+    "install (v0.10.2, D104): a further install in a suffixed registry calls another through its thing's grant, in its org and in -" =
+      let i = regs.bnox.nats.computed.identities; cs = i."caller~scratch".publish; c = i.caller.publish; d = i."shop~scratch".subscribeDeny; in
+      bnoxErrors regs == [ ]
+      && has cs "test.command.caller~scratch.scratch.shop.main.buy" && has cs "test.command.caller~scratch.-.shop.main.buy"
+      && !(has cs "test.command.caller~scratch.bg.shop.main.buy")
+      && has c "test.command.caller.bg.shop.main.buy" && has c "test.command.caller.-.shop.main.buy" && !(has c "test.command.caller.scratch.shop.main.buy")
+      && !(has d "test.*.caller~scratch.-.shop.>") && has i.shop.subscribeDeny "test.*.caller~scratch.-.shop.>"
+      && builtins.fromJSON regs.systemd.services.caller_scratch-main.environment.BNOX_GRANTS != { };
     "install: what its units are told" =
       let e = inst.systemd.services.shop_v2-main.environment; d = inst.systemd.services.shop-main.environment; in
       e.BNOX_THING == "shop" && e.BNOX_INSTALL == "shop_v2" && e.BNOX_SUFFIX == "v2" && e.BNOX_ORGS == builtins.toJSON [ "speirs" ]

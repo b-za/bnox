@@ -679,7 +679,8 @@ let
     actor: g:
     let
       os = if g.orgs == "own" then [ "*" ] else g.orgs;
-      expanded = lib.unique (lib.concatMap (o: if o == "*" then orgsOf actor else [ o ]) os);
+      # v0.10.2 (D104): a thing's "own"/"*" include its further installs' orgs
+      expanded = lib.unique (lib.concatMap (o: if o == "*" then orgsOf actor ++ takenOrgs actor else [ o ]) os);
     in
     if expanded == [ ] then [ "-" ] else expanded;
   grantName = g: "${g.owner}.${g.offer}";
@@ -822,7 +823,9 @@ let
     # v0.10.0 (D082, J021): an install has its thing's grants, for the
     # orgs it serves; a default install keeps the rest
     if installActors ? ${actor} then
-      map (g: g // { filledOrgs = builtins.filter (o: builtins.elem o (servedOrgs actor)) (g.filledOrgs or (grantOrgs (plainOf actor) g)); }) (grantsOfBase (plainOf actor))
+      # v0.10.2 (D104): and "-" when the thing's grant has it; its "-" calls
+      # go to the callee's install with its suffix, else the default (D084)
+      map (g: g // { filledOrgs = builtins.filter (o: o == "-" || builtins.elem o (servedOrgs actor)) (g.filledOrgs or (grantOrgs (plainOf actor) g)); }) (grantsOfBase (plainOf actor))
     else if installsOf actor != [ ] then
       map (g: g // { filledOrgs = builtins.filter (o: !(builtins.elem o (takenOrgs actor))) (g.filledOrgs or (grantOrgs actor g)); }) (grantsOfBase actor)
     else
@@ -858,7 +861,8 @@ let
         else
           let
             listed = if g.orgs == "own" then [ ] else builtins.filter (o: o != "*" && o != "-") g.orgs;
-            mine = orgsOf actor;
+            # v0.10.2 (D104): a thing acts in its further installs' orgs too
+            mine = orgsOf actor ++ takenOrgs actor;
           in
           map (o: "bnox: grant to \"${actor}\" on ${grantName g}: org \"${o}\" is not in the identity packet") (
             builtins.filter (o: !(builtins.elem o idc.orgIds)) listed
@@ -993,7 +997,9 @@ let
       instSfxs = map (t: t.suffix) (installsOf plain);
       isThingActor = (a.owner or null) == plain && plain != "host" && builtins.elem (a.type or "") [ "thing" "agent" ] && owners ? ${plain};
       thingOrgs = lib.unique (orgsOf plain ++ takenOrgs plain ++ [ probeOrg ]);
-      served = servedOrgs name;
+      # v0.10.2 (b-za/bghub#3): the default install also serves the probe
+      # org (its probe streams); servedOrgs alone denied it its own probes
+      served = streamServed name;
       # who the "-" traffic of actor n goes to
       dashTo = n: let s' = suffixOfActor n; in if s' != null && builtins.elem s' instSfxs then s' else null;
       others = builtins.filter (n: dashTo n != sfx) (builtins.attrNames actors);
@@ -1148,7 +1154,8 @@ let
     )
   );
   subChecks = lib.mapAttrs (
-    _: i: map (subject: { inherit subject; expect = if lib.any (a: covers a subject) i.subscribe then "accept" else "reject"; }) subProbes
+    # v0.10.2 (b-za/bghub#3): a subscribe deny (routing, D084) refuses too
+    _: i: map (subject: { inherit subject; expect = if lib.any (a: covers a subject) i.subscribe && !(lib.any (d: covers d subject) (i.subscribeDeny or [ ])) then "accept" else "reject"; }) subProbes
   ) identities;
   # D029: an owner that answers many times is asked once by a grantee of a
   # request cell and must reply min(3, max) times
