@@ -2,7 +2,9 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fixes, minor = a feature batch that may break, marked **Breaking**; from v1.0.0 strict semver, major = breaking; bnox D085). Earlier versions are the folders under `versions/`.
 
-## v0.10.2 (unreleased)
+## v0.10.2 (2026-12-19)
+
+Proven on bghubtest through v0.10.2-rc.3 (bghub VO2U, b-za/bghub#3): J021's routing proof (D103) with further installs of bnox_id, bnox_media, bnox_graph and bnox_wa serving scratch: routing by org both ways, `-` to the default (D093), each install's folders, contract keys per org, and a reboot. validate 717/5/36; the failures are in the things' own code (b-za/bnox-wa#4, b-za/bnox-graph#6) and gm's disk on bghubtest. The final was tagged with `--commit` on rc.3's commit (6834998).
 
 - **A further install's cells name its thing** (b-za/bnox#11, b-za/bghub#3, 7853759704: bghub's routing proof on bghubtest stopped before building). `{thing}` in a manifest's `space` (its cells and offers) and in a component's `own` was expanded with the host entry's name. So `bnox_media_scratch` subscribed to `….bnox_media_scratch.main.>`, received no commands, and its writes landed in no stream. A further install now expands `{thing}` there with its default install's name, and its own actor takes the actor slot. Outbound, routes, env and state keep the entry's name. The test fixture `shop` now spells its cells with `{thing}`, as real things do, so the install tests cover this.
 - **A further install can start, call and be probed** (b-za/bnox#12, b-za/bghub#3, J021's routing proof on v0.10.2-rc.1):

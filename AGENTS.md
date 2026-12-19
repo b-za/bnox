@@ -12,7 +12,7 @@
 
 **Open jobs:**
 
-- [[261216193223-EWYU|J021]] — `in-progress`
+- none
 
 **Handover** (from [[261218173316-1AG6|bnox: H8YS ruled (message approval); waiting for the move on bghub (J021)]]):
 
