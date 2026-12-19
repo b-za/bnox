@@ -20,9 +20,14 @@ let
   # every unit of a thing, with its actor
   unitsOf =
     n: t:
+    let
+      # v0.10.2 (b-za/bghub#3, gap 4): a further install acts as
+      # <installOf>~<suffix>: its start check reads that seed and inbox
+      self = if t.installOf != null then "${t.installOf}~${t.suffix}" else n;
+    in
     map (c: {
       service = c.serviceName;
-      actor = if c.part then c.actor else n;
+      actor = if c.part then c.actor else self;
     }) (builtins.filter (c: c.thing == n) containers)
     ++ lib.concatLists (
       lib.mapAttrsToList (
@@ -33,7 +38,7 @@ let
             actor = if i == null then "${n}-${cn}" else i;
           }) (if c.perInstance then c.instances else [ null ])
         else
-          [ { service = "${n}-${cn}"; actor = n; } ]
+          [ { service = "${n}-${cn}"; actor = self; } ]
       ) (lib.filterAttrs (_: c: c.enable && c.runtime == "host-install") t.components)
     );
 

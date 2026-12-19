@@ -8,6 +8,7 @@ Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fix
 - **A further install can start, call and be probed** (b-za/bnox#12, b-za/bghub#3, J021's routing proof on v0.10.2-rc.1):
   - Its units required `bnox-nats-space-<entry>`, which doesn't exist. They now require its thing's space unit.
   - **Grants (D104):** a thing's grants may name its further installs' orgs (D025 counts them, and `own`/`*` include them). Each install gets its orgs, plus `-` when the thing's grant has it; its `-` calls go to the callee's install with its suffix. Before, an install in a suffixed registry's org could call nothing.
+  - **Start checks (gap 4, b-za/bnox#13):** a further install's units acted as the entry name, so its start check read `<entry>.seed` and `<root>.inbox.<entry>`, found no callee version, and stopped the unit. They now act as `<thing>~<suffix>`.
   - Once a thing had a further install, routing denied its default install the probe org `validate-none`, so its own probes failed. The default now keeps it. validate's subscribe probes also honour the deny lists.
 
 ## v0.10.1 (2026-12-18)

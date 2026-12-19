@@ -481,6 +481,10 @@ let
       && has c "test.command.caller.bg.shop.main.buy" && has c "test.command.caller.-.shop.main.buy" && !(has c "test.command.caller.scratch.shop.main.buy")
       && !(has d "test.*.caller~scratch.-.shop.>") && has i.shop.subscribeDeny "test.*.caller~scratch.-.shop.>"
       && builtins.fromJSON regs.systemd.services.caller_scratch-main.environment.BNOX_GRANTS != { };
+    "install (v0.10.2, gap 4): its start check reads its own seed and inbox (<thing>~<suffix>)" =
+      let t = lib.concatMapStrings (u: u.text) inst.bnox.computed.startCheckText.caller_s; in
+      lib.hasInfix "/var/lib/bnox/nats/caller~s.seed" t && lib.hasInfix "inbox=test.inbox.caller~s" t
+      && !(lib.hasInfix "caller_s.seed" t) && !(lib.hasInfix "inbox.caller_s" t);
     "install: what its units are told" =
       let e = inst.systemd.services.shop_v2-main.environment; d = inst.systemd.services.shop-main.environment; in
       e.BNOX_THING == "shop" && e.BNOX_INSTALL == "shop_v2" && e.BNOX_SUFFIX == "v2" && e.BNOX_ORGS == builtins.toJSON [ "speirs" ]
