@@ -1,16 +1,16 @@
 {
-  "generated_at": "2026-12-18T23:29:12Z",
-  "notes_total": 187,
+  "generated_at": "2026-12-19T00:47:27Z",
+  "notes_total": 188,
   "by_type": {
-    "index": 1, "project": 1, "finding-corpus": 7, "finding-how": 2, "decision-corpus": 109, "question-corpus": 4, "job": 23, "concept": 1, "alternative-how": 3, "spec": 2, "decision-how": 12, "session": 18, "guide": 1, "todo": 3
+    "index": 1, "project": 1, "finding-corpus": 7, "finding-how": 2, "decision-corpus": 110, "question-corpus": 4, "job": 23, "concept": 1, "alternative-how": 3, "spec": 2, "decision-how": 12, "session": 18, "guide": 1, "todo": 3
   },
   "by_tag": {
-    "versioning": 2, "env": 1, "egress": 2, "github": 3, "routing": 3, "validation": 1, "backup": 13, "sebig": 13, "things": 5, "sudo": 1, "validate": 4, "versions": 2, "agents": 2, "host-repos": 1, "hermes": 1, "bghub-orders": 3, "identity": 2, "projects": 4, "checks": 3, "templates": 2, "traffic": 2, "install": 1, "secrets": 3, "firewall": 1, "naming": 1, "ports": 2, "images": 2, "networking": 1, "deployment": 84, "containers": 2, "migration": 3, "keys": 1, "nats": 62, "session": 1, "architecture": 1, "parts": 2, "release": 1, "storage": 9, "repos": 2, "process": 24, "scope": 1, "broker": 34, "inbound": 1, "platform": 2, "nixpkgs": 1, "host-install": 1, "testing": 1
+    "versioning": 2, "env": 1, "egress": 2, "github": 3, "routing": 4, "validation": 1, "backup": 13, "sebig": 13, "things": 5, "sudo": 1, "validate": 4, "versions": 2, "agents": 2, "host-repos": 1, "hermes": 1, "bghub-orders": 3, "identity": 2, "projects": 4, "checks": 3, "templates": 2, "traffic": 2, "install": 1, "secrets": 3, "firewall": 1, "naming": 1, "ports": 2, "images": 2, "networking": 1, "deployment": 84, "containers": 2, "migration": 3, "keys": 1, "nats": 62, "session": 1, "architecture": 1, "parts": 2, "release": 1, "storage": 9, "repos": 2, "process": 24, "scope": 1, "broker": 35, "inbound": 1, "platform": 2, "nixpkgs": 1, "host-install": 1, "testing": 1
   },
-  "by_field": {"authority": {"judgement-by-agent": 6, "ruled-by-person": 115}, "status": {"draft": 1, "approved": 1, "resolved": 7, "open": 5, "active": 2, "completed": 17, "done": 22, "in-progress": 1}, "priority": {"medium": 7, "low": 3, "high": 16}, "severity": {"low": 3, "high": 2, "medium": 4}, "category": {"concern": 7, "pattern": 2}},
+  "by_field": {"authority": {"judgement-by-agent": 6, "ruled-by-person": 116}, "status": {"draft": 1, "approved": 1, "resolved": 7, "open": 5, "active": 2, "completed": 17, "done": 22, "in-progress": 1}, "priority": {"medium": 7, "low": 3, "high": 16}, "severity": {"low": 3, "high": 2, "medium": 4}, "category": {"concern": 7, "pattern": 2}},
   "links": {
-    "total": 1194,
-    "checkable": 1193,
+    "total": 1201,
+    "checkable": 1200,
     "dangling": 0
   }
 }
