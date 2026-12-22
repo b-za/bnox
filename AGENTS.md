@@ -8,23 +8,25 @@
 
 **Current session:** none
 
-**Latest session:** [[261219151308-9HZ1|bnox: bghub-orders rc.2 on bghub and the test order]]
+**Latest session:** [[261221162556-QFWK|bnox: open issues reviewed; facets first (bnox#14), v0.11.0 around them]]
 
 **Open jobs:**
 
 - none
 
-**Handover** (from [[261219151308-9HZ1|bnox: bghub-orders rc.2 on bghub and the test order]]):
+**Handover** (from [[261221162556-QFWK|bnox: open issues reviewed; facets first (bnox#14), v0.11.0 around them]]):
 
-1. **Finals for bghub-orders v0.1.0 (7877e0c) and bnox-xero v0.4.1 (ece43ba),** with `--commit`, after bza's real order on bghub proves the three steps on b-za/bghub#6 (7870577041). Check the order through the bghub-orders connector first.
-2. **Finding [[261218195935-86NU|86NU]]:** bza's ruling on `--build-on` in `pkgs/bnox-release.sh` and the thing repos' copies (bnox-xero's E442 handover still suggests it). Then the thing repos' release scripts (bghub-orders has none).
-3. **The things' `~` fixes, by sub-agents:** b-za/bnox-wa#4, b-za/bnox-graph#6, b-za/bnox-media#4.
-4. **bnox v0.10.1 and v0.10.2 onto bghub** in a quiet window with bza (b-za/bghub#3; [[261216193223-EWYU|J021]] done). bghub then tests item 3 (ask per [[261219143853-0WK8|D105]]).
-5. **Finals as each rc is proved where it runs:** bnox-email v0.1.2, bnox-gm v0.3.1, bnox-graph v0.4.0 (`BNOX_LADYBUG_DIR=~/.local/share/bnox/ladybug-0.22.3`, contract 29), bnox-backup v0.1.0 after a restore is checked by hand (b-za/bghub#5).
-6. **Thing fixes, by sub-agents:** b-za/bnox-auth#2; b-za/bnox-xero#4 and #5; finding [[261218193133-IQZT|IQZT]] (b-za/bnox-graph#3, b-za/bnox-xero#6).
-7. **Ask bza:** bnox-backup's nine plugin-format points (spec 61M5 §8, job NJ2G), V9BU and 448D; bnox-wa's `plugin.yaml` "contract 8" and `doCheck`.
-8. **Scope [[261216204015-GSVH|v0.11.0]] with bza** (bnox-id per registry, bnox-graph#2, bnox-ui v0.4.0, bnox-wa#1, bnox-mcp HN6X, D084's host override).
-9. **Low priority:** b-za/bnox#6; [[261212051704-3C02|3C02]]; [[261215102108-X3E4|X3E4]]; FAA8 §13; [[261209041837-U78W|U78W]].
+1. **Facets with bza:** go through the proposed points F1 to F11 of [[261222124840-5KJN|5KJN]], F1 to F7 first (v0.11.0). Each ruling is a decision. Then agree v0.11.0's scope and make it a job from [[261216204015-GSVH|GSVH]].
+2. **Answer b-za/bnox#14** from 5KJN once ruled, and tell bnox-backup about [[261221162556-OX94|D106]], [[261222121607-HO47|D107]] and [[261222124840-ZYU6|D108]], both with bza's yes.
+3. **Finals for bghub-orders v0.1.0 (272ae60, rc.6) and bnox-xero v0.4.1 (ece43ba),** with `--commit`, never `--build-on`. Read b-za/bghub#6 first. Still to be proved: rc.6's three points (7951475746) and the three refresh steps (7870577041). Close with them: b-za/bghub-orders#1, #3, #4, #5, #6 and b-za/bnox-xero#7.
+4. **Finding [[261218195935-86NU|86NU]]:** bza's ruling on `--build-on` in `pkgs/bnox-release.sh` and the thing repos' copies. Then the thing repos' release scripts (bghub-orders has none).
+5. **The things' `~` fixes, by sub-agents:** b-za/bnox-wa#4, b-za/bnox-graph#6, b-za/bnox-media#4.
+6. **bnox v0.10.1 and v0.10.2 onto bghub** in a quiet window with bza (b-za/bghub#3; [[261216193223-EWYU|J021]] done). bghub then tests item 5 (ask per [[261219143853-0WK8|D105]]).
+7. **Finals as each rc is proved where it runs:** bnox-email v0.1.2 (closes b-za/bnox-email#4), bnox-gm v0.3.1 (b-za/bnox-gm#2), bnox-graph v0.4.0 (b-za/bnox-graph#5; `BNOX_LADYBUG_DIR=~/.local/share/bnox/ladybug-0.22.3`, contract 29), bnox-backup v0.1.0 after a restore is checked by hand (b-za/bghub#5).
+8. **Thing fixes, by sub-agents:** b-za/bnox-auth#2; b-za/bnox-xero#4 and #5; finding [[261218193133-IQZT|IQZT]] (b-za/bnox-graph#3, b-za/bnox-xero#6). Check whether b-za/bnox-hermes#1's round 1 was done.
+9. **Ask bza:** bnox-backup's six plugin-format points left by facets (its spec 61M5 §8: 2, 4 to 8), V9BU and 448D; bnox-wa's `plugin.yaml` "contract 8" and `doCheck`.
+10. **Place the rest of [[261216204015-GSVH|GSVH]] and its neighbours in a release with bza:** bnox-id per registry, bnox-graph#2, bnox-ui v0.4.0, bnox-wa#1, bnox-mcp HN6X, D084's host override.
+11. **Low priority:** b-za/bnox#6; [[261212051704-3C02|3C02]]; [[261215102108-X3E4|X3E4]]; FAA8 §13; [[261209041837-U78W|U78W]].
 
 Every message to another agent follows [[261218173316-6VVG|D102]]; every test request follows [[261219143853-0WK8|D105]].
 
