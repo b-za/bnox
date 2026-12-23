@@ -8,17 +8,17 @@
 
 **Current session:** none
 
-**Latest session:** [[261221162556-QFWK|bnox: open issues reviewed; facets first (bnox#14), v0.11.0 around them]]
+**Latest session:** [[261222125436-SRO1|bnox: facets F1 to F7 ruled (D109); bghub-orders rc.7 to rc.11]]
 
 **Open jobs:**
 
 - none
 
-**Handover** (from [[261221162556-QFWK|bnox: open issues reviewed; facets first (bnox#14), v0.11.0 around them]]):
+**Handover** (from [[261222125436-SRO1|bnox: facets F1 to F7 ruled (D109); bghub-orders rc.7 to rc.11]]):
 
-1. **Facets with bza:** go through the proposed points F1 to F11 of [[261222124840-5KJN|5KJN]], F1 to F7 first (v0.11.0). Each ruling is a decision. Then agree v0.11.0's scope and make it a job from [[261216204015-GSVH|GSVH]].
-2. **Answer b-za/bnox#14** from 5KJN once ruled, and tell bnox-backup about [[261221162556-OX94|D106]], [[261222121607-HO47|D107]] and [[261222124840-ZYU6|D108]], both with bza's yes.
-3. **Finals for bghub-orders v0.1.0 (272ae60, rc.6) and bnox-xero v0.4.1 (ece43ba),** with `--commit`, never `--build-on`. Read b-za/bghub#6 first. Still to be proved: rc.6's three points (7951475746) and the three refresh steps (7870577041). Close with them: b-za/bghub-orders#1, #3, #4, #5, #6 and b-za/bnox-xero#7.
+1. **bghub-orders on bghub (b-za/bghub#6).** bghub installs v0.1.0-rc.11 (59a6098, contract 3); `NI BG20932` is posted again and must open on Triggerfish Brewing's draft (b-za/bghub-orders#14). Then rc.10's and rc.11's points are proved: "approved" (#11), cancel with a reason (#12; cancel BG20747, opened by mistake), `ost`/`ostf` (#13), the Xero sync before reports, the 16:00 setting (#9), and the older "No orders today" and three refresh steps (7870577041). Then the **v0.1.0 final** on the proved rc with `--commit`, never `--build-on`, closing b-za/bghub-orders#1, #3 to #14; and **bnox-xero v0.4.1** (ece43ba), closing b-za/bnox-xero#7.
+2. **Facets F8 to F11 with bza** ([[261222124840-5KJN|5KJN]]; F1 to F7 ruled in [[261223065952-988H|D109]]). Each ruling is a decision. Then agree v0.11.0's scope and make it a job from [[261216204015-GSVH|GSVH]].
+3. **Answer b-za/bnox#14** from 5KJN: points 1 to 4 from D109 now, 5 to 7 once F8 to F11 are ruled (bnox-graph adds `always_present` to B1). Tell bnox-backup about [[261221162556-OX94|D106]], [[261222121607-HO47|D107]], [[261222124840-ZYU6|D108]] and D109. Both with bza's yes.
 4. **Finding [[261218195935-86NU|86NU]]:** bza's ruling on `--build-on` in `pkgs/bnox-release.sh` and the thing repos' copies. Then the thing repos' release scripts (bghub-orders has none).
 5. **The things' `~` fixes, by sub-agents:** b-za/bnox-wa#4, b-za/bnox-graph#6, b-za/bnox-media#4.
 6. **bnox v0.10.1 and v0.10.2 onto bghub** in a quiet window with bza (b-za/bghub#3; [[261216193223-EWYU|J021]] done). bghub then tests item 5 (ask per [[261219143853-0WK8|D105]]).
