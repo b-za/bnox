@@ -1,4 +1,4 @@
-# release <X.Y.Z[-rc.N]> [--commit <rev>] [--contract N] [--build-on <ssh-dest>] [--notes <text>]
+# release <X.Y.Z[-rc.N]> [--commit <rev>] [--contract N] [--notes <text>]
 #
 # Cuts a release of this repo (bnox-bg D618 point 2, D630 point 4): checks,
 # then an annotated tag vX.Y.Z on the current commit, pushed with the branch.
@@ -10,20 +10,21 @@
 #
 #   checks: a clean tree on the default branch, level with origin; sebig's
 #   spec-validate and link-check; go vet and go test in every Go module;
-#   every images.x86_64-linux.* output evaluates (and builds, with
-#   --build-on <ssh-dest>, on that x86_64 host: the Mac cannot build them).
+#   every images.x86_64-linux.* output evaluates. --build-on is refused
+#   (bnox D110, finding 86NU): bnox builds only on its own machine and asks
+#   bghub's agent for anything on a host (D090, D094).
 #   rules: tags are never moved or deleted; a fix is a new release. A release
 #   is proven on a host before its final tag: pin vX.Y.Z-rc.N on the test
 #   host first, then release vX.Y.Z on the same commit.
 set -euo pipefail
 die() { echo "release: $*" >&2; exit 1; }
-[ $# -ge 1 ] || die "usage: release <X.Y.Z[-rc.N]> [--commit <rev>] [--contract N] [--build-on <ssh-dest>] [--notes <text>]"
+[ $# -ge 1 ] || die "usage: release <X.Y.Z[-rc.N]> [--commit <rev>] [--contract N] [--notes <text>]"
 version=$1; shift
-contract="" buildOn="" notes="" commit=""
+contract="" notes="" commit=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --contract) contract=$2; shift 2;;
-    --build-on) buildOn=$2; shift 2;;
+    --build-on) die "--build-on is refused (bnox D110, finding 86NU): bnox builds only on its own machine; anything on a host is asked of bghub's agent (D090, D094)";;
     --notes) notes=$2; shift 2;;
     --commit) commit=$2; shift 2;;
     *) die "unknown flag $1";;
@@ -78,7 +79,6 @@ fi
 # 3. the code: the repo's own tools/scripts/release-test if it has one (e.g.
 # tests that need a library only the image build has), else go vet and go test
 # in every Go module
-export BNOX_RELEASE_BUILD_ON="$buildOn"
 if [ -x tools/scripts/release-test ]; then
   echo "== tools/scripts/release-test"
   tools/scripts/release-test
@@ -108,12 +108,7 @@ if [ -f flake.nix ]; then
   fi
   for img in $imgs; do
     drv=$(nix eval --raw ".#images.x86_64-linux.$img.drvPath") || die "image $img does not evaluate"
-    echo "== image $img: $drv"
-    if [ -n "$buildOn" ]; then
-      nix copy --derivation --to "ssh-ng://$buildOn" "$drv"
-      # shellcheck disable=SC2029 # drv is expanded here on purpose
-      ssh "$buildOn" nix build --no-link --print-out-paths "'$drv^out'" || die "image $img does not build on $buildOn"
-    fi
+    echo "== image $img: $drv (evaluated; built by the host that installs it)"
   done
 fi
 
