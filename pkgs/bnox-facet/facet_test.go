@@ -80,6 +80,16 @@ func TestAllPass(t *testing.T) {
 	want(t, run(t, p, dir))
 }
 
+func TestOwnReferences(t *testing.T) {
+	p, dir := testPlan(t)
+	// links to its own types, with or without its section, and a request
+	// to itself, are not bnox's to check (D123), even unoffered
+	put(t, dir, "bnox_xero.facet.graph", strings.Replace(xero, `"offers"`, `"requests": { "bnox_xero": { "read": ["Nope"] } }, "mapping": [ { "links": [ { "to": "TB" }, { "to": "bnox_xero.Ledger" } ] } ], "offers"`, 1))
+	want(t, run(t, p, dir))
+	put(t, dir, "bnox_xero.facet.graph", strings.Replace(xero, `"offers"`, `"mapping": [ { "links": [ { "to": ".TB" } ] } ], "offers"`, 1))
+	want(t, run(t, p, dir), `".TB" is not <section>.<item>`)
+}
+
 func TestKeys(t *testing.T) {
 	p, _ := testPlan(t)
 	if k := p.Keys("bnox_xero", "graph"); len(k) != 1 || k[0] != "bnox_xero.facet.graph" {

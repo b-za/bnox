@@ -114,7 +114,7 @@ artifacts."facet-graph" = { path = "facets/graph.json"; };
 ```
 
 - **Paths** (`each`, `in`): dotted field names; `name[]` takes each element of a list; `<var>` takes each key of a map and binds it; `a | b` joins alternatives.
-- **`owner`**: whose facet `in` is read from. A `<var>` bound in `each` names a thing; `section-of-value` is the part of the value before its first dot (`bnox_xero.Account` → `bnox_xero`, compared as `Account`); `self` checks a value against what the thing itself declares: `in` is `streams` (its splits, as `<kind>.<split>`), `buckets` or `state` (folder names, as in its manifest) (D108, D109 F6). An owner in `always_present` is not checked.
+- **`owner`**: whose facet `in` is read from. A `<var>` bound in `each` names a thing; `section-of-value` is the part of the value before its first dot (`bnox_xero.Account` → `bnox_xero`, compared as `Account`); `self` checks a value against what the thing itself declares: `in` is `streams` (its splits, as `<kind>.<split>`), `buckets` or `state` (folder names, as in its manifest) (D108, D109 F6). An owner in `always_present` is not checked, nor is a reference within the facet's own thing: a `section-of-value` value with no section part, or an owner that is the thing itself (D123).
 - **`match`**: `exact` (the default); `item-or-type` (the value or a dotted prefix of it is in the list: `Product` covers `Product.Notes`); `type` (the value's part before its first dot is that of some item).
 - **`check: version-in-range`**: the value is a range in bnox's form with dotted versions (`">=2.3.0 <3"`; missing parts are 0), met by the owner's `version_field`.
 

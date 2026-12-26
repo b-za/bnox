@@ -169,15 +169,21 @@ func (s *Set) checkEntry(e *entry) []Problem {
 			switch r.Owner {
 			case "section-of-value":
 				parts := strings.SplitN(v, ".", 2)
-				if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-					out = append(out, own(fmt.Sprintf("rule %s: %q names no section (<section>.<item>)", r.Name, v)))
+				if len(parts) != 2 {
+					// no section part: the facet's own (bnox D123)
+					continue
+				}
+				if parts[0] == "" || parts[1] == "" {
+					out = append(out, own(fmt.Sprintf("rule %s: %q is not <section>.<item>", r.Name, v)))
 					continue
 				}
 				owner, v = parts[0], parts[1]
 			default:
 				owner = h.vars[r.Owner]
 			}
-			if always[owner] {
+			// D123: a reference within the facet's own thing is the hosting
+			// thing's to check, not bnox's (D109 F5: references to other things)
+			if always[owner] || owner == e.thing {
 				continue
 			}
 			for _, o := range e.orgs {
