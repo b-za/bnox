@@ -90,6 +90,13 @@ func TestOwnReferences(t *testing.T) {
 	want(t, run(t, p, dir), `".TB" is not <section>.<item>`)
 }
 
+func TestOwnerNotAThing(t *testing.T) {
+	p, dir := testPlan(t)
+	put(t, dir, "bnox_xero.facet.graph", xero)
+	put(t, dir, "app.facet.graph", strings.Replace(app, `"bnox_xero.Account"`, `"bnox_xero_recon.Item"`, 1))
+	want(t, run(t, p, dir), `"bnox_xero_recon" is no thing on this host; a facet's owners are thing names (bnox D124)`)
+}
+
 func TestKeys(t *testing.T) {
 	p, _ := testPlan(t)
 	if k := p.Keys("bnox_xero", "graph"); len(k) != 1 || k[0] != "bnox_xero.facet.graph" {

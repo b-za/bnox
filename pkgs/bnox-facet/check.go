@@ -186,6 +186,10 @@ func (s *Set) checkEntry(e *entry) []Problem {
 			if always[owner] || owner == e.thing {
 				continue
 			}
+			if !s.isThing(owner) {
+				out = append(out, own(fmt.Sprintf("rule %s: %q is no thing on this host; a facet's owners are thing names (bnox D124)", r.Name, owner)))
+				continue
+			}
 			for _, o := range e.orgs {
 				x := s.index[e.facet][owner][o]
 				if x == nil {
@@ -230,6 +234,15 @@ func (s *Set) checkEntry(e *entry) []Problem {
 		}
 	}
 	return out
+}
+
+func (s *Set) isThing(name string) bool {
+	for _, in := range s.plan.Installs {
+		if in.Thing == name {
+			return true
+		}
+	}
+	return false
 }
 
 // Touching keeps the problems a change to the given keys is responsible
