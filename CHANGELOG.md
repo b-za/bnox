@@ -2,6 +2,11 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fixes, minor = a feature batch that may break, marked **Breaking**; from v1.0.0 strict semver, major = breaking; bnox D085). Earlier versions are the folders under `versions/`.
 
+## v0.11.0 (unreleased)
+
+- **Facets** (D106, D108, D109, D121; spec 5KJN; job J024). A thing uses another thing's facet with `facets.<name> = { manifest = "<path>"; optional = bool; }` in `.bnox/thing.nix`. A hosting thing ships the facet's description as the artifact `facet-<name>`, with its JSON Schema beside it. bnox publishes each facet file as `<thing>.facet.<name>`, or `<thing>.org.<org>.facet.<name>` for a further install. `bnox-facet` (new, Go, `santhosh-tekuri/jsonschema/v6`) checks shape, references to the thing itself, references to other things per org, and the dependents' side. Checked at a rebuild (the build, then `bnox-nats-facets` after the space units, which publishes all or none) and at a deploy (before building; published after the restart). A facet file is the one file a deploy may change without a rebuild. A facet whose hosting thing isn't on the host is refused, or skipped with a warning when optional. Manual: [things.md](./manual/things.md#facets-v0110).
+- The space units' cleanup of a thing's org keys leaves facet keys alone.
+
 ## v0.10.2 (2026-12-19)
 
 Proven on bghubtest through v0.10.2-rc.3 (bghub VO2U, b-za/bghub#3): J021's routing proof (D103) with further installs of bnox_id, bnox_media, bnox_graph and bnox_wa serving scratch: routing by org both ways, `-` to the default (D093), each install's folders, contract keys per org, and a reboot. validate 717/5/36; the failures are in the things' own code (b-za/bnox-wa#4, b-za/bnox-graph#6) and gm's disk on bghubtest. The final was tagged with `--commit` on rc.3's commit (6834998).

@@ -45,6 +45,8 @@ let
         artifacts = lib.mkDefault (manifest.artifacts or { });
         checks = lib.mkDefault (manifest.checks or null);
         manifestInputs = lib.mkDefault (manifest.manifestInputs or [ ]);
+        # v0.11.0 (D109): the facets it uses
+        facets = lib.mkDefault (manifest.facets or { });
         envDeclared = lib.mkDefault (expandThing name (manifest.env or { }));
         state = lib.mkDefault (expandThing name (manifest.state or { }));
         tmp = lib.mkDefault (manifest.tmp or null);

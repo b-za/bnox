@@ -1371,6 +1371,7 @@ in
   imports = [
     ./identity.nix
     ./space.nix
+    ./facets.nix
   ];
 
   options.bnox.nats = {

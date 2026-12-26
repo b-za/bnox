@@ -80,6 +80,11 @@ let
       };
       restartLoop = images.restartLoop name thing.compNames;
       rootfulRefs = images.rootfulRefs name thing.compNames;
+      # v0.11.0 (D109 F4, F5): its facet files, read at the deploy
+      facets = config.bnox.facets.computed.filesOf name;
+      fc = config.bnox.facets.computed;
+      B = config.bnox.nats.contractsBucket;
+      nk = "NATS_NKEY=/var/lib/bnox/nats/ops.seed ${natsCli}/bin/nats --inbox-prefix ${natsRoot}.inbox.ops";
     in
     lib.nameValuePair "${name}-build" {
       description = "bnox: build and restart the pinned thing ${name}";
@@ -146,6 +151,23 @@ let
           fi
         done
         rm -rf "$tmp"
+        ${lib.optionalString (facets != [ ]) ''
+        # v0.11.0 (D109 F4, F5): the release's facet files, checked with
+        # the published ones (and those that depend on them) before anything
+        # is built; published once the release is up
+        fdir=$(mktemp -d) fnew=$(mktemp -d)
+        for k in $(${nk} kv ls ${B} 2>/dev/null | grep -E '${fc.keyRe}' || true); do
+          ${nk} kv get ${B} "$k" --raw >"$fdir/$k" 2>/dev/null || fail "cannot read the published facet $k"
+        done
+        changed=""
+        ${lib.concatMapStringsSep "\n" (f: ''
+        ${gitIn name} show "$rev:${dirPrefix}${f.path}" >"$fnew/${f.facet}" 2>/dev/null || fail "cannot read ${f.path} at $tag (facet ${f.facet})"
+        ${lib.concatMapStringsSep "\n" (k: ''cp "$fnew/${f.facet}" "$fdir/${k}"; changed="$changed,${k}"'') f.keys}'') facets}
+        if ! ${fc.bin} check -plan ${fc.planFile} -dir "$fdir" -changed "''${changed#,}" >&2; then
+          rm -rf "$fdir" "$fnew"
+          fail "its facets are refused at $tag (bnox D109; the lines above say why)"
+        fi
+        ''}
 
         ev synced "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true
         ${buildLoop}
@@ -169,6 +191,17 @@ let
           systemctl restart "${u}" || fail "restart ${u} failed"
         '') thing.pkgUnits}
         echo "$tag $rev" > ${stateDir}/deployed/${name}
+        ${lib.optionalString (facets != [ ]) ''
+        # v0.11.0 (D109 F4): published, and kept for bnox-nats-facets, which
+        # publishes this copy at a later switch while this release stays
+        mkdir -p ${stateDir}/facets/${name}
+        fpub=0
+        ${lib.concatMapStringsSep "\n" (f: ''
+        cp "$fnew/${f.facet}" ${stateDir}/facets/${name}/${f.facet}.json && echo "$rev" > ${stateDir}/facets/${name}/${f.facet}.json.rev
+        ${lib.concatMapStringsSep "\n" (k: ''${nk} kv put ${B} ${k} <"$fnew/${f.facet}" >/dev/null || { echo "bnox: ${name}: could not publish ${k}" >&2; fpub=1; }'') f.keys}'') facets}
+        rm -rf "$fdir" "$fnew"
+        [ "$fpub" = 0 ] || fail "deployed, but a facet could not be published"
+        ''}
         ${lib.optionalString (thing.hardening.network.nats && thing.space != null) ''
           # the deployed release's tag and commit in <thing>.version (bghubtest,
           # bnox_id's code-only redeploy). Its contract number can't have

@@ -228,7 +228,8 @@ let
             ++ lib.mapAttrsToList (p: f: "put ${owner}.org.${k.o}.playbook.${p} ${f} || rc=1") k.f.playbooks
           )) orgKeys}
           keepOrg=" ${lib.concatStringsSep " " orgKeyNames} "
-          for k in $(n kv ls ${B} 2>/dev/null | grep "^${owner}\.org\." || true); do
+          # v0.11.0: facet keys are bnox-nats-facets' and a deploy's (D109)
+          for k in $(n kv ls ${B} 2>/dev/null | grep "^${owner}\.org\." | grep -Ev '${config.bnox.facets.computed.keyRe}' || true); do
             case "$keepOrg" in *" $k "*) ;; *) n kv del ${B} "$k" --force >/dev/null && echo "deleted $k";; esac
           done
         ''}

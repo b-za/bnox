@@ -75,6 +75,62 @@ ports = [ "front" "admin" ];      # .bnox/thing.nix
 
 `{port:<name>}` is the number for this host name. It may appear in `execStart` and `env` values, a separate part's `hardening.loopback` (`loopback = [ "{port:front}" "nats" ];`) and a component's `ingressPort` (`ingressPort = "{port:admin}";`). Every unit of the thing is told `BNOX_PORT_<NAME>` (`-` becomes `_`). Numbers are given from `bnox.ports.base` (19000), in order of thing and name. The host may pin one (`bnox.things.<t>.portPins.<name> = 19500;`), and the others skip pinned numbers. A port name the manifest does not list, a pin for no name, two names on one number, and a number that is an outbound proxy's are refused. Plain numbers keep working.
 
+## Facets (v0.11.0)
+
+A **facet** is a section of a thing's manifest that another thing, its **hosting thing**, defines: the graph facet is bnox_graph's, the backup facet will be bnox_backup's. bnox checks a facet and publishes it per org without knowing what it means (D106, D108, D109; spec 5KJN).
+
+**Using a facet.** In `.bnox/thing.nix`:
+
+```nix
+facets.graph  = { manifest = "graph/manifest.json"; };                    # refused where no thing hosts it
+facets.backup = { manifest = "backup.json"; optional = true; };           # skipped with a notice there (D108)
+```
+
+The file is JSON, a path in the repo outside `.bnox/`, and not one of the `manifestInputs` or an artifact's path. It is the one file a deploy may change without a rebuild: at a deploy, bnox reads it from the tagged commit, checks it, and publishes it once the release is up (D109 F4). Adding, removing or renaming a facet changes `.bnox/`, so that needs a rebuild.
+
+Keys in the contracts bucket (D109 F3): `<thing>.facet.<name>` for the default install, `<thing>.org.<org>.facet.<name>` for each org of a further install.
+
+**Hosting a facet.** The hosting thing ships two files in its release: a **description**, named by the artifact `facet-<name>`, and the JSON Schema for facet files, which the description's `file_schema` names, in the same folder:
+
+```nix
+artifacts."facet-graph" = { path = "facets/graph.json"; };
+```
+
+```json
+{
+  "facet": "graph",
+  "description_version": 1,
+  "entry": { "manifest": { "type": "path", "required": true } },
+  "file_schema": "graph-manifest.schema.json",
+  "version_field": "version",
+  "always_present": ["bnox_graph", "bnox_graph_core"],
+  "references": [
+    { "name": "request-names-an-offer", "each": "requests.<owner>.read[]", "owner": "<owner>", "in": "offers.read[]", "match": "item-or-type" },
+    { "name": "dependency-met", "each": "depends_on.<section>", "owner": "<section>", "check": "version-in-range" },
+    { "name": "link-targets-an-offer", "each": "mapping[].links[].to", "owner": "section-of-value", "in": "offers.read[]", "match": "type" },
+    { "name": "reads-own-stream", "each": "streams[]", "owner": "self", "in": "streams" }
+  ]
+}
+```
+
+- **Paths** (`each`, `in`): dotted field names; `name[]` takes each element of a list; `<var>` takes each key of a map and binds it; `a | b` joins alternatives.
+- **`owner`**: whose facet `in` is read from. A `<var>` bound in `each` names a thing; `section-of-value` is the part of the value before its first dot (`bnox_xero.Account` → `bnox_xero`, compared as `Account`); `self` checks a value against what the thing itself declares: `in` is `streams` (its splits, as `<kind>.<split>`), `buckets` or `state` (folder names, as in its manifest) (D108, D109 F6). An owner in `always_present` is not checked.
+- **`match`**: `exact` (the default); `item-or-type` (the value or a dotted prefix of it is in the list: `Product` covers `Product.Notes`); `type` (the value's part before its first dot is that of some item).
+- **`check: version-in-range`**: the value is a range in bnox's form with dotted versions (`">=2.3.0 <3"`; missing parts are 0), met by the owner's `version_field`.
+
+A description of a version bnox does not know, or with an unknown field, is refused. A change to the description or schema changes a path artifact, so the hosting thing needs a rebuild for it.
+
+**The checks** (D109 F5), by `bnox-facet`:
+
+1. **Shape:** the file against the hosting thing's JSON Schema (`santhosh-tekuri/jsonschema`, drafts 4 to 2020-12).
+2. **Self references** (rules with owner `self`).
+3. **References per org:** for each org the install serves, the owner's facet for that org must exist and allow the value.
+4. **Dependents:** a deploy that would break another thing's facet is refused.
+
+At a rebuild, the build runs checks 1 and 2 for every facet file (a failure fails the build), and `bnox-nats-facets`, after the owners' setup units, runs all four over every facet together and then publishes them all, or none if any fails. It also deletes facet keys no longer shipped. At a deploy, the thing's build unit runs all four on the new files against what is published, before it builds anything, and refuses the deploy if any fails. A facet deployed after the last rebuild is kept in `/var/lib/bnox/pins/facets/<install>/`, and `bnox-nats-facets` publishes that copy at later switches while the release stays deployed.
+
+Refused at evaluation: a facet whose hosting thing is not on the host (unless `optional`), a facet file under `.bnox/` or missing from the pinned commit, a description or schema missing, and two things hosting one facet.
+
 ## Component files
 
 ```nix

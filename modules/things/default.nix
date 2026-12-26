@@ -342,6 +342,19 @@ let
           });
           default = { };
         };
+        # v0.11.0 (D109 F1, F2; D108): the facets the thing uses, each a JSON
+        # file another thing (its hosting thing) defines; published per org
+        # at a deploy (modules/nats/facets.nix)
+        facets = lib.mkOption {
+          type = lib.types.attrsOf (lib.types.submodule {
+            options = {
+              manifest = lib.mkOption { type = lib.types.str; description = "The facet file: a path in the pinned commit, relative to the .bnox folder's parent, outside .bnox/."; };
+              optional = lib.mkOption { type = lib.types.bool; default = false; description = "Skipped with a notice where the hosting thing isn't on the host; else refused (D108)."; };
+            };
+          });
+          default = { };
+          description = "From .bnox: facets.<name> = { manifest; optional; } (bnox D109).";
+        };
         # v0.6.0 (D046): files outside .bnox/ the manifest reads, so a deploy
         # without a rebuild can refuse when they change
         manifestInputs = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; };

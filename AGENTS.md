@@ -6,13 +6,13 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** none
+**Current session:** [[261226155019-0ZPT|bnox: J024, v0.11.0 facets]]
 
-**Latest session:** [[261224154822-MJHN|bnox: sub-agent fixes, bnox#14 answer, v0.10.x onto bghub]]
+**Latest session:** [[261226155019-0ZPT|bnox: J024, v0.11.0 facets]]
 
 **Open jobs:**
 
-- [[261224161314-TY4W|J024]] — `open`
+- [[261224161314-TY4W|J024]] — `in-progress`
 
 **Handover** (from [[261224154822-MJHN|bnox: sub-agent fixes, bnox#14 answer, v0.10.x onto bghub]]):
 

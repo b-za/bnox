@@ -15,9 +15,11 @@ nix run github:b-za/bnox#bnox-deploy -- me@myhost hosts/myhost/pins.json
 `bnox-deploy` pushes each pinned tag to `/srv/<name>` and the host repo's commit to `/srv/bnox-host.git` over SSH (no sudo: the user is in `bnox.pins.deployers`), then asks the host to deploy. Since v0.8.2 (D067) it also copies each pinned commit's locked flake inputs into the host's store (`nix flake archive --to ssh-ng://<dest>`), so a thing may have private inputs (e.g. `git+ssh`) and the host still never fetches. The deployer's machine needs `nix` and read access to those inputs; flake sources are content-addressed, so the deployer need not be a trusted Nix user. For each thing whose release changed, the host runs `<name>-build`:
 
 1. checks the commit and refuses ("rebuild the host first") if it differs from the one the host was built with in `.bnox/`, in any `path` artifact, or in any file the manifest declares it reads (`manifestInputs`, D046);
+1b. checks the release's facet files with the published ones, and refuses if one fails or would break a thing that depends on it (v0.11.0, D109; [things.md](./things.md#facets-v0110));
 2. builds each container image (`images.<system>.<component>`) and each package artifact (`packages.<system>.<output>`, and the checks package) from the commit's git objects;
 3. links them: images at `/var/lib/bnox/images/<thing>/<component>.current`, packages at `/var/lib/bnox/packages/<thing>/<artifact>.current` (`{package}` in `execStart` points there, D038); a rootful image's tar set is kept beside them, `/var/lib/bnox/images/<thing>/<commit>.tar`. The build runs as root with its own cache, `/var/cache/bnox/build/<thing>`, and never writes in the thing's home (v0.6.4);
 4. restarts the thing's units (a thing kept `stopped` is not started), records the release in `/var/lib/bnox/pins/deployed/<name>`;
+4b. publishes its facet files (`<thing>.facet.<name>`, or `<thing>.org.<org>.facet.<name>` for a further install);
 5. publishes `event.bnox-deploy-<thing>.-.host.deploy.<thing>.<step>` (synced, built, deployed, failed).
 
 The host never fetches from GitHub. The result is printed back and kept in `/var/lib/bnox/pins/status/<commit>`.

@@ -1,0 +1,43 @@
+{
+  "facet": "graph",
+  "description_version": 1,
+  "entry": { "manifest": { "type": "path", "required": true } },
+  "file_schema": "graph-manifest.schema.json",
+  "version_field": "version",
+  "always_present": ["bnox_graph", "bnox_graph_core"],
+  "references": [
+    {
+      "name": "request-names-an-offer",
+      "each":  "requests.<owner>.read[] | requests.<owner>.write[]",
+      "owner": "<owner>",
+      "in":    "offers.read[] | offers.write[]",
+      "match": "item-or-type"
+    },
+    {
+      "name": "record-request-names-a-record-offer",
+      "each":  "requests.<owner>.records[]",
+      "owner": "<owner>",
+      "in":    "offers.records[]",
+      "match": "exact"
+    },
+    {
+      "name": "dependency-met",
+      "each":  "depends_on.<section>",
+      "owner": "<section>",
+      "check": "version-in-range"
+    },
+    {
+      "name": "link-targets-an-offer",
+      "each":  "mapping[].links[].to",
+      "owner": "section-of-value",
+      "in":    "offers.read[]",
+      "match": "type"
+    },
+    {
+      "name": "reads-own-stream",
+      "each":  "streams[]",
+      "owner": "self",
+      "in":    "streams"
+    }
+  ]
+}

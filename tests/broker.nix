@@ -115,6 +115,35 @@ let
   hostReader = (host {
     bnox.nats.backup = lib.mkForce { reader = "host"; owners = [ "shop" ]; streams = [ ]; buckets = [ ]; };
   }).config;
+  # v0.11.0 (D109, D108): facets. graphhost hosts the graph facet;
+  # facetuser uses it, and an optional backup facet no thing hosts
+  facetThings = {
+    bnox.things.graphhost = { enable = true; fixture = true; source = "${fx}/graphhost"; components.main = { }; };
+    bnox.things.facetuser = { enable = true; fixture = true; source = "${fx}/facetuser"; components.main = { }; };
+  };
+  fac = (host facetThings).config;
+  facInst = (host (lib.recursiveUpdate facetThings {
+    bnox.things.facetuser_s = { enable = true; fixture = true; source = "${fx}/facetuser"; components.main = { }; installOf = "facetuser"; suffix = "s"; orgs = [ "speirs" ]; };
+  })).config;
+  facNoHost = (host {
+    bnox.things.facetuser = { enable = true; fixture = true; source = "${fx}/facetuser"; components.main = { }; };
+  }).config;
+  facBad = (host (lib.recursiveUpdate facetThings {
+    bnox.things.facetuser.facets = lib.mkForce {
+      graph = { manifest = ".bnox/thing.nix"; };
+      backup = { manifest = "graph/manifest.json"; };
+      third = { manifest = "nope.json"; optional = true; };
+    };
+    bnox.things.graphhost.artifacts = lib.mkForce { "facet-graph" = { path = "facets/graph.json"; }; "facet-third" = { path = "facets/missing.json"; }; };
+  })).config;
+  facPlan = fac.bnox.facets.computed.plan;
+  # pinned (a fake pin, as pinnedChe): its deploy reads, checks and publishes
+  facPinned = (host (lib.recursiveUpdate facetThings {
+    bnox.pins.file = "${fx}/pins-facet.json";
+    bnox.pins.repoPath = "hosts/test/pins.json";
+    bnox.things.facetuser.fixture = lib.mkForce false;
+  })).config;
+
   bad = (host {
     bnox.things.rogue = { enable = true; fixture = true; source = "${fx}/rogue"; components.main = { }; };
     bnox.nats.actors.shop = { }; # a host service with a thing's name
@@ -239,6 +268,45 @@ let
   svc = good.systemd.services."agentbox-sandbox-kiem".serviceConfig;
 
   expectations = {
+    # v0.11.0 (D109, D108): facets
+    "facets: a used, hosted facet passes evaluation and is in the plan" =
+      !(anyErr fac "D109") && !(anyErr fac "D108")
+      && facPlan.facets.graph.host == "graphhost"
+      && lib.hasSuffix "/facets/graph-manifest.schema.json" facPlan.facets.graph.schema
+      && facPlan.installs.facetuser == {
+        thing = "facetuser"; default = true; orgs = [ "-" ]; facets = [ "graph" ];
+        self = { streams = [ "event.main" ]; buckets = [ ]; state = [ ]; };
+      }
+      && map (f: f.keys) fac.bnox.facets.computed.files == [ [ "facetuser.facet.graph" ] ];
+    "facets: an optional facet no thing hosts is skipped with a notice (D108)" =
+      lib.any (w: lib.hasInfix "facetuser's optional facet backup is skipped" w) fac.warnings
+      && !(facPlan.installs.facetuser.facets != [ "graph" ]);
+    "facets: bnox-nats-facets checks and publishes after the space units" =
+      let u = fac.systemd.services.bnox-nats-facets; in
+      lib.hasInfix "bnox-facet check -plan" u.script
+      && lib.hasInfix "cp \"$f\" \"$d/facetuser.facet.graph\"" u.script
+      && builtins.elem "bnox-nats-space-facetuser.service" u.after
+      && builtins.elem "bnox-nats-space-host.service" u.requires;
+    "facets: a further install's keys are per org (D109 F3)" =
+      lib.sort (a: b: a < b) (lib.concatMap (f: f.keys) facInst.bnox.facets.computed.files) == [ "facetuser.facet.graph" "facetuser.org.speirs.facet.graph" ]
+      && facInst.bnox.facets.computed.plan.installs.facetuser_s.orgs == [ "speirs" ]
+      && facInst.bnox.facets.computed.plan.installs.facetuser_s.thing == "facetuser";
+    "facets: a deploy checks the release's facet files before building, then publishes them (D109 F4, F5)" =
+      let sc = facPinned.systemd.services.facetuser-build.script; in
+      lib.hasInfix "show \"$rev:graph/manifest.json\" >\"$fnew/graph\"" sc
+      && lib.hasInfix "check -plan" sc && lib.hasInfix "-changed \"\${changed#,}\"" sc
+      && lib.hasInfix "kv put test-contracts facetuser.facet.graph <\"$fnew/graph\"" sc
+      && lib.hasInfix "/var/lib/bnox/pins/facets/facetuser/graph.json.rev" sc
+      && lib.hasInfix "facets are refused" sc;
+    "facets: the space unit's org cleanup leaves facet keys alone" =
+      lib.hasInfix "grep -Ev" fac.systemd.services.bnox-nats-space-facetuser.script;
+    "facets: no hosting thing: optional skipped, the rest refused (D108)" =
+      anyErr facNoHost "facetuser uses facet graph, but no thing on this host hosts it"
+      && !(anyErr facNoHost "uses facet backup");
+    "facets: refused: under .bnox/, not hosted, a description not in the commit" =
+      anyErr facBad "facetuser's facet graph: .bnox/thing.nix is under .bnox/"
+      && anyErr facBad "facetuser uses facet backup, but no thing on this host hosts it"
+      && anyErr facBad "facet third graphhost's artifact facet-third (facets/missing.json) is not in its pinned commit";
     "good host: no bnox errors" = bnoxErrors good == [ ];
     "grant fills actor and org (che, two orgs)" =
       has ids.che.publish "test.command.che.bg.shop.main.buy" && has ids.che.publish "test.command.che.speirs.shop.main.buy";

@@ -1,0 +1,8 @@
+{
+  "graph_manifest": 1,
+  "section": "facetuser",
+  "version": "1.0.0",
+  "streams": ["event.main"],
+  "depends_on": { "bnox_graph_core": ">=1" },
+  "offers": { "read": ["Item"] }
+}
