@@ -6,7 +6,7 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** [[261226155019-0ZPT|bnox: J024, v0.11.0 facets]]
+**Current session:** none
 
 **Latest session:** [[261226155019-0ZPT|bnox: J024, v0.11.0 facets]]
 
@@ -14,18 +14,19 @@
 
 - none
 
-**Handover** (from [[261224154822-MJHN|bnox: sub-agent fixes, bnox#14 answer, v0.10.x onto bghub]]):
+**Handover** (from [[261226155019-0ZPT|bnox: J024, v0.11.0 facets]]):
 
-Order agreed by bza (2026-12-26).
+Order agreed by bza (2026-12-27: "Close and then continue with those in next session").
 
-1. **Build [[261224161314-TY4W|J024]], bnox v0.11.0 (facets):** the scope in the job ([[261224161231-RC35|D112]]; [[261222124840-5KJN|5KJN]] F1 to F7, [[261223065952-988H|D109]], [[261222124840-ZYU6|D108]]). Choose the Go JSON Schema library. bnox builds on its own machine; anything on bghub goes through a bghub sub-agent (no bghub session runs), and switches on bghub need bza's go each time.
-2. **Facets F8 to F11 with bza** ([[261222124840-5KJN|5KJN]]): each ruling a decision. Then answer b-za/bnox#14's points 5 to 7.
-3. **bghub-orders' open proofs on bghub** whenever orders allow ([[261226065323-D2AF|D119]]): "approved" (#11), `ostf`, "No orders today", the three refresh steps (bghub 7870577041). Then bghub-orders v0.1.0 final with `--commit`, closing b-za/bghub-orders#1, #3 to #14. bnox-xero's pair is v0.4.2 (already final).
-4. **Finals from the old handover, as each rc is proved where it runs:** bnox-email v0.1.2 (b-za/bnox-email#4), bnox-gm v0.3.1 (b-za/bnox-gm#2), bnox-backup v0.1.0 after a restore is checked by hand (b-za/bghub#5).
-5. **Round 2 planning:** finding [[261225054443-S32Z|S32Z]] (bnox's shares for further installs, for [[261225054247-92A9|D114]]); [[261226070530-G1UH|D120]]'s three suffixed-caller steps; bnox-wa's own status checks ([[261224161231-XDZH|D113]] point 2); [[261224161231-PMQ2|D111]] point 4 (bnox-wa plugin.yaml, `doCheck`); round 2 of b-za/bnox-hermes#1; bnox-id per registry, bnox-graph#2, bnox-wa#1 (D112).
-6. **With bza and bghub:** bghub's finding DYOK (a switch's trial run hides restarts of units that `Requires=` a space unit); `bnox_graph-bg-event-main` over its soft cap (10.5× on 2026-12-26, falling).
-7. **Todo [[261225054247-SQYL|SQYL]]:** a download link in place of bnox-media's inline bytes.
-8. **Low priority:** b-za/bnox#6; [[261212051704-3C02|3C02]]; [[261215102108-X3E4|X3E4]]; FAA8 §13; [[261209041837-U78W|U78W]].
+1. **Facets F8 to F11 with bza** ([[261222124840-5KJN|5KJN]]: the register's answers, moving grants, live permissions, the register's name and repo), each ruling a decision. Then answer b-za/bnox#14's points 5 to 7.
+2. **bnox-graph's `TestStall` flake:** an issue on b-za/bnox-graph, content agreed with bza first. LadybugDB's buffer pool fills in the test (1 of 5 runs, session 0ZPT). Also for bnox-graph, with bza: 4G7I point 2 is wrong (bnox_xero keeps no raw Trial Balance); should the engine refuse a manifest whose section isn't its thing's name (D124, bnox-graph THNM point 4); confirm HOCP's schema calls.
+3. **Small bnox fixes, for a v0.11.1:** [[261227162828-DPA4|DPA4]] (the facet refusal's reason in the deploy output), [[261226160930-LQ3I|LQ3I]] (a further install's version key); a `bnox-validate` check of published facets, if wanted.
+4. **bghub-orders' open proofs on bghub** whenever orders allow ([[261226065323-D2AF|D119]]): "approved" (#11), `ostf`, "No orders today", the three refresh steps (bghub 7870577041). Then bghub-orders v0.1.0 final with `--commit`, closing b-za/bghub-orders#1, #3 to #14.
+5. **Finals from the old handover, as each rc is proved where it runs:** bnox-email v0.1.2 (b-za/bnox-email#4), bnox-gm v0.3.1 (b-za/bnox-gm#2), bnox-backup v0.1.0 after a restore is checked by hand (b-za/bghub#5).
+6. **Round 2 planning:** finding [[261225054443-S32Z|S32Z]] (bnox's shares for further installs, for [[261225054247-92A9|D114]]); [[261226070530-G1UH|D120]]'s three suffixed-caller steps; bnox-wa's own status checks ([[261224161231-XDZH|D113]] point 2); [[261224161231-PMQ2|D111]] point 4; round 2 of b-za/bnox-hermes#1; bnox-id per registry, bnox-graph#2, bnox-wa#1 (D112).
+7. **With bza and bghub:** bghub's findings DYOK (a switch's trial run hides restarts) and QWNT (an old malformed narHash); `bnox_graph-bg-event-main` over its soft cap; the two dropped ssh sessions of 2026-12-27.
+8. **The Trial Balance facet** (bnox-xero, after beertrader-bnox DIK9's records exist, a contract change; needs decimals in bnox-graph, XALU). **Todo [[261225054247-SQYL|SQYL]]:** a download link in place of bnox-media's inline bytes.
+9. **Low priority:** b-za/bnox#6; [[261212051704-3C02|3C02]]; [[261215102108-X3E4|X3E4]]; FAA8 §13; [[261209041837-U78W|U78W]].
 
 Every message to another agent follows [[261218173316-6VVG|D102]]; every test request follows [[261219143853-0WK8|D105]]; every sub-agent's records go in its repo ([[261226053055-BWA7|D118]], rule 15). Ask bza one question at a time.
 
