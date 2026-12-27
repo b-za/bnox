@@ -2,7 +2,9 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fixes, minor = a feature batch that may break, marked **Breaking**; from v1.0.0 strict semver, major = breaking; bnox D085). Earlier versions are the folders under `versions/`.
 
-## v0.11.0 (unreleased)
+## v0.11.0 (2026-12-27)
+
+Proven on bghub through v0.11.0-rc.2, with bnox-graph v0.4.1-rc.1 (hosting the graph facet) and bnox-xero v0.4.3-rc.1 and rc.2 (using it), b-za/bghub#7 (bghub 9N1K). The switch restarted only the three things whose space units changed. `bnox-nats-facets` published bnox_xero's facet. A facet-only release deployed without a rebuild; a refused facet stopped its deploy before building. A later run of `bnox-nats-facets` published the deployed copy. validate 1211/1/21, unchanged. The final was tagged with `--commit` on rc.2's commit (1a44e75).
 
 - **Facets** (D106, D108, D109, D121; spec 5KJN; job J024). A thing uses another thing's facet with `facets.<name> = { manifest = "<path>"; optional = bool; }` in `.bnox/thing.nix`. A hosting thing ships the facet's description as the artifact `facet-<name>`, with its JSON Schema beside it. bnox publishes each facet file as `<thing>.facet.<name>`, or `<thing>.org.<org>.facet.<name>` for a further install. `bnox-facet` (new, Go, `santhosh-tekuri/jsonschema/v6`) checks shape, references to the thing itself, references to other things per org, and the dependents' side. Checked at a rebuild (the build, then `bnox-nats-facets` after the space units, which publishes all or none) and at a deploy (before building; published after the restart). A facet file is the one file a deploy may change without a rebuild. A facet whose hosting thing isn't on the host is refused, or skipped with a warning when optional. Manual: [things.md](./manual/things.md#facets-v0110).
 - The space units' cleanup of a thing's org keys leaves facet keys alone, only for a thing that uses a facet. Every other thing's space unit keeps its script, so the switch to v0.11.0 restarts no unit that requires it (rc.2; on rc.1, bghub's dry run showed every container and two gateways restarting, b-za/bghub#7).

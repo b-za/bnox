@@ -12,7 +12,7 @@
 
 **Open jobs:**
 
-- [[261224161314-TY4W|J024]] — `in-progress`
+- none
 
 **Handover** (from [[261224154822-MJHN|bnox: sub-agent fixes, bnox#14 answer, v0.10.x onto bghub]]):
 
