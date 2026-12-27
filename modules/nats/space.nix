@@ -89,6 +89,10 @@ let
   consumerConfig = import ./consumer-config.nix { inherit lib pkgs; };
 
   things = lib.filterAttrs (n: _: n != "host") c.owners;
+  # v0.11.0-rc.2 (bghub#7): only a thing that uses a facet has facet keys
+  # under <thing>.org.; every other space unit's script stays as it was, so
+  # a switch to v0.11.0 restarts no unit that requires it
+  facetOwner = o: lib.any (i: i.thing == o) (builtins.attrValues config.bnox.facets.computed.plan.installs);
   thingOf = n: config.bnox.things.${n};
 
   # a thing's contract keys (D038), from its pinned commit (its source)
@@ -228,8 +232,11 @@ let
             ++ lib.mapAttrsToList (p: f: "put ${owner}.org.${k.o}.playbook.${p} ${f} || rc=1") k.f.playbooks
           )) orgKeys}
           keepOrg=" ${lib.concatStringsSep " " orgKeyNames} "
+          ${if facetOwner owner then ''
           # v0.11.0: facet keys are bnox-nats-facets' and a deploy's (D109)
-          for k in $(n kv ls ${B} 2>/dev/null | grep "^${owner}\.org\." | grep -Ev '${config.bnox.facets.computed.keyRe}' || true); do
+          for k in $(n kv ls ${B} 2>/dev/null | grep "^${owner}\.org\." | grep -Ev '${config.bnox.facets.computed.keyRe}' || true); do''
+          else ''
+          for k in $(n kv ls ${B} 2>/dev/null | grep "^${owner}\.org\." || true); do''}
             case "$keepOrg" in *" $k "*) ;; *) n kv del ${B} "$k" --force >/dev/null && echo "deleted $k";; esac
           done
         ''}

@@ -5,7 +5,7 @@ Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fix
 ## v0.11.0 (unreleased)
 
 - **Facets** (D106, D108, D109, D121; spec 5KJN; job J024). A thing uses another thing's facet with `facets.<name> = { manifest = "<path>"; optional = bool; }` in `.bnox/thing.nix`. A hosting thing ships the facet's description as the artifact `facet-<name>`, with its JSON Schema beside it. bnox publishes each facet file as `<thing>.facet.<name>`, or `<thing>.org.<org>.facet.<name>` for a further install. `bnox-facet` (new, Go, `santhosh-tekuri/jsonschema/v6`) checks shape, references to the thing itself, references to other things per org, and the dependents' side. Checked at a rebuild (the build, then `bnox-nats-facets` after the space units, which publishes all or none) and at a deploy (before building; published after the restart). A facet file is the one file a deploy may change without a rebuild. A facet whose hosting thing isn't on the host is refused, or skipped with a warning when optional. Manual: [things.md](./manual/things.md#facets-v0110).
-- The space units' cleanup of a thing's org keys leaves facet keys alone.
+- The space units' cleanup of a thing's org keys leaves facet keys alone, only for a thing that uses a facet. Every other thing's space unit keeps its script, so the switch to v0.11.0 restarts no unit that requires it (rc.2; on rc.1, bghub's dry run showed every container and two gateways restarting, b-za/bghub#7).
 
 ## v0.10.2 (2026-12-19)
 

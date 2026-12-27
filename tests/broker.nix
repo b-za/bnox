@@ -299,7 +299,11 @@ let
       && lib.hasInfix "/var/lib/bnox/pins/facets/facetuser/graph.json.rev" sc
       && lib.hasInfix "facets are refused" sc;
     "facets: the space unit's org cleanup leaves facet keys alone" =
-      lib.hasInfix "grep -Ev" fac.systemd.services.bnox-nats-space-facetuser.script;
+      lib.hasInfix "grep -Ev" fac.systemd.services.bnox-nats-space-facetuser.script
+      # rc.2 (bghub#7): a thing without a facet keeps its script, so a
+      # switch restarts nothing that requires its space unit
+      && !(lib.hasInfix "grep -Ev" fac.systemd.services.bnox-nats-space-shop.script)
+      && !(lib.hasInfix "facet" good.systemd.services.bnox-nats-space-shop.script);
     "facets: no hosting thing: optional skipped, the rest refused (D108)" =
       anyErr facNoHost "facetuser uses facet graph, but no thing on this host hosts it"
       && !(anyErr facNoHost "uses facet backup");
