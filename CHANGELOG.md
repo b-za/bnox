@@ -2,9 +2,9 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fixes, minor = a feature batch that may break, marked **Breaking**; from v1.0.0 strict semver, major = breaking; bnox D085). Earlier versions are the folders under `versions/`.
 
-## v0.11.2 (unreleased)
+## v0.11.2 (2026-12-28)
 
-Job J026, from bghub's findings DYOK, MC5O, QWNT and bnox's CHHA.
+Job J026, from bghub's findings DYOK, MC5O, QWNT and bnox's CHHA. Proven on bghub through v0.11.2-rc.1, b-za/bghub#9 (bghub GQ2A). The switch restarted every container and gateway once, as expected; validate 1214/1/21. A space unit's re-run kept its thing running. A refused deploy and the deploy back left the host `running`. All pins passed the hash form. A space unit that isn't active refusing its thing's start was proved in a NixOS VM, not on bghub. One deploy try failed on a connection reset from the host's end, which keep-alives can't prevent. The final was tagged with `--commit` on rc.1's commit (61c3c43).
 
 - **A re-run of a thing's space unit no longer restarts its containers and gateways** (D145; bghub DYOK, MC5O). A NATS thing's units now want and follow `bnox-nats-space-<thing>` instead of requiring it, and check before starting that it is active (a unit whose setup unit failed still refuses to start, saying so). A switch that changes a thing's contract, playbooks or stream settings, or catches up after a code-only deploy, restarts none of its units, so a dry run's list is the truth. Tested on real systemd in a NixOS VM. **The switch to v0.11.2 itself** changes every NATS thing's units, so it restarts every container and gateway once.
 - **A pin's narHash must be exactly an SRI sha256** (D146; bghub QWNT). Nix reads a correct hash with junk after it and ignores the junk; such a pin is now refused at evaluation. A wrong hash was always refused.
