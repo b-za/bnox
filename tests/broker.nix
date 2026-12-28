@@ -151,6 +151,13 @@ let
     bnox.things.facetuser_s = { enable = true; fixture = false; source = "${fx}/facetuser"; components.main = { }; installOf = "facetuser"; suffix = "s"; orgs = [ "speirs" ]; };
   })).config;
 
+  # v0.11.2 (D146): a narHash with junk after it is refused
+  badHash = (host (lib.recursiveUpdate facetThings {
+    bnox.pins.file = "${fx}/pins-badhash.json";
+    bnox.pins.repoPath = "hosts/test/pins.json";
+    bnox.things.facetuser.fixture = lib.mkForce false;
+  })).config;
+
   bad = (host {
     bnox.things.rogue = { enable = true; fixture = true; source = "${fx}/rogue"; components.main = { }; };
     bnox.nats.actors.shop = { }; # a host service with a thing's name
@@ -325,6 +332,9 @@ let
       && !(builtins.elem "facetuser.facet.graph" k)
       && builtins.elem "shop.org.speirs.version" ik && !(builtins.elem "shop_v2.version" ik)
       && !(lib.hasInfix "facet key" good.bnox.validate.text) && lib.hasInfix "stray key" good.bnox.validate.text;
+    "pins (v0.11.2, D146): a narHash not exactly an SRI sha256 is refused" =
+      !(builtins.tryEval (builtins.deepSeq badHash.bnox.things.facetuser.pin.narHash true)).success
+      && (builtins.tryEval (builtins.deepSeq facPinned.bnox.things.facetuser.pin.narHash true)).success;
     "facets: the space unit's org cleanup leaves facet keys alone" =
       lib.hasInfix "grep -Ev" fac.systemd.services.bnox-nats-space-facetuser.script
       # rc.2 (bghub#7): a thing without a facet keeps its script, so a
@@ -561,11 +571,11 @@ let
       && !(has i.shop.publish "$JS.API.CONSUMER.MSG.NEXT.shop-speirs-command-main.>")
       && has i.shop.publish "$JS.API.CONSUMER.MSG.NEXT.shop-none-command-main.>";
     "install (v0.10.2, b-za/bghub#3): its units require spaces that exist (its thing's), and the default keeps its probe org" =
-      let svc = inst.systemd.services; reqs = lib.concatMap (u: svc.${u}.requires or [ ]) [ "shop_v2-main" "caller_s-main" ];
+      let svc = inst.systemd.services; reqs = lib.concatMap (u: svc.${u}.wants or [ ]) [ "shop_v2-main" "caller_s-main" ];
           spaces = builtins.filter (r: lib.hasPrefix "bnox-nats-space-" r) reqs;
           i = inst.bnox.nats.computed.identities; in
       spaces != [ ] && lib.all (r: svc ? ${lib.removeSuffix ".service" r}) spaces
-      && builtins.elem "bnox-nats-space-shop.service" svc.shop_v2-main.requires
+      && builtins.elem "bnox-nats-space-shop.service" svc.shop_v2-main.wants
       && !(lib.any (d: lib.hasInfix ".validate-none.shop." d) i.shop.subscribeDeny)
       && lib.any (d: lib.hasInfix ".validate-none.shop." d) i."shop~v2".subscribeDeny;
     "install (v0.10.2): validate's subscribe probes expect what the deny lists allow" =
@@ -795,20 +805,26 @@ let
     "static site: served from its artifact" = lib.hasInfix "/site/public\n  file_server" good.bnox.inbound.computed."site.test".config;
     "agents bad: switches on a container, a slot not declared, a file outside" =
       anyErr agentsBad "does not declare in uses" && anyErr agentsBad "outside the folders it declares";
-    "order: a unit requires the broker, its keys and its own setup" =
+    "order: a unit requires the broker and its keys; it wants its own setup, ordered after it, and checks it before starting (v0.11.2, D145)" =
       let u = good.systemd.services.caller-main; in
-      has u.requires "nats.service" && has u.requires "bnox-nats-keygen.service" && has u.requires "bnox-nats-space-caller.service"
+      has u.requires "nats.service" && has u.requires "bnox-nats-keygen.service"
+      && !(has u.requires "bnox-nats-space-caller.service") && has u.wants "bnox-nats-space-caller.service" && has u.after "bnox-nats-space-caller.service"
+      && lib.any (x: lib.hasInfix "bnox-space-ready-caller-main" x) u.serviceConfig.ExecStartPre
       && has u.partOf "nats.service";
+    "order (v0.11.2, D145): no unit requires, binds to or is requisite of a space unit" =
+      lib.all (n: let u = good.systemd.services.${n}; in
+        !(lib.any (r: lib.hasPrefix "bnox-nats-space-" r) ((u.requires or [ ]) ++ (u.bindsTo or [ ]) ++ (u.requisite or [ ]))))
+        (builtins.filter (n: !(lib.hasPrefix "bnox-nats-" n)) (builtins.attrNames good.systemd.services));
     "order: a unit wants its callees' setup and units" =
       let u = good.systemd.services.caller-main; in
       has u.after "bnox-nats-space-shop.service" && has u.wants "shop-main.service" && has u.after "shop-front.service"
       && !(has u.requires "shop-main.service");
     "order: a part and a container are ordered too" =
-      has good.systemd.services.agentbox-sandbox-kiem.requires "bnox-nats-space-agentbox.service";
+      has good.systemd.services.agentbox-sandbox-kiem.wants "bnox-nats-space-agentbox.service" && has good.systemd.services.agentbox-sandbox-kiem.after "bnox-nats-space-agentbox.service";
     "start check: before the unit, as its own key" =
       let pre = good.systemd.services.caller-main.serviceConfig.ExecStartPre; in
       builtins.isList pre && lib.any (x: lib.hasPrefix "+/nix/store/" x && lib.hasInfix "bnox-start-check-caller-main" x) pre;
-    "start check: none without a ranged callee" = !(good.systemd.services.shop-main.serviceConfig ? ExecStartPre);
+    "start check: none without a ranged callee (only the space check)" = !(lib.any (x: lib.hasInfix "bnox-start-check" x) good.systemd.services.shop-main.serviceConfig.ExecStartPre);
     "order: a callee cycle is refused" = anyErr cycle "a callee cycle: loopa → loopb → loopa";
     "validate: subscriptions probed, a watch grant accepted, another org refused" =
       let sc = good.bnox.nats.computed.subChecks.p_kiem; in

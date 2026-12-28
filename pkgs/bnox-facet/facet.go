@@ -485,7 +485,9 @@ func shape(schemaPath string, doc any) error {
 		return fmt.Errorf("the hosting thing's schema %s does not compile: %v", schemaPath, err)
 	}
 	if err := sch.Validate(doc); err != nil {
-		return fmt.Errorf("does not match the hosting thing's schema: %v", err)
+		// v0.11.2 (CHHA): the library quotes values Go-style, which doubles
+		// every backslash (a pattern's \. printed as \\.); show them as written
+		return fmt.Errorf("does not match the hosting thing's schema: %s", strings.ReplaceAll(err.Error(), `\\`, `\`))
 	}
 	return nil
 }

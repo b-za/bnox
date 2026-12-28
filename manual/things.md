@@ -182,7 +182,7 @@ A separate part gets the slots its own file declares and its own seed, never its
 
 ## Start order and the start check
 
-Every unit of a NATS thing starts after the broker, its keys and its owner's setup unit (`bnox-nats-space-<thing>`), and after its callees' units (wanted, not required). It restarts with a real broker restart. Before it starts, bnox checks each callee's published contract version against the declared range with the unit's own key, and refuses to start on a mismatch (D016, D035). A callee cycle fails evaluation.
+Every unit of a NATS thing starts after the broker, its keys and its owner's setup unit (`bnox-nats-space-<thing>`), and after its callees' units (wanted, not required). It restarts with a real broker restart. Its own setup unit is wanted and ordered, not required: a re-run of it (a changed contract, playbook or stream setting at a switch) restarts no unit of the thing, and a unit whose setup unit is not active refuses to start, saying so (v0.11.2, D145; before, every such re-run restarted the thing's containers and gateways, which a switch's dry run did not list). Before it starts, bnox checks each callee's published contract version against the declared range with the unit's own key, and refuses to start on a mismatch (D016, D035). A callee cycle fails evaluation.
 
 ## Agents
 

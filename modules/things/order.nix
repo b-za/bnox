@@ -95,18 +95,29 @@ let
       wanted = builtins.filter (s: !(builtins.elem s (map (u: "${u}.service") config.bnox.computed.stoppedUnits))) calleeUnits;
       # v0.10.2 (b-za/bghub#3): a further install owns no space; its
       # thing's space unit is its default install's
-      own = [ "bnox-nats-keygen.service" "nats.service" "bnox-nats-space-${if t.installOf != null then t.installOf else n}.service" ];
+      own = [ "bnox-nats-keygen.service" "nats.service" ];
+      # v0.11.2 (D145; bghub DYOK, MC5O): the thing's space unit is wanted
+      # and ordered, not required, so a re-run of it (contract, playbooks,
+      # stream settings) restarts no container or gateway; a space unit
+      # that is not active still stops the thing from starting
+      space = "bnox-nats-space-${if t.installOf != null then t.installOf else n}.service";
+      spaceReady = pkgs.writeShellScript "bnox-space-ready-${u.service}" ''
+        ${pkgs.systemd}/bin/systemctl is-active --quiet ${space} && exit 0
+        echo "bnox: ${u.service} needs ${space}, which is not active ($(${pkgs.systemd}/bin/systemctl is-active ${space})) — not starting" >&2
+        exit 1
+      '';
       ranged = lib.filterAttrs (_: r: r != "") t.depsRanges;
     in
     lib.nameValuePair u.service {
-      after = own ++ calleeSpaces ++ calleeUnits;
+      after = own ++ [ space ] ++ calleeSpaces ++ calleeUnits;
       requires = own;
-      wants = calleeSpaces ++ wanted;
+      wants = [ space ] ++ calleeSpaces ++ wanted;
       partOf = [ "nats.service" ];
-      serviceConfig = lib.optionalAttrs (ranged != { }) {
-        # "+": root only to read the unit's own seed; the check talks to the
-        # broker as that actor
-        ExecStartPre = lib.mkBefore [ "+${check n u}" ];
+      serviceConfig = {
+        # "+": root, to ask systemd about the space unit and (the start
+        # check) to read the unit's own seed; the check talks to the broker
+        # as that actor
+        ExecStartPre = lib.mkBefore ([ "+${spaceReady}" ] ++ lib.optional (ranged != { }) "+${check n u}");
       };
     };
 in

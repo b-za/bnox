@@ -263,7 +263,14 @@ let
           tag=$(echo "$pins" | jq -r --arg n "$name" '.things[$n].tag')
           prev=$(cat ${stateDir}/deployed/$name 2>/dev/null || true)
           if [ "$prev" = "$tag $(echo "$pins" | jq -r --arg n "$name" '.things[$n].rev')" ]; then
-            log "$name $tag: unchanged"; continue
+            log "$name $tag: unchanged"
+            # v0.11.2 (CHHA): a build refused earlier stays failed when the
+            # pins go back to the release already deployed; that release is
+            # the wanted one, so the failed state is cleared
+            if systemctl is-failed --quiet "$name-build.service" 2>/dev/null; then
+              systemctl reset-failed "$name-build.service" 2>/dev/null && log "$name: cleared $name-build's failed state (an earlier deploy of it failed; the deployed release is the wanted one)"
+            fi
+            continue
           fi
           case "$known" in
             *" $name "*) ;;

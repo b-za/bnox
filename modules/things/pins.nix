@@ -31,9 +31,12 @@ let
         type = lib.types.strMatching "[0-9a-f]{40}";
         description = "The tag's commit.";
       };
+      # v0.11.2 (D146; bghub QWNT): exactly an SRI sha256. Nix reads a
+      # correct hash with junk after it and ignores the junk; the form is
+      # checked here instead
       narHash = lib.mkOption {
-        type = lib.types.str;
-        description = "The commit's content hash (SRI), as `nix flake prefetch` reports it.";
+        type = lib.types.strMatching "sha256-[A-Za-z0-9+/]{43}=";
+        description = "The commit's content hash (SRI sha256, `sha256-` and 44 base64 characters), as `nix flake prefetch` reports it.";
       };
       dir = lib.mkOption {
         type = lib.types.str;

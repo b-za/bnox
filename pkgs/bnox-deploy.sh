@@ -10,6 +10,12 @@ if [ $# -ne 2 ]; then
   exit 2
 fi
 dest=$1 pinsPath=$2
+# v0.11.2 (D147): keep-alives on every SSH connection, not only the deploy
+# request: the pushes and the copy of flake inputs (ssh-ng) too; a quiet
+# stretch must not let a connection drop (bghub, 2026-12-27)
+keep="-o ServerAliveInterval=30 -o ServerAliveCountMax=6"
+export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} $keep"
+export NIX_SSHOPTS="${NIX_SSHOPTS:+$NIX_SSHOPTS }$keep"
 git diff --quiet HEAD -- "$pinsPath" || { echo "bnox-deploy: $pinsPath has uncommitted changes; commit first" >&2; exit 1; }
 rev=$(git rev-parse HEAD)
 pins=$(git show "HEAD:$pinsPath")

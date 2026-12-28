@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -151,6 +152,20 @@ func TestShapeAndSelf(t *testing.T) {
 	put(t, dir, "app.facet.graph", `{not json`)
 	ps := run(t, p, dir)
 	want(t, ps, `"record.nope"`, "app.facet.graph: not valid JSON")
+}
+
+// v0.11.2 (CHHA): a pattern in the schema's message reads as written, its
+// backslashes not doubled
+func TestShapePatternAsWritten(t *testing.T) {
+	p, dir := testPlan(t)
+	put(t, dir, "bnox_xero.facet.graph", strings.Replace(xero, `"version": "1.4.0"`, `"version": "1.4"`, 1))
+	ps := run(t, p, dir)
+	want(t, ps, `does not match pattern '^[0-9]+\.[0-9]+\.[0-9]+$'`)
+	for _, pr := range ps {
+		if strings.Contains(fmt.Sprint(pr), `\\`) {
+			t.Errorf("doubled backslashes: %s", pr)
+		}
+	}
 }
 
 func TestDependentsOnDeploy(t *testing.T) {

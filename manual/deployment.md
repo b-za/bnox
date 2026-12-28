@@ -23,7 +23,7 @@ nix run github:b-za/bnox#bnox-deploy -- me@myhost hosts/myhost/pins.json
 4c. publishes the deployed tag and commit as its version: `<thing>.version` for the default install, `<thing>.org.<org>.version` for each org of a further install, the keys a rebuild writes (v0.11.1, LQ3I; before, a further install wrote `<entry>.version`, which nothing reads: `bnox-validate` flags one left over);
 5. publishes `event.bnox-deploy-<thing>.-.host.deploy.<thing>.<step>` (synced, built, deployed, failed).
 
-The host never fetches from GitHub. The result is printed back and kept in `/var/lib/bnox/pins/status/<commit>`. For a thing that failed, it carries the build's own last five lines of that run (v0.11.1, DPA4: before, systemd's lines took their place).
+Every SSH connection `bnox-deploy` makes (the pushes, the copy of flake inputs, the request) sends keep-alives (v0.11.2, D147). A thing whose release is unchanged has a failed build unit (an earlier deploy refused) cleared (v0.11.2, CHHA). The host never fetches from GitHub. The result is printed back and kept in `/var/lib/bnox/pins/status/<commit>`. For a thing that failed, it carries the build's own last five lines of that run (v0.11.1, DPA4: before, systemd's lines took their place).
 
 Needs a rebuild instead: a thing new to the pins file, or a release that changes its `.bnox/` (a contract version bump included), a `path` artifact (contract, playbooks, a plugin, a static site) or a listed manifest input. At the rebuild, each owner's setup unit publishes its contract, version and playbooks from the pinned commit ([broker.md](./broker.md)).
 
