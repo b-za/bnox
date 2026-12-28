@@ -6,9 +6,9 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** none
+**Current session:** [[261227192834-T841|bnox: facets F8 to F11, bnox#14 points 5 to 7]]
 
-**Latest session:** [[261226155019-0ZPT|bnox: J024, v0.11.0 facets]]
+**Latest session:** [[261227192834-T841|bnox: facets F8 to F11, bnox#14 points 5 to 7]]
 
 **Open jobs:**
 
