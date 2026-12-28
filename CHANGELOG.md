@@ -2,9 +2,9 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fixes, minor = a feature batch that may break, marked **Breaking**; from v1.0.0 strict semver, major = breaking; bnox D085). Earlier versions are the folders under `versions/`.
 
-## v0.11.1 (unreleased)
+## v0.11.1 (2026-12-28)
 
-Job J025.
+Job J025. Proven on bghub through v0.11.1-rc.1, b-za/bghub#8 (bghub YHOB). The switch restarted nothing of bnox's; only bnox_xero's container, from bghub's own lag. validate's new section flagged three stray keys left by v0.11.0's further-install deploys; they were deleted by hand, and it then passed (validate 1214/1/21). A further install's deploy wrote its org key, and a refused facet's deploy printed its reason. The final was tagged with `--commit` on rc.1's commit (05faa63). Found on the way: finding CHHA (after a refused deploy, a deploy back to the same release leaves the build unit failed).
 
 - **A further install's deploy publishes its version where readers look** (finding LQ3I, D135). A deploy wrote the deployed tag and commit as `<entry>.version` (e.g. `bnox_graph_scratch.version`), which nothing reads, so `<thing>.org.<org>.version` kept the build's tag until the next switch. It now writes `<thing>.org.<org>.version` for each org the install serves, as a rebuild does. A default install's build unit is unchanged. Uniform keys for every install are planned separately (todo B2OF).
 - **A refused facet's reason reaches the deployer** (finding DPA4). The refusal now names the first problem (all of them stay in the build's journal), and the status `bnox-deploy` prints shows the build's own last five lines from that run, not systemd's.

@@ -12,7 +12,7 @@
 
 **Open jobs:**
 
-- [[261228053700-4KH9|J025]] — `in-progress`
+- none
 
 **Handover** (from [[261226155019-0ZPT|bnox: J024, v0.11.0 facets]]):
 
