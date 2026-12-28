@@ -143,6 +143,13 @@ let
     bnox.pins.repoPath = "hosts/test/pins.json";
     bnox.things.facetuser.fixture = lib.mkForce false;
   })).config;
+  # v0.11.1 (LQ3I): a pinned further install's deploy writes its org keys
+  facInstPinned = (host (lib.recursiveUpdate facetThings {
+    bnox.pins.file = "${fx}/pins-facet-inst.json";
+    bnox.pins.repoPath = "hosts/test/pins.json";
+    bnox.things.facetuser.fixture = lib.mkForce false;
+    bnox.things.facetuser_s = { enable = true; fixture = false; source = "${fx}/facetuser"; components.main = { }; installOf = "facetuser"; suffix = "s"; orgs = [ "speirs" ]; };
+  })).config;
 
   bad = (host {
     bnox.things.rogue = { enable = true; fixture = true; source = "${fx}/rogue"; components.main = { }; };
@@ -298,6 +305,26 @@ let
       && lib.hasInfix "kv put test-contracts facetuser.facet.graph <\"$fnew/graph\"" sc
       && lib.hasInfix "/var/lib/bnox/pins/facets/facetuser/graph.json.rev" sc
       && lib.hasInfix "facets are refused" sc;
+    "deploy (v0.11.1, LQ3I): a further install writes <thing>.org.<org>.version, the default <thing>.version" =
+      let d = facInstPinned.systemd.services.facetuser-build.script; f = facInstPinned.systemd.services.facetuser_s-build.script; in
+      lib.hasInfix "kv put test-contracts facetuser.version" d
+      && lib.hasInfix "kv put test-contracts facetuser.org.speirs.version" f
+      && !(lib.hasInfix "facetuser_s.version" f)
+      && !(lib.hasInfix ".org.speirs.version" d);
+    "deploy (v0.11.1, DPA4): a facet refusal names its first problem; the status shows the build's own lines" =
+      lib.hasInfix "msg=\"its facets are refused at $tag: $first" facPinned.systemd.services.facetuser-build.script
+      && lib.hasInfix "_SYSTEMD_UNIT=\"$name-build.service\"" facPinned.systemd.services.bnox-pins.script
+      && lib.hasInfix "_SYSTEMD_INVOCATION_ID" facPinned.systemd.services.bnox-pins.script;
+    "validate (v0.11.1, D134, D136): the contracts bucket: facet keys, bnox-facet check, stray keys" =
+      let v = fac.bnox.validate.text; k = fac.bnox.nats.contractKeys; ik = inst.bnox.nats.contractKeys; in
+      lib.hasInfix "== contracts bucket" v
+      && lib.hasInfix "facet key facetuser.facet.graph published" v
+      && lib.hasInfix "published facets pass bnox-facet check" v
+      && lib.hasInfix "stray key $k" v
+      && builtins.elem "facetuser.version" k && builtins.elem "shop.version" k && builtins.elem "shop.contract" k
+      && !(builtins.elem "facetuser.facet.graph" k)
+      && builtins.elem "shop.org.speirs.version" ik && !(builtins.elem "shop_v2.version" ik)
+      && !(lib.hasInfix "facet key" good.bnox.validate.text) && lib.hasInfix "stray key" good.bnox.validate.text;
     "facets: the space unit's org cleanup leaves facet keys alone" =
       lib.hasInfix "grep -Ev" fac.systemd.services.bnox-nats-space-facetuser.script
       # rc.2 (bghub#7): a thing without a facet keeps its script, so a

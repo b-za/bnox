@@ -25,7 +25,10 @@
 #   9. the backup actor (v0.8.0, D062): it reads and may snapshot each
 #      listed stream, and is refused an update of one and the info of an
 #      unlisted one (requests the broker answers harmlessly if allowed);
-#  10. each thing's own checks (its checks package, built at its pinned
+#  10. the contracts bucket (v0.11.1, D134, D136): each planned facet's
+#      key is published and all published facets pass bnox-facet check;
+#      a key bnox writes nowhere is flagged, never deleted;
+#  11. each thing's own checks (its checks package, built at its pinned
 #      commit), as its user with its environment; and the host's checks.
 #      A check exits 0 (pass), 1 (fail) or 77 (skip, the reason on stderr).
 # Nothing here changes the host.
@@ -372,6 +375,45 @@ let
       if answered "$(bq "\$JS.API.STREAM.INFO.${unlisted}" "")"; then bad "bnox-backup reads unlisted ${unlisted}"; else ok "bnox-backup is refused unlisted ${unlisted}"; fi
     ''}
   '';
+  # v0.11.1 (D134, D136): the contracts bucket. Every planned facet has
+  # its key, and what is published passes bnox-facet's check; a key bnox
+  # writes nowhere is flagged for a person to delete (bnox never does)
+  fcv = config.bnox.facets.computed;
+  facetKeys = lib.concatMap (f: f.keys) fcv.files;
+  knownKeys = pkgs.writeText "bnox-contract-keys" (lib.concatMapStrings (k: "${k}\n") (lib.unique (natsCfg.contractKeys ++ facetKeys)));
+  contractsPart = lib.optionalString config.services.nats.enable ''
+    echo "== contracts bucket"
+    cq() { NATS_NKEY=/var/lib/bnox/nats/ops.seed nats --inbox-prefix ${c.opsInbox} "$@"; }
+    if ! keys=$(cq kv ls ${natsCfg.contractsBucket} 2>/dev/null); then
+      bad "${natsCfg.contractsBucket}: cannot list its keys"
+    else
+      # an empty bucket is listed as a sentence, not as keys
+      keys=$(printf '%s\n' "$keys" | grep -vxF 'No keys found in bucket' || true)
+      ${lib.concatMapStrings (k: ''
+        if printf '%s\n' "$keys" | grep -qxF ${q k}; then ok "facet key ${k} published"; else bad "facet key ${k} is not published (bnox-nats-facets, or a deploy, publishes it)"; fi
+      '') facetKeys}
+      ${lib.optionalString (facetKeys != [ ]) ''
+        fdir=$(mktemp -d)
+        for k in $(printf '%s\n' "$keys" | grep -E '${fcv.keyRe}' || true); do
+          cq kv get ${natsCfg.contractsBucket} "$k" --raw >"$fdir/$k" 2>/dev/null || bad "facet key $k: unreadable"
+        done
+        if fout=$(${fcv.bin} check -plan ${fcv.planFile} -dir "$fdir" 2>&1); then
+          ok "published facets pass bnox-facet check"
+        else
+          printf '%s\n' "$fout" | sed 's/^/  /'
+          bad "published facets fail bnox-facet check (the lines above say why)"
+        fi
+        rm -rf "$fdir"
+      ''}
+      stray=0
+      for k in $keys; do
+        grep -qxF "$k" ${knownKeys} && continue
+        bad "stray key $k in ${natsCfg.contractsBucket}: bnox writes no such key; check it, then delete it by hand (nats kv del ${natsCfg.contractsBucket} $k)"
+        stray=$((stray + 1))
+      done
+      [ "$stray" -gt 0 ] || ok "${natsCfg.contractsBucket} holds only keys bnox writes"
+    fi
+  '';
   thingsWithChecks = lib.filterAttrs (_: t: t.checks != null) things;
   checksPart = ''
     echo "== things' checks"
@@ -427,6 +469,7 @@ let
     ${durablesPart}
     ${orgsPart}
     ${backupPart}
+    ${contractsPart}
     ${checksPart}
     echo "== bnox-validate: $pass passed, $fail failed, $skipped skipped"
     [ "$fail" -eq 0 ]
@@ -446,6 +489,7 @@ let
       pkgs.coreutils
       pkgs.bash
       pkgs.systemd
+      pkgs.gnugrep
     ];
     # the script counts failures itself
     bashOptions = [ ];

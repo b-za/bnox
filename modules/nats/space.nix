@@ -123,6 +123,19 @@ let
       inherit playbooks;
     };
 
+  # v0.10.0 (spec 2737 §6): the org keys of a thing's further installs
+  orgKeysOf = owner: lib.concatMap (i: let f = contractFiles i.name; in map (o: { inherit o f; }) i.orgs) (c.installsOf owner);
+  orgKeyNamesOf = owner: lib.concatMap (k: lib.optional (k.f.contract != null) "${owner}.org.${k.o}.contract" ++ [ "${owner}.org.${k.o}.version" ] ++ map (p: "${owner}.org.${k.o}.playbook.${p}") (builtins.attrNames k.f.playbooks));
+  # v0.11.1 (D136): every contract key a space unit writes, for validate
+  contractKeys = lib.concatMap (
+    owner:
+    let cf = contractFiles owner; in
+    lib.optional (cf.contract != null) "${owner}.contract"
+    ++ [ "${owner}.version" ]
+    ++ map (p: "${owner}.playbook.${p}") (builtins.attrNames cf.playbooks)
+    ++ orgKeyNamesOf owner (orgKeysOf owner)
+  ) (builtins.attrNames things);
+
   unitFor =
     owner:
     let
@@ -136,7 +149,7 @@ let
       # every key of that install's pinned commit under <thing>.org.<org>.
       insts = if isThing then c.installsOf owner else [ ];
       orgKeys = lib.concatMap (i: let f = contractFiles i.name; in map (o: { inherit o f; }) i.orgs) insts;
-      orgKeyNames = lib.concatMap (k: lib.optional (k.f.contract != null) "${owner}.org.${k.o}.contract" ++ [ "${owner}.org.${k.o}.version" ] ++ map (p: "${owner}.org.${k.o}.playbook.${p}") (builtins.attrNames k.f.playbooks)) orgKeys;
+      orgKeyNames = orgKeyNamesOf owner orgKeys;
       files = map streamConfig sts ++ map bucketConfig bks ++ map consumerConfig cons;
     in
     {
@@ -503,6 +516,14 @@ let
   '';
 in
 {
+  options.bnox.nats.contractKeys = lib.mkOption {
+    type = lib.types.listOf lib.types.str;
+    internal = true;
+    readOnly = true;
+    default = contractKeys;
+    description = "Every key the space units write in the contracts bucket (v0.11.1, D136), facet keys aside.";
+  };
+
   config = lib.mkIf natsOn {
     system.build.bnoxMovePrepare = movePrepare;
     systemd.services =

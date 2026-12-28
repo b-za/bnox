@@ -163,9 +163,17 @@ let
         ${lib.concatMapStringsSep "\n" (f: ''
         ${gitIn name} show "$rev:${dirPrefix}${f.path}" >"$fnew/${f.facet}" 2>/dev/null || fail "cannot read ${f.path} at $tag (facet ${f.facet})"
         ${lib.concatMapStringsSep "\n" (k: ''cp "$fnew/${f.facet}" "$fdir/${k}"; changed="$changed,${k}"'') f.keys}'') facets}
-        if ! ${fc.bin} check -plan ${fc.planFile} -dir "$fdir" -changed "''${changed#,}" >&2; then
+        # v0.11.1 (DPA4): the first problem goes into the refusal itself, so
+        # the deployer's output names it
+        if ! fout=$(${fc.bin} check -plan ${fc.planFile} -dir "$fdir" -changed "''${changed#,}" 2>&1); then
+          printf '%s\n' "$fout" >&2
+          first=$(printf '%s\n' "$fout" | grep -v '^bnox-facet: notice:' | awk '/^bnox-facet: /{n++} n==1' | sed 's/^bnox-facet: //' | tr '\n"' " '" | sed 's/ *$//')
           rm -rf "$fdir" "$fnew"
-          fail "its facets are refused at $tag (bnox D109; the lines above say why)"
+          msg="its facets are refused at $tag: $first (bnox D109; the lines above give every problem)"
+          echo "bnox: ${name}: $msg" >&2
+          # the event's reason as JSON: the problem may hold backslashes
+          ev failed "{\"thing\":\"${name}\",\"reason\":\"$(printf '%s' "$msg" | sed 's/\\/\\\\/g')\"}" >/dev/null 2>&1 || true
+          exit 1
         fi
         ''}
 
@@ -202,7 +210,7 @@ let
         rm -rf "$fdir" "$fnew"
         [ "$fpub" = 0 ] || fail "deployed, but a facet could not be published"
         ''}
-        ${lib.optionalString (thing.hardening.network.nats && thing.space != null) ''
+        ${lib.optionalString (thing.hardening.network.nats && thing.space != null && thing.installOf == null) ''
           # the deployed release's tag and commit in <thing>.version (bghubtest,
           # bnox_id's code-only redeploy). Its contract number can't have
           # changed without a rebuild (D046's guard), so it is the built one.
@@ -210,6 +218,14 @@ let
             kv put ${config.bnox.nats.contractsBucket} ${name}.version \
             "{\"contract\":${if thing.contract == null then "null" else toString thing.contract},\"tag\":\"$tag\",\"rev\":\"$rev\"}" >/dev/null \
             || echo "bnox: ${name}: could not publish its version (its tag and rev stay those of the build)" >&2
+        ''}${lib.optionalString (thing.hardening.network.nats && thing.space != null && thing.installOf != null) ''
+          # v0.11.1 (LQ3I, D135): a further install's tag and commit go where
+          # the space unit puts them, <thing>.org.<org>.version for each org
+          # it serves (D080 point 4); the contract number is the built one
+          ${lib.concatMapStringsSep "\n" (o: ''
+          ${nk} kv put ${B} ${thing.installOf}.org.${o}.version \
+            "{\"contract\":${if thing.contract == null then "null" else toString thing.contract},\"tag\":\"$tag\",\"rev\":\"$rev\"}" >/dev/null \
+            || echo "bnox: ${name}: could not publish ${thing.installOf}.org.${o}.version (its tag and rev stay those of the build)" >&2'') thing.orgs}
         ''}
         ev deployed "{\"thing\":\"${name}\",\"sha\":\"$rev\",\"tag\":\"$tag\"}" >/dev/null 2>&1 || true
       '';
@@ -258,7 +274,10 @@ let
             log "$name $tag: deployed"
           else
             log "$name $tag: FAIL — journalctl -u $name-build"
-            journalctl -u "$name-build.service" -n 5 --no-pager -o cat 2>/dev/null | sed 's/^/    /' | tee -a "$out.part" >/dev/null
+            # v0.11.1 (DPA4): the build's own last lines in its last run, not
+            # systemd's (exit status, CPU time) that follow them
+            inv=$(systemctl show -p InvocationID --value "$name-build.service" 2>/dev/null || true)
+            journalctl _SYSTEMD_UNIT="$name-build.service" ''${inv:+_SYSTEMD_INVOCATION_ID="$inv"} -n 5 --no-pager -o cat 2>/dev/null | sed 's/^/    /' | tee -a "$out.part" >/dev/null
             result=fail
           fi
         done

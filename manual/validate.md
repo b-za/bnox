@@ -1,4 +1,4 @@
-# bnox-validate (v0.6.1)
+# bnox-validate (v0.11.1)
 
 ```bash
 sudo bnox-validate
@@ -16,6 +16,7 @@ Proves a host against its own config and counts pass, fail and skip; it changes 
 | state folders | each declared state folder and its parent `/var/lib/<user>/state` exists, owned by the unit's user, mode 700 (v0.6.1) |
 | durables | every bnox-made durable (an owner's own and the grantees') has its declared filters, policies, ack wait, max deliver and max ack pending, read as `ops` (v0.7.2, D060) |
 | backup | with `bnox.nats.backup`: as `bnox-backup`, each listed stream answers its info and a snapshot request; an update of it and the info of an unlisted stream are refused (v0.8.0, D062) |
+| contracts bucket | each facet the build plans has its key published (`<thing>.facet.<name>`, `<thing>.org.<org>.facet.<name>`), and every published facet passes `bnox-facet check`; every key bnox writes nowhere (not a thing's `contract`, `version`, `playbook.*`, their `.org.<org>.` forms or a facet key) is a FAIL naming it. bnox never deletes such a key: check it (a thing no longer pinned may still need its keys for a rollback), then delete it by hand as `ops`, `nats kv del <root>-contracts <key>` (v0.11.1, D134, D136) |
 | things' checks | each thing's checks package, built at its pinned commit, each executable run as the thing with its environment; a thing made only of separate parts gets the thing's identity (v0.6.1) |
 | host checks | each package in `bnox.validate.checks` |
 

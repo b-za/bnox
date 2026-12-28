@@ -2,6 +2,14 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fixes, minor = a feature batch that may break, marked **Breaking**; from v1.0.0 strict semver, major = breaking; bnox D085). Earlier versions are the folders under `versions/`.
 
+## v0.11.1 (unreleased)
+
+Job J025.
+
+- **A further install's deploy publishes its version where readers look** (finding LQ3I, D135). A deploy wrote the deployed tag and commit as `<entry>.version` (e.g. `bnox_graph_scratch.version`), which nothing reads, so `<thing>.org.<org>.version` kept the build's tag until the next switch. It now writes `<thing>.org.<org>.version` for each org the install serves, as a rebuild does. A default install's build unit is unchanged. Uniform keys for every install are planned separately (todo B2OF).
+- **A refused facet's reason reaches the deployer** (finding DPA4). The refusal now names the first problem (all of them stay in the build's journal), and the status `bnox-deploy` prints shows the build's own last five lines from that run, not systemd's.
+- **`bnox-validate` checks the contracts bucket** (D134, D136). Each facet the build plans has its key published; every published facet passes `bnox-facet check`; every key bnox writes nowhere is a FAIL naming it, for a person to check and delete by hand. bnox never deletes one. Manual: [validate.md](./manual/validate.md).
+
 ## v0.11.0 (2026-12-27)
 
 Proven on bghub through v0.11.0-rc.2, with bnox-graph v0.4.1-rc.1 (hosting the graph facet) and bnox-xero v0.4.3-rc.1 and rc.2 (using it), b-za/bghub#7 (bghub 9N1K). The switch restarted only the three things whose space units changed. `bnox-nats-facets` published bnox_xero's facet. A facet-only release deployed without a rebuild; a refused facet stopped its deploy before building. A later run of `bnox-nats-facets` published the deployed copy. validate 1211/1/21, unchanged. The final was tagged with `--commit` on rc.2's commit (1a44e75).
