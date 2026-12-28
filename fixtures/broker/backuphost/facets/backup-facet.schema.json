@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "bnox_backup's backup facet, format 1",
+  "description": "A bnox thing's backup facet: what of the thing bnox_backup may back up, how each item is classed, and what a restore needs to know (bnox-backup spec 61M5 §8; decisions D7M4, MNWC, 3QYS, 58R3, 7CUW, 615S, LUVO, 78HX, TQYO). Either the thing's items, or a one-sentence reason it has none. An unknown field is refused at every level. bnox checks the shape here and, by the description's rules, that each stream, bucket and state folder named is the thing's own; bnox_backup checks the rest (one item per name, parts of one folder not overlapping, group names).",
+  "if": { "required": ["none"] },
+  "then": { "$ref": "#/$defs/nothing" },
+  "else": { "$ref": "#/$defs/holdings" },
+  "$defs": {
+    "nothing": {
+      "description": "A thing with nothing worth backing up says so (615S). It passes bnox_backup's coverage check on every host.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "none"],
+      "properties": {
+        "format": { "$ref": "#/$defs/format" },
+        "none": { "description": "One sentence: why the thing holds nothing to back up.", "type": "string", "minLength": 1 }
+      }
+    },
+    "holdings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "items", "pause"],
+      "properties": {
+        "format": { "$ref": "#/$defs/format" },
+        "items": {
+          "description": "One entry per item. An item is named by the name bnox's manifest gives its building block, never by a name of the thing's own (D7M4): a stream by its <kind>.<split>, a bucket by its name, a state folder by its name, a part of a state folder by the folder and its path inside it.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "description": "The item's kind follows from its naming field: stream, bucket or state.",
+            "if": { "required": ["stream"] },
+            "then": { "$ref": "#/$defs/streamItem" },
+            "else": {
+              "if": { "required": ["bucket"] },
+              "then": { "$ref": "#/$defs/bucketItem" },
+              "else": { "$ref": "#/$defs/stateItem" }
+            }
+          }
+        },
+        "groups": {
+          "description": "Groups of items that belong together: backed up back to back with their positions recorded, restored as a set (61M5 §2). An item joins one with its group field.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/groupName" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["why"],
+            "properties": { "why": { "type": "string", "minLength": 1 } }
+          }
+        },
+        "pause": {
+          "description": "none: nothing needs pausing; self: the thing answers bnox's pause request (bnox D071); stop: the thing's units the host may let bnox_backup stop and start (61M5 §2).",
+          "oneOf": [
+            { "const": "none" },
+            { "const": "self" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["stop"],
+              "properties": {
+                "stop": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "format": { "description": "The facet file's format. bnox_backup refuses one it does not know.", "const": 1 },
+    "groupName": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" },
+    "name": { "type": "string", "minLength": 1 },
+    "path": {
+      "description": "A file or sub-folder inside the state folder, relative, with no empty, . or .. segment.",
+      "type": "string",
+      "pattern": "^[^/]+(/[^/]+)*$",
+      "not": { "pattern": "(^|/)\\.\\.?(/|$)" }
+    },
+    "release": {
+      "description": "The thing's release (its tag) from which the new name applies (58R3).",
+      "type": "string",
+      "pattern": "^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$"
+    },
+    "common": {
+      "description": "What every item says, whatever its kind.",
+      "type": "object",
+      "required": ["data", "rebuildable"],
+      "properties": {
+        "data": { "description": "true for data, false for traffic (61M5 §1).", "type": "boolean" },
+        "rebuildable": {
+          "description": "false, or one sentence saying from what and how it is rebuilt.",
+          "anyOf": [ { "const": false }, { "type": "string", "minLength": 1 } ]
+        },
+        "export": {
+          "description": "true: worth a readable export, which bnox_backup makes in its standard form (JSON lines for a stream or a bucket, files as they are for state); off until the host switches it on (3QYS).",
+          "type": "boolean"
+        },
+        "when": { "description": "Default for 61M5 §3's knob; the host overrides.", "enum": ["changed", "always"] },
+        "what": { "description": "Default for 61M5 §3's knob; the host overrides.", "enum": ["full", "changes"] },
+        "group": { "$ref": "#/$defs/groupName" },
+        "dataFormat": { "$ref": "#/$defs/dataFormat" }
+      }
+    },
+    "dataFormat": {
+      "description": "The item's data-shape version now (TQYO). No field: version 1. Format 1 has no conversion steps; they come in a later format (MNWC, TQYO).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "countBy": {
+      "description": "Fields whose values the backup's summary counts (78HX): a dotted path into each record decoded as JSON.",
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_-]*(\\.[A-Za-z_][A-Za-z0-9_-]*)*$"
+    },
+    "streamItem": {
+      "type": "object",
+      "allOf": [ { "$ref": "#/$defs/common" } ],
+      "required": ["stream"],
+      "properties": {
+        "stream": { "description": "<kind>.<split>, a split of the thing's space; resolved per install to its real id (bnox D078).", "$ref": "#/$defs/name" },
+        "renames": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["stream", "release"],
+            "properties": { "stream": { "$ref": "#/$defs/name" }, "release": { "$ref": "#/$defs/release" }, "why": { "type": "string" } }
+          }
+        },
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "countBy": {
+              "description": "$subject counts by the message's subject.",
+              "type": "array", "maxItems": 4, "uniqueItems": true,
+              "items": { "anyOf": [ { "const": "$subject" }, { "$ref": "#/$defs/countBy" } ] }
+            }
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "bucketItem": {
+      "type": "object",
+      "allOf": [ { "$ref": "#/$defs/common" } ],
+      "required": ["bucket"],
+      "properties": {
+        "bucket": { "description": "A bucket of the thing's space, by its name there.", "$ref": "#/$defs/name" },
+        "renames": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["bucket", "release"],
+            "properties": { "bucket": { "$ref": "#/$defs/name" }, "release": { "$ref": "#/$defs/release" }, "why": { "type": "string" } }
+          }
+        },
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "countBy": { "type": "array", "maxItems": 4, "uniqueItems": true, "items": { "$ref": "#/$defs/countBy" } }
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "stateItem": {
+      "type": "object",
+      "allOf": [
+        { "$ref": "#/$defs/common" },
+        {
+          "description": "A secret item gives its reason, and only a secret item has one (7CUW).",
+          "if": { "required": ["secret"], "properties": { "secret": { "const": true } } },
+          "then": { "required": ["worthSwitchingOn"] },
+          "else": { "not": { "required": ["worthSwitchingOn"] } }
+        }
+      ],
+      "required": ["state"],
+      "properties": {
+        "state": { "description": "One of the thing's state folders, by its name in the manifest.", "$ref": "#/$defs/name" },
+        "path": { "description": "A part of the folder: a file or sub-folder inside it. No path: the whole folder.", "$ref": "#/$defs/path" },
+        "secret": {
+          "description": "true: secret-like state, the secrets class (always encrypted, its own key and destination, off until the host switches it on). Secret slot files are never items: the host chooses them (7CUW, bnox D081 point 2).",
+          "type": "boolean"
+        },
+        "worthSwitchingOn": { "description": "For a secret item: a short reason the host might want it backed up; an attention item until the host decides.", "type": "string", "minLength": 1 },
+        "renames": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["state", "release"],
+            "properties": { "state": { "$ref": "#/$defs/name" }, "path": { "$ref": "#/$defs/path" }, "release": { "$ref": "#/$defs/release" }, "why": { "type": "string" } }
+          }
+        },
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "countBy": { "type": "array", "maxItems": 4, "uniqueItems": true, "items": { "$ref": "#/$defs/countBy" } }
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    }
+  }
+}

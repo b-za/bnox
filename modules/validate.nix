@@ -380,6 +380,9 @@ let
   # writes nowhere is flagged for a person to delete (bnox never does)
   fcv = config.bnox.facets.computed;
   facetKeys = lib.concatMap (f: f.keys) fcv.files;
+  # v0.12.0: what the build covers per backup facet key (modules/things/backup.nix)
+  bkCov = natsCfg.backup.computed.coverage or { };
+  bkCovFile = natsCfg.backup.computed.coverageFile;
   knownKeys = pkgs.writeText "bnox-contract-keys" (lib.concatMapStrings (k: "${k}\n") (lib.unique (natsCfg.contractKeys ++ facetKeys)));
   contractsPart = lib.optionalString config.services.nats.enable ''
     echo "== contracts bucket"
@@ -404,6 +407,34 @@ let
           bad "published facets fail bnox-facet check (the lines above say why)"
         fi
         rm -rf "$fdir"
+      ''}
+      ${lib.optionalString (bkCov != { }) ''
+        # v0.12.0 (D148 item 1, 5KJN): an item a published backup facet
+        # names that this build does not cover (bnox.nats.backup) is
+        # flagged; a rebuild with it covered, or the host's choice to leave
+        # it out, settles it. Secret items are off unless the host covers them.
+        for k in $(jq -r 'keys[]' ${bkCovFile}); do
+          printf '%s\n' "$keys" | grep -qxF "$k" || continue
+          if ! bf=$(cq kv get ${natsCfg.contractsBucket} "$k" --raw 2>/dev/null); then bad "backup facet $k: unreadable"; continue; fi
+          if ! gaps=$(printf '%s' "$bf" | jq -r --slurpfile cov ${bkCovFile} --arg k "$k" '
+                ($cov[0][$k]) as $c
+                | (.items // [])[]
+                | select((.secret // false) | not)
+                | . as $i
+                | if $i.stream then (if ($c.streams | index($i.stream)) != null then empty else "stream \($i.stream)" end)
+                  elif $i.bucket then (if ($c.buckets | index($i.bucket)) != null then empty else "bucket \($i.bucket)" end)
+                  elif $i.state then (if ($c.state | index($i.state)) != null then empty else "state \($i.state)" end)
+                  else empty end' 2>/dev/null); then
+            bad "backup facet $k: not JSON jq can read"; continue
+          fi
+          if [ -z "$gaps" ]; then
+            ok "backup facet $k: every item is covered"
+          else
+            while IFS= read -r g; do
+              skip "backup facet $k names $g, which this build does not cover (bnox.nats.backup; a rebuild covers it)"
+            done <<<"$gaps"
+          fi
+        done
       ''}
       stray=0
       for k in $keys; do

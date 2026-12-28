@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "pause": "self",
+  "items": [
+    { "stream": "event.main", "data": true, "rebuildable": false },
+    { "stream": "record.main", "data": true, "rebuildable": false },
+    { "bucket": "notes", "data": true, "rebuildable": false },
+    { "state": "db", "data": true, "rebuildable": false },
+    { "state": "session", "data": true, "rebuildable": false, "secret": true, "worthSwitchingOn": "without it the session must be linked again by hand" }
+  ]
+}

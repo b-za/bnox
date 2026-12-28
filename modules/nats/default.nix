@@ -508,7 +508,7 @@ let
   thingActors = builtins.listToAttrs (
     map (
       t:
-      lib.nameValuePair (actorOfThing t) {
+      lib.nameValuePair (actorOfThing t) ({
         type = t.actorType; # v0.6.0 (D033): thing | agent
         readers = t.name;
         owner = plainOf (actorOfThing t);
@@ -522,8 +522,19 @@ let
         consume = if hasOwnUnit t then ownStreams t else [ ];
         inspect = if hasOwnUnit t then [ ] else ownStreams t;
       }
+      # v0.12.0 (D153, D071): every thing hears the backup actor's pause and
+      # resume requests, whenever the host has one; routing by org (D082)
+      # takes a request to the install serving its org
+      // lib.optionalAttrs backupOn {
+        extra = {
+          publish = [ ];
+          subscribe = [ (abs (pauseCell (plainOf (actorOfThing t)))) ];
+        };
+      })
     ) grammarThings
   );
+  # v0.12.0 (D153): request.bnox-backup.<org>.<owner>.backup.{pause,resume}
+  pauseCell = owner: "request.bnox-backup.*.${owner}.backup.>";
 
   # each pinned thing's build unit publishes its deploy events in the host
   # space (the unpinned pipeline's host.deploy.* went in v0.6.0)
@@ -602,7 +613,9 @@ let
           "$JS.API.CONSUMER.LIST.${st}"
           "$JS.API.CONSUMER.INFO.${st}.*"
           "$JS.SNAPSHOT.ACK.${st}.>"
-        ]) backupStreams;
+        ]) backupStreams
+        # v0.12.0 (D153): pause and resume requests to any thing
+        ++ [ (abs (pauseCell "*")) ];
         subscribe = [ ];
       };
     };

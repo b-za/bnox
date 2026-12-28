@@ -164,6 +164,33 @@ nats --nkey /var/lib/bnox/nats/bnox-backup.seed --inbox-prefix <root>.inbox.bnox
 
 Anything else (a stream not listed, a create, change or delete) is refused. `bnox-validate`'s backup checks are the same for either kind of reader.
 
+**Folders, slots and units** (v0.12.0, D152, D153). The host may also grant the reader, beside the broker:
+
+```nix
+bnox.nats.backup = {
+  # …
+  state  = [ "bnox_wa" "bnox_mcp.data" ];   # a thing's state folders in its home, all or by name
+  shared = [ "media" ];                     # bnox.shared.folders
+  slots  = [ "bnox_wa/session_key" ];       # secret slot files, <thing>/<slot>; off unless listed (D143)
+  stop   = [ "bnox_legacy-main.service" ];  # units of things that cannot pause themselves
+  stopLeaseMaxSec = 900;                    # the longest stop it may ask for
+};
+```
+
+A thing's files are its own (0700/0600), so the reader gets no mounts, groups or rights on them. Instead **the backup read helper** (`bnox-backup-read`, run as root, one instance per connection) listens on `/run/bnox/backup-read/sock`, which only the reader's user may open; a container reader sees that folder at the same path. Its units are told `BNOX_BACKUP_READ` (the socket) and `BNOX_BACKUP_GRANTS` (what is granted, JSON). One request line per connection; the answer is one status line, `ok` or `error <why>`, then for a read the folder or file as a tar stream (numeric owners):
+
+| Request | Answer |
+|---|---|
+| `read state <thing> <name>` | `/var/lib/<thing>/state/<name>` |
+| `read shared <folder>` | `/var/lib/bnox/shared/<folder>` |
+| `read slot <thing> <slot>` | `/var/lib/bnox/secrets/<thing>/<slot>` |
+| `stop <unit> <leaseSec>` | stops the unit; it is started again when the lease ends |
+| `start <unit>` | starts it now and drops the lease |
+
+Anything not granted is refused. A live folder may change while it is read (tar notes it in the journal); a thing that needs a still copy is paused first. An unknown thing, state name, folder, slot or unit is refused at evaluation, as are grants without a reader or with `reader = "host"`.
+
+**Pause** (v0.12.0, D153, D071). Whenever the host has a backup actor, every thing on the broker may hear `request.bnox-backup.<org>.<owner>.backup.pause` and `.resume`, and `bnox-backup` may send them. The org routes the request to the install serving it (`-` for the default install). bnox reserves the subjects; a thing answers if it can pause (its backup facet's `pause: "self"`): it holds still, replies, and resumes by itself when the request's lease (`{"leaseSec": n}`) ends, or on `resume`. A thing that cannot pause ignores it.
+
 **Restore is by hand, as `ops`.** `ops` may publish restore chunks (`$JS.SNAPSHOT.RESTORE.>`). The stream must not exist, so a restore is:
 
 ```bash

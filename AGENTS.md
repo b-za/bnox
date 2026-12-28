@@ -12,7 +12,7 @@
 
 **Open jobs:**
 
-- [[261228173726-NMCX|J027]] — `open`
+- [[261228173726-NMCX|J027]] — `in-progress`
 
 **Handover** (from [[261227192834-T841|bnox: facets F8 to F11, bnox#14 points 5 to 7]]):
 

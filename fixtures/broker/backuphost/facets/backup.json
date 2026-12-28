@@ -1,0 +1,11 @@
+{
+  "facet": "backup",
+  "description_version": 1,
+  "entry": { "manifest": { "type": "path", "required": true } },
+  "file_schema": "backup-facet.schema.json",
+  "references": [
+    { "name": "item-names-own-stream", "each": "items[].stream", "owner": "self", "in": "streams" },
+    { "name": "item-names-own-bucket", "each": "items[].bucket", "owner": "self", "in": "buckets" },
+    { "name": "item-names-own-state-folder", "each": "items[].state", "owner": "self", "in": "state" }
+  ]
+}

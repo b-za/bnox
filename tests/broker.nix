@@ -111,6 +111,35 @@ let
     bnox.things.shop_b = { enable = true; fixture = true; source = "${fx}/shop"; components.main = { }; installOf = "shop"; suffix = "a"; orgs = [ "speirs" "nope" ]; };
     bnox.things.shop_c = { enable = true; fixture = true; source = "${fx}/shop"; components.main = { }; installOf = "ghost"; suffix = "c"; orgs = [ "bg" ]; };
   }).config;
+  # v0.12.0 (D152, D153): the backup read helper's grants
+  keeperThing = { enable = true; fixture = true; source = "${fx}/keeper"; components.main = { }; };
+  bkGrants = (host {
+    bnox.things.keeper = keeperThing;
+    bnox.shared.folders.media = { org = "bg"; };
+    bnox.nats.backup.state = [ "keeper" ];
+    bnox.nats.backup.shared = [ "media" ];
+    bnox.nats.backup.slots = [ "keeper/api_key" ];
+    bnox.nats.backup.stop = [ "keeper-main.service" ];
+  }).config;
+  bkGrantsBad = (host {
+    bnox.things.keeper = keeperThing;
+    bnox.nats.backup.state = [ "keeper.nope" "ghost" ];
+    bnox.nats.backup.shared = [ "nofolder" ];
+    bnox.nats.backup.slots = [ "keeper/nokey" "keeper" ];
+    bnox.nats.backup.stop = [ "sshd.service" ];
+  }).config;
+  bkGrantsHost = (host {
+    bnox.things.keeper = keeperThing;
+    bnox.nats.backup = lib.mkForce { reader = "host"; owners = [ "shop" ]; streams = [ ]; buckets = [ ]; state = [ "keeper" ]; };
+  }).config;
+  # v0.12.0 (D148 item 1): coverage of a published backup facet
+  bkCov = (host {
+    bnox.things.backuphost = { enable = true; fixture = true; source = "${fx}/backuphost"; components.main = { }; };
+    bnox.things.bkuser = { enable = true; fixture = true; source = "${fx}/bkuser"; components.main = { }; };
+    bnox.nats.backup = lib.mkForce { reader = "caller"; owners = [ ]; streams = [ "bkuser-event-main" ]; buckets = [ "bkuser-notes" ]; state = [ "bkuser.db" ]; };
+  }).config;
+  noBackupIds = (host { bnox.nats.backup = lib.mkForce { reader = null; owners = [ ]; streams = [ ]; buckets = [ ]; }; }).config.bnox.nats.computed.identities;
+  bkMsg = cfg: m: lib.any (a: !a.assertion && lib.hasInfix m a.message) cfg.assertions;
   # v0.9.2 (D087, J023): the backup actor with no reader, its key root-only
   hostReader = (host {
     bnox.nats.backup = lib.mkForce { reader = "host"; owners = [ "shop" ]; streams = [ ]; buckets = [ ]; };
@@ -534,6 +563,46 @@ let
       && !(has good.systemd.services.shop-main.serviceConfig.EnvironmentFile "-/var/lib/bnox/secrets/shop/nats_seed_bnox-backup")
       && has (builtins.fromJSON good.systemd.services.caller-main.environment.BNOX_BACKUP_STREAMS) "shop-bg-event-main"
       && !(good.systemd.services.shop-main.environment ? BNOX_BACKUP_STREAMS);
+    # v0.12.0 (D153): pause and resume requests
+    "pause: bnox-backup may send pause requests to any thing" =
+      has ids.bnox-backup.publish "test.request.bnox-backup.*.*.backup.>";
+    "pause: every thing hears them in its own space, and only from bnox-backup" =
+      has ids.shop.subscribe "test.request.bnox-backup.*.shop.backup.>"
+      && has ids.caller.subscribe "test.request.bnox-backup.*.caller.backup.>"
+      && !(lib.any (x: lib.hasInfix ".backup." x && !(lib.hasInfix "request.bnox-backup.*.shop." x)) ids.shop.subscribe);
+    "pause: no backup actor, no pause route" =
+      !(lib.any (x: lib.hasInfix "bnox-backup" x) (noBackupIds.shop.subscribe));
+    # v0.12.0 (D152): the backup read helper
+    "read helper: grants are expanded and handed to the reader" =
+      let g = bkGrants.bnox.nats.backup.computed.grants; in
+      g.state == [ "keeper.db" "keeper.files" ] && g.shared == [ "media" ] && g.slots == [ "keeper/api_key" ] && g.stop == [ "keeper-main.service" ]
+      && bkGrants.systemd.services.caller-main.environment.BNOX_BACKUP_READ == "/run/bnox/backup-read/sock"
+      && builtins.fromJSON bkGrants.systemd.services.caller-main.environment.BNOX_BACKUP_GRANTS == g
+      && !(bkGrants.systemd.services.keeper-main.environment ? BNOX_BACKUP_READ);
+    "read helper: its socket is the reader's alone; the helper runs as root per connection" =
+      let so = bkGrants.systemd.sockets.bnox-backup-read.socketConfig; sv = bkGrants.systemd.services."bnox-backup-read@".serviceConfig; in
+      so.SocketUser == "caller" && so.SocketMode == "0600" && so.Accept
+      && sv.User == "root" && sv.CapabilityBoundingSet == [ "CAP_DAC_READ_SEARCH" ] && sv.StandardInput == "socket"
+      && lib.hasInfix "bnox-backup-grants.json" sv.ExecStart;
+    "read helper: the reader gets no mounts, groups or paths of the things it reads" =
+      !(lib.any (p: lib.hasInfix "/var/lib/keeper" p) (bkGrants.systemd.services.caller-main.serviceConfig.ReadOnlyPaths or [ ]))
+      && !(builtins.elem "keeper" (bkGrants.users.users.caller.extraGroups or [ ]));
+    "coverage: each backup facet key gets what the build covers" =
+      bkCov.bnox.nats.backup.computed.coverage == {
+        "bkuser.facet.backup" = { install = "bkuser"; streams = [ "event.main" ]; buckets = [ "notes" ]; state = [ "db" ]; };
+      };
+    "coverage: validate flags what a published backup facet names and the build does not cover" =
+      let v = bkCov.bnox.validate.text; in
+      builtins.fromJSON (builtins.readFile bkCov.bnox.nats.backup.computed.coverageFile) ? "bkuser.facet.backup" && lib.hasInfix "bnox-backup-coverage.json" v
+      && lib.hasInfix "which this build does not cover" v && !(lib.hasInfix "bnox-backup-coverage.json" good.bnox.validate.text);
+    "read helper: none without grants" =
+      !(good.systemd.sockets ? bnox-backup-read) && !(good.systemd.services.caller-main.environment ? BNOX_BACKUP_READ);
+    "read helper: bad grants are refused" =
+      bkMsg bkGrantsBad "keeper declares no state \"nope\"" && bkMsg bkGrantsBad "\"ghost\" names no enabled thing"
+      && bkMsg bkGrantsBad "\"nofolder\" is no folder" && bkMsg bkGrantsBad "keeper declares no secret slot \"nokey\""
+      && bkMsg bkGrantsBad "\"keeper\" is not <enabled thing>/<slot>" && bkMsg bkGrantsBad "\"sshd.service\" is not a unit of an enabled thing";
+    "read helper: grants need a reader thing, not host" =
+      bkMsg bkGrantsHost "are for a reader thing, not \"host\"";
     "backup: validate checks reads, snapshots and refusals" =
       let v = good.bnox.validate.text; in
       lib.hasInfix "== backup" v && lib.hasInfix "STREAM.SNAPSHOT.shop-bg-event-main" v && lib.hasInfix "STREAM.UPDATE.shop-bg-event-main" v && lib.hasInfix "bnox-backup is refused unlisted" v;
@@ -903,6 +972,7 @@ in
 {
   inherit expectations failed;
   goodHost = host { };
+  inherit bkCov;
   check = pkgs.runCommand "bnox-broker-eval" { } (
     if failed == [ ] then
       "echo ${toString (builtins.length (builtins.attrNames expectations))} expectations hold > $out"

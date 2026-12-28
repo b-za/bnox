@@ -77,7 +77,7 @@ ports = [ "front" "admin" ];      # .bnox/thing.nix
 
 ## Facets (v0.11.0)
 
-A **facet** is a section of a thing's manifest that another thing, its **hosting thing**, defines: the graph facet is bnox_graph's, the backup facet will be bnox_backup's. bnox checks a facet and publishes it per org without knowing what it means (D106, D108, D109; spec 5KJN).
+A **facet** is a section of a thing's manifest that another thing, its **hosting thing**, defines: the graph facet is bnox_graph's, the backup facet is bnox_backup's (bnox-backup `facets/backup.json`; v0.12.0, D148). bnox checks a facet and publishes it per org without knowing what it means (D106, D108, D109; spec 5KJN).
 
 **Using a facet.** In `.bnox/thing.nix`:
 
@@ -178,7 +178,7 @@ A separate part gets the slots its own file declares and its own seed, never its
 
 ## What every unit is told (D038)
 
-`BNOX_THING`, `BNOX_PART`, `BNOX_INSTANCE`, `BNOX_HOME`; for NATS things `NATS_URL`, `BNOX_NATS_ROOT`, `BNOX_NATS_ACTOR`, `BNOX_NATS_INBOX`, `BNOX_NATS_CONTRACTS`; `BNOX_ORGS` (its orgs from the packet, JSON), `BNOX_GRANTS` (each of its grants and the orgs it covers, JSON, D050), `BNOX_DEPS` (its declared ranges, JSON); when they apply: `BNOX_PORT_<NAME>` (its named ports, D063), `BNOX_BACKUP_ACTOR`, `BNOX_BACKUP_INBOX` and `BNOX_BACKUP_STREAMS` (the backup actor's reader, D062), `BNOX_BASE_URL` and `BNOX_INBOUND` (its granted addresses, D024), `BNOX_STATE_<NAME>`, `HTTPS_PROXY`, `BNOX_IDENTITY_PACKET`, `BNOX_PEOPLE`, `BNOX_PEOPLE_KEYS` and `BNOX_PEOPLE_GRANTS`, `BNOX_GATEWAY_MODE` (a gateway's mode in effect, D065); then its declared env.
+`BNOX_THING`, `BNOX_PART`, `BNOX_INSTANCE`, `BNOX_HOME`; for NATS things `NATS_URL`, `BNOX_NATS_ROOT`, `BNOX_NATS_ACTOR`, `BNOX_NATS_INBOX`, `BNOX_NATS_CONTRACTS`; `BNOX_ORGS` (its orgs from the packet, JSON), `BNOX_GRANTS` (each of its grants and the orgs it covers, JSON, D050), `BNOX_DEPS` (its declared ranges, JSON); when they apply: `BNOX_PORT_<NAME>` (its named ports, D063), `BNOX_BACKUP_ACTOR`, `BNOX_BACKUP_INBOX` and `BNOX_BACKUP_STREAMS` (the backup actor's reader, D062), `BNOX_BACKUP_READ` and `BNOX_BACKUP_GRANTS` (its read helper and grants, D152), `BNOX_BASE_URL` and `BNOX_INBOUND` (its granted addresses, D024), `BNOX_STATE_<NAME>`, `HTTPS_PROXY`, `BNOX_IDENTITY_PACKET`, `BNOX_PEOPLE`, `BNOX_PEOPLE_KEYS` and `BNOX_PEOPLE_GRANTS`, `BNOX_GATEWAY_MODE` (a gateway's mode in effect, D065); then its declared env.
 
 ## Start order and the start check
 

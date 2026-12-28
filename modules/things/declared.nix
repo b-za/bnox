@@ -200,6 +200,11 @@ let
           BNOX_BACKUP_INBOX = natsCfg.computed.backup.inbox;
           BNOX_BACKUP_STREAMS = builtins.toJSON natsCfg.computed.backup.streams;
         }
+        # v0.12.0 (D152): the backup read helper's socket, and what it grants
+        // lib.optionalAttrs (natsCfg.backup.reader == u.thing && natsCfg.backup.computed.helperOn) {
+          BNOX_BACKUP_READ = natsCfg.backup.computed.sock;
+          BNOX_BACKUP_GRANTS = builtins.toJSON natsCfg.backup.computed.grants;
+        }
         // lib.optionalAttrs nats {
           NATS_URL = if u.container then "nats://10.0.2.2:4222" else "nats://127.0.0.1:4222";
           BNOX_NATS_ROOT = root;
@@ -250,7 +255,11 @@ let
         lib.mapAttrsToList (n: s: "${statePath n}:${s.mount}") state
         ++ map (g: "${g.path}:${g.mount}${lib.optionalString g.ro ":ro"}") sharedGrants
         ++ map (l: "${l.leaf}:${l.mount}:ro") myLeaves
-        ++ lib.optional packet "${packetFile}:${packetAt}:ro";
+        ++ lib.optional packet "${packetFile}:${packetAt}:ro"
+        # v0.12.0 (D152): the backup read helper's socket folder
+        ++ lib.optional (natsCfg.backup.reader == u.thing && natsCfg.backup.computed.helperOn) (
+          let d = natsCfg.backup.computed.sockDir; in "${d}:${d}"
+        );
       extraOptions =
         lib.optional (tmpWanted tmp) "--tmpfs=/tmp:rw,size=${toString (tmpSize tmp)}m,mode=1777"
         # the user's supplementary groups reach the container (shared folders)

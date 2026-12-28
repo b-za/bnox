@@ -631,6 +631,7 @@ in
     ./declared.nix
     ./agents.nix
     ./order.nix
+    ./backup.nix
     ./units.nix
     ./runtimes/default.nix
     loader.topLevel
