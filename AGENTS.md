@@ -6,13 +6,13 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** none
+**Current session:** [[261228172753-9HUI|bnox: backup facet records, v0.12.0 scope]]
 
-**Latest session:** [[261227192834-T841|bnox: facets F8 to F11, bnox#14 points 5 to 7]]
+**Latest session:** [[261228172753-9HUI|bnox: backup facet records, v0.12.0 scope]]
 
 **Open jobs:**
 
-- none
+- [[261228173726-NMCX|J027]] — `open`
 
 **Handover** (from [[261227192834-T841|bnox: facets F8 to F11, bnox#14 points 5 to 7]]):
 
