@@ -75,6 +75,14 @@ ports = [ "front" "admin" ];      # .bnox/thing.nix
 
 `{port:<name>}` is the number for this host name. It may appear in `execStart` and `env` values, a separate part's `hardening.loopback` (`loopback = [ "{port:front}" "nats" ];`) and a component's `ingressPort` (`ingressPort = "{port:admin}";`). Every unit of the thing is told `BNOX_PORT_<NAME>` (`-` becomes `_`). Numbers are given from `bnox.ports.base` (19000), in order of thing and name. The host may pin one (`bnox.things.<t>.portPins.<name> = 19500;`), and the others skip pinned numbers. A port name the manifest does not list, a pin for no name, two names on one number, and a number that is an outbound proxy's are refused. Plain numbers keep working.
 
+## A thing or a library (D069)
+
+A capability is **a thing** when it needs an identity of its own: its own Unix user, broker key, grants and units. Make it a thing when any of these holds: it keeps a secret or session its callers must not see; it enforces a rule against callers trusted less; there must be one shared instance (one sign-in, one rate limit, one connection per account); its actions should be visible on the broker.
+
+It is **a library** only when all of these hold: it keeps no long-lived secret of its own (it borrows short-lived credentials, e.g. from bnox_auth); its caller sets the policy; and a broker hop would cost too much in data or latency. A library has no grants of its own: every program that uses it needs its own outbound routes, credentials and shares in host config.
+
+**Pinning a library.** A library lives in its own repo as a flake with semver tags. Each user pins it in its own `flake.lock` (a Go library comes from the flake input, not a Go proxy); `bnox-deploy` copies locked inputs to the host, private ones included (D067). bnox needs nothing else for it. Files from another thing's release at run time stay `uses.<slot>` (D033), not a library.
+
 ## Facets (v0.11.0)
 
 A **facet** is a section of a thing's manifest that another thing, its **hosting thing**, defines: the graph facet is bnox_graph's, the backup facet is bnox_backup's (bnox-backup `facets/backup.json`; v0.12.0, D148). bnox checks a facet and publishes it per org without knowing what it means (D106, D108, D109; spec 5KJN).
