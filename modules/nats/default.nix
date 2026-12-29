@@ -1163,7 +1163,7 @@ let
   # v0.12.0: run as the unit's start (a switch), the broker is reloaded as a
   # job; run as its reload (bnox-restore-switch), a job for nats would wait on
   # this one (nats is ordered after it), so the broker is signalled instead
-  authScriptWith = reloadNats: ''
+  authScriptWith = reloadNats: restartNats: ''
             set -euo pipefail
             dir=${stateDir}
             jqargs=()
@@ -1213,20 +1213,27 @@ let
             oldauth=$(printf '%s' "$old" | cut -d' ' -f2)
             if [ "$newset" != "$oldset" ]; then
               echo "bnox: nats settings changed: restarting the broker"
-              systemctl try-restart nats.service
+              ${restartNats}
             elif [ "$newauth" != "$oldauth" ]; then
               echo "bnox: nats users or permissions changed: reloading the broker"
               if ! systemctl is-active --quiet nats.service; then
                 echo "bnox: the broker is not running: nothing to reload"
               elif ! ${reloadNats}; then
                 echo "bnox: the reload was refused: restarting the broker instead" >&2
-                systemctl try-restart nats.service
+                ${restartNats}
               fi
             fi
             printf '%s %s' "$newset" "$newauth" > "$dir/.applied"
   '';
-  authScript = authScriptWith "systemctl reload nats.service";
-  authReloadScript = authScriptWith "systemctl kill --kill-whom=main --signal=HUP nats.service";
+  authScript = authScriptWith "systemctl reload nats.service" "systemctl try-restart nats.service";
+  # v0.12.0 (D158): run as this unit's reload, at a switch or by the restore
+  # switch; a job for nats queued from inside it must not wait on it (nats is
+  # ordered after this unit), so the restart is queued without blocking
+  # A switch queues reloads without order (D158): the keys are made first, so
+  # a new identity's seed exists; keygen does not wait on this unit.
+  authReloadScript = ''
+    systemctl reload bnox-nats-keygen.service
+  '' + authScriptWith "systemctl kill --kill-whom=main --signal=HUP nats.service" "systemctl --no-block try-restart nats.service";
   restoreSwitchJson = pkgs.writeText "bnox-nats-restore-switched.json" (builtins.toJSON restoreSwitched);
 
   # ---- streams' config ---------------------------------------------------
@@ -1804,6 +1811,11 @@ in
             # chown seeds to reader groups; traverse thing-owned 0750 slot dirs
             CapabilityBoundingSet = "CAP_CHOWN CAP_DAC_OVERRIDE";
           };
+          # v0.12.0 (D158): a changed unit is rerun in place at a switch, not
+          # stopped: a stop would stop bnox-nats-auth and nats, which require it
+          # (3XMZ). The script is idempotent: a key is generated only once.
+          reloadIfChanged = true;
+          reload = config.systemd.services.bnox-nats-keygen.script;
           script = ''
             set -euo pipefail
             umask 077
@@ -1860,6 +1872,10 @@ in
             permissionsJson
             settingsFile
           ];
+          # v0.12.0 (D158): a changed unit is reloaded at a switch, not
+          # restarted: a restart would restart nats, which requires it (3XMZ);
+          # the reload keeps D022's choice of reload or restart for the broker
+          reloadIfChanged = true;
           path = [
             keygenPy
             pkgs.jq
@@ -1876,9 +1892,9 @@ in
             # systemctl try-restart talks to pid 1 over a unix socket
             RestrictAddressFamilies = "AF_INET AF_INET6 AF_UNIX";
             CapabilityBoundingSet = "CAP_CHOWN";
-            # v0.12.0: a reload reruns the script without touching the broker
-            # (a restart of this unit would restart nats, which requires it):
-            # bnox-restore-switch uses it
+            # v0.12.0: a reload reruns the script without restarting this unit
+            # (a restart of it would restart nats, which requires it): a switch
+            # (D158) and bnox-restore-switch use it
             ExecReload = "${pkgs.writeShellScript "bnox-nats-auth-reload" authReloadScript}";
           };
           script = authScript;

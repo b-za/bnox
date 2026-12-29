@@ -6,9 +6,9 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** none
+**Current session:** [[261229121800-AZO2|bnox: release candidates for v0.12.0, bnox-restore, bnox-backup]]
 
-**Latest session:** [[261228172753-9HUI|bnox: backup facet records, v0.12.0 scope]]
+**Latest session:** [[261229121800-AZO2|bnox: release candidates for v0.12.0, bnox-restore, bnox-backup]]
 
 **Open jobs:**
 

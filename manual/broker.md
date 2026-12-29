@@ -221,6 +221,8 @@ nats --inbox-prefix <root>.inbox.ops stream restore <backup-folder>
 
 `bnox-nats-auth` reloads the broker when only users or permissions changed and restarts it only when its settings changed (or a reload is refused), saying which. NATS things restart only on a real restart.
 
+**At a switch (v0.12.0, D158).** `bnox-nats-keygen` and `bnox-nats-auth` are reloaded, not restarted, when they change: a restart of either would restart the broker, which requires them (before v0.12.0, any switch that changed permissions did, finding 3XMZ). Their reload reruns the same scripts; `bnox-nats-auth`'s first reruns the keys, so a new identity's key exists, then makes the choice above. A switch that changes only users or permissions keeps the broker running; one that changes its settings restarts it once.
+
 ## Separate parts
 
 See [things.md](./things.md): a part's own cells (`own`), the durables (`consumers`) and buckets (`buckets`) of its thing it uses, its seed slot `nats_seed_<actor>`.
