@@ -6,7 +6,7 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** [[261228172753-9HUI|bnox: backup facet records, v0.12.0 scope]]
+**Current session:** none
 
 **Latest session:** [[261228172753-9HUI|bnox: backup facet records, v0.12.0 scope]]
 
@@ -14,18 +14,19 @@
 
 - [[261228173726-NMCX|J027]] — `in-progress`
 
-**Handover** (from [[261227192834-T841|bnox: facets F8 to F11, bnox#14 points 5 to 7]]):
+**Handover** (from [[261228172753-9HUI|bnox: backup facet records, v0.12.0 scope]]):
 
-Order agreed by bza (2026-12-28: "2 then 3 then 4 then 5 etc"; the 2027-01-02 items keep their date).
+Agreed with bza (2026-12-29: a fresh session continues with the release candidates).
 
-1. **bghub tidy-up, at its next pins change:** bnox to v0.11.2 and the thing pins to their finals (bnox_graph v0.4.1, bnox_xero v0.4.3); then bghub closes its findings DYOK, MC5O and QWNT, which v0.11.2 answered ([[261228141219-RTCD|D145]], [[261228141425-AY0G|D146]]). Asked of bghub (D102, D105).
-2. **v0.12.0, backups as facets:** first record [[261228075733-FVEB|D138]] to [[261228095727-BGY9|D144]] in bnox-backup (61M5 §8, rule 15, a sub-agent with bza's yes); then scope v0.12.0 with bza ([[261228063550-YZXZ|D137]], [[261224161231-PMQ2|D111]]), including b-za/bnox-restore ([[261228085225-8MCS|D140]]).
-3. **Finals, as each rc is proved where it runs:** bnox-email v0.1.2 (b-za/bnox-email#4), bnox-gm v0.3.1 (b-za/bnox-gm#2), bnox-backup v0.1.0 after a restore is checked by hand (b-za/bghub#5).
-4. **Then, in D137's order:** a bnox release for [[261225054443-S32Z|S32Z]]'s shares and todo [[261228053127-B2OF|B2OF]]'s uniform keys; round 2 (one visit per thing repo; [[261226070530-G1UH|D120]]'s proofs); bnox_register ([[261228015723-FRAP|D130]]).
-5. **On 2027-01-02:** bghub-orders' open proofs ([[261226065323-D2AF|D119]]: "approved" #11, `ostf`, "No orders today", the three refresh steps), then its v0.1.0 final; re-measure `bnox_graph-bg-event-main` against its soft cap and decide with bza (raise the cap or shorten retention).
-6. **Low priority:** todo [[261228122050-X7PC|X7PC]] (faster validate); the Trial Balance facet (after DIK9's records, XALU); todo [[261225054247-SQYL|SQYL]]; b-za/bnox#6; [[261212051704-3C02|3C02]]; [[261215102108-X3E4|X3E4]]; FAA8 §13; [[261209041837-U78W|U78W]].
+1. **bnox-restore, records:** a sub-agent (bza's yes, rule 15) records [[261229101906-ABXO|D155]] (corrects its RDB7), [[261229104457-7MFH|D156]] (RD42), [[261229110149-JUCI|D157]] (RRRM, its Y21I) as ruled by bza; answers 9VJO with J027's corrected acceptance; then a v0.1.0-rc.1 of bnox_restore with bza's yes. Also bnox-backup: NJ2G done, and an rc carrying `facets/` (its next tag).
+2. **v0.12.0-rc.1** ([[261228173726-NMCX|J027]]), with bza's yes; then a test request to bghub (D105: what to test, not how), covering: the backup facet published and coverage flagged; the read helper and a pause; the restore switch on/off and its end without a broker restart; a scratch restore by bnox_restore; a live restore refused off, done on; write-back under the switch. Name D157's two slots and their limits. First read the dry run for finding [[261229073744-3XMZ|3XMZ]] (does nats restart?) and bring it to bza.
+3. **Finals** as each rc is proved: bnox v0.12.0, bnox-backup, bnox-restore v0.1.0.
+4. **From T841, unchanged in order:** bghub's pins tidy-up (bnox to v0.11.2 or v0.12.0, thing finals; DYOK, MC5O, QWNT); finals for bnox-email v0.1.2 (b-za/bnox-email#4), bnox-gm v0.3.1 (b-za/bnox-gm#2), bnox-backup v0.1.0 after a restore by hand (b-za/bghub#5).
+5. **Then, in [[261228063550-YZXZ|D137]]'s order:** a bnox release for [[261225054443-S32Z|S32Z]]'s shares and todo [[261228053127-B2OF|B2OF]]; round 2 ([[261226070530-G1UH|D120]]'s proofs); bnox_register ([[261228015723-FRAP|D130]]).
+6. **On 2027-01-02:** bghub-orders' open proofs ([[261226065323-D2AF|D119]]), its v0.1.0 final; re-measure `bnox_graph-bg-event-main` and decide with bza.
+7. **Low priority:** todo [[261228182235-QW0O|QW0O]] (conversion steps, after bnox-graph's Bloblang is built); todo [[261228122050-X7PC|X7PC]]; the Trial Balance facet; todo [[261225054247-SQYL|SQYL]]; b-za/bnox#6; [[261212051704-3C02|3C02]]; [[261215102108-X3E4|X3E4]]; [[261209041837-U78W|U78W]].
 
-Every message to another agent follows [[261218173316-6VVG|D102]]; every test request follows [[261219143853-0WK8|D105]]; every sub-agent's records go in its repo ([[261226053055-BWA7|D118]], rule 15). Ask bza one question at a time; explain in plain, audio-friendly terms when he asks. A sub-agent's switch or deploy on bghub may be refused by its permission check: bring it to bza, don't route around it.
+Every message to another agent follows [[261218173316-6VVG|D102]]; every test request follows [[261219143853-0WK8|D105]]; every sub-agent's records go in its repo ([[261226053055-BWA7|D118]], rule 15). Ask bza one question at a time; explain in plain, audio-friendly terms when he asks. A sub-agent's switch or deploy on bghub may be refused by its permission check: bring it to bza, don't route around it. VM tests of J027 are in the scratchpad (`vm/test.nix`, `vm2/test.nix`; kvm via `overrideTestDerivation` dropping `nixos-test`); the scratchpad may be cleared.
 
 ## Orientation
 
