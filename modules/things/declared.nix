@@ -200,6 +200,19 @@ let
           BNOX_BACKUP_INBOX = natsCfg.computed.backup.inbox;
           BNOX_BACKUP_STREAMS = builtins.toJSON natsCfg.computed.backup.streams;
         }
+        # v0.12.0 (D140, D074): the restore actor, for its reader's units
+        // lib.optionalAttrs (natsCfg.restore.reader == u.thing) (
+          {
+            BNOX_RESTORE_ACTOR = "bnox-restore";
+            BNOX_RESTORE_INBOX = natsCfg.computed.restore.inbox;
+          }
+          // lib.optionalAttrs (natsCfg.restore.computed.writeOn or false) {
+            BNOX_RESTORE_WRITE = natsCfg.restore.computed.writeSock;
+          }
+          // lib.optionalAttrs natsCfg.computed.scratch.on {
+            BNOX_RESTORE_SCRATCH = "nats://${if u.container then "10.0.2.2" else "127.0.0.1"}:${toString natsCfg.computed.scratch.port}";
+          }
+        )
         # v0.12.0 (D152): the backup read helper's socket, and what it grants
         // lib.optionalAttrs (natsCfg.backup.reader == u.thing && natsCfg.backup.computed.helperOn) {
           BNOX_BACKUP_READ = natsCfg.backup.computed.sock;
@@ -256,6 +269,8 @@ let
         ++ map (g: "${g.path}:${g.mount}${lib.optionalString g.ro ":ro"}") sharedGrants
         ++ map (l: "${l.leaf}:${l.mount}:ro") myLeaves
         ++ lib.optional packet "${packetFile}:${packetAt}:ro"
+        # v0.12.0 (D073): the restore write helper's socket folder
+        ++ lib.optional (natsCfg.restore.reader == u.thing && (natsCfg.restore.computed.writeOn or false)) "/run/bnox/restore-write:/run/bnox/restore-write"
         # v0.12.0 (D152): the backup read helper's socket folder
         ++ lib.optional (natsCfg.backup.reader == u.thing && natsCfg.backup.computed.helperOn) (
           let d = natsCfg.backup.computed.sockDir; in "${d}:${d}"

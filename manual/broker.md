@@ -191,6 +191,23 @@ Anything not granted is refused. A live folder may change while it is read (tar 
 
 **Pause** (v0.12.0, D153, D071). Whenever the host has a backup actor, every thing on the broker may hear `request.bnox-backup.<org>.<owner>.backup.pause` and `.resume`, and `bnox-backup` may send them. The org routes the request to the install serving it (`-` for the default install). bnox reserves the subjects; a thing answers if it can pause (its backup facet's `pause: "self"`): it holds still, replies, and resumes by itself when the request's lease (`{"leaseSec": n}`) ends, or on `resume`. A thing that cannot pause ignores it.
 
+## The restore actor and the scratch broker (v0.12.0, D140, D073, D074)
+
+```nix
+bnox.nats.restore = { reader = "bnox_restore"; switchMaxMinutes = 120; };   # or "host"; not the backup reader
+bnox.nats.scratch = { enable = true; port = 4223; storeMax = "10GiB"; };
+```
+
+`bnox-restore` is a host actor whose key reaches only the reader's components (slot `nats_seed_bnox-restore`, as `BNOX_RESTORE_SEED`, with `BNOX_RESTORE_ACTOR` and `BNOX_RESTORE_INBOX`). On the live broker it reads stream info and lists only.
+
+**The restore switch.** A person turns it on as root on the host: `bnox-restore-switch on [minutes]` (at most `switchMaxMinutes`), `off`, `status`. While it is on, `bnox-restore` may also restore streams from snapshots, delete or change a stream (to retire the one a restore replaces), and publish into stored subjects (to copy messages in by hand); never the contracts bucket's stream. The switch is the file `/var/lib/bnox/nats/restore-switch` holding its end time; `bnox-nats-auth` merges the rights while it is in the future and reloads the broker, and a timer reruns it at the end, so it turns off by itself (the rights go a few seconds after the end time, once the broker has reloaded).
+
+**Writing folders and slots back.** With backup grants (`bnox.nats.backup.state`, `.shared`, `.slots`) and a reader thing, `bnox-restore-write`, run as root per connection, listens on `/run/bnox/restore-write/sock`, which only the restore reader may open (`BNOX_RESTORE_WRITE`). Only while the switch is on: `write state <thing> <name>`, `write shared <folder>` or `write slot <thing> <slot>`, then a tar of that folder or file on the same connection; one status line answers. The new copy is unpacked beside the target, owned and moded as bnox makes it, and swapped in; the old one is kept as `.<name>.before-restore-<time>`. A state folder is refused while any of its thing's units runs.
+
+**The scratch broker.** A second nats-server on `127.0.0.1:<port>` with its own folder (`/var/lib/bnox-scratch`), where only `bnox-restore` can log in, with full rights. The reader's units are told `BNOX_RESTORE_SCRATCH` (a container reaches it as `10.0.2.2`). Restores there need no switch; whatever uses it wipes it after.
+
+**Swaps** go through host config at a switch (`bnox.nats.map`, v0.10.0); run-time swaps are not built (D154).
+
 **Restore is by hand, as `ops`.** `ops` may publish restore chunks (`$JS.SNAPSHOT.RESTORE.>`). The stream must not exist, so a restore is:
 
 ```bash

@@ -138,6 +138,22 @@ let
     bnox.things.bkuser = { enable = true; fixture = true; source = "${fx}/bkuser"; components.main = { }; };
     bnox.nats.backup = lib.mkForce { reader = "caller"; owners = [ ]; streams = [ "bkuser-event-main" ]; buckets = [ "bkuser-notes" ]; state = [ "bkuser.db" ]; };
   }).config;
+  # v0.12.0 (D140, D073, D074): the restore actor, its switch, the scratch broker
+  rsHost = (host {
+    bnox.things.keeper = keeperThing;
+    bnox.nats.restore.reader = "keeper";
+    bnox.nats.scratch.enable = true;
+  }).config;
+  rsWrite = (host {
+    bnox.things.keeper = keeperThing;
+    bnox.things.bkuser = { enable = true; fixture = true; source = "${fx}/bkuser"; components.main = { }; };
+    bnox.nats.restore.reader = "bkuser";
+    bnox.nats.backup.state = [ "keeper.db" ];
+    bnox.nats.backup.slots = [ "keeper/api_key" ];
+  }).config;
+  rsSameReader = (host { bnox.nats.restore.reader = "caller"; }).config;
+  rsScratchOnly = (host { bnox.nats.scratch.enable = true; }).config;
+  rsNope = (host { bnox.nats.restore.reader = "nope"; }).config;
   noBackupIds = (host { bnox.nats.backup = lib.mkForce { reader = null; owners = [ ]; streams = [ ]; buckets = [ ]; }; }).config.bnox.nats.computed.identities;
   bkMsg = cfg: m: lib.any (a: !a.assertion && lib.hasInfix m a.message) cfg.assertions;
   # v0.9.2 (D087, J023): the backup actor with no reader, its key root-only
@@ -595,6 +611,40 @@ let
       let v = bkCov.bnox.validate.text; in
       builtins.fromJSON (builtins.readFile bkCov.bnox.nats.backup.computed.coverageFile) ? "bkuser.facet.backup" && lib.hasInfix "bnox-backup-coverage.json" v
       && lib.hasInfix "which this build does not cover" v && !(lib.hasInfix "bnox-backup-coverage.json" good.bnox.validate.text);
+    "restore: bnox-restore reads stream info on the live broker, and restores nothing without the switch" =
+      let p = rsHost.bnox.nats.computed.identities.bnox-restore.publish; in
+      has p "$JS.API.STREAM.INFO.*" && has p "$JS.API.STREAM.NAMES"
+      && !(lib.any (x: lib.hasInfix "RESTORE" x || lib.hasInfix "DELETE" x || lib.hasInfix "UPDATE" x || lib.hasPrefix "test." x) p)
+      && rsHost.bnox.nats.computed.identities.bnox-restore.subscribe == [ "test.inbox.bnox-restore.>" ];
+    "restore: the switch adds restore, delete, update and stored publishes, never the contracts bucket's stream" =
+      let w = builtins.fromJSON (builtins.readFile rsHost.bnox.nats.computed.restore.switchedFile); in
+      has w.publish "$JS.API.STREAM.RESTORE.*" && has w.publish "$JS.SNAPSHOT.RESTORE.*.>" && has w.publish "test.record.>"
+      && has w.publishDeny "$JS.API.STREAM.RESTORE.KV_test-contracts" && has w.publishDeny "$JS.API.STREAM.DELETE.KV_test-contracts";
+    "restore: bnox-nats-auth merges the switch while it is on, and drops an expired one" =
+      let sc = rsHost.systemd.services.bnox-nats-auth.script; in
+      lib.hasInfix "/var/lib/bnox/nats/restore-switch" sc && lib.hasInfix "bnox-nats-restore-switched.json" sc && lib.hasInfix "the restore switch has ended" sc;
+    "restore: its key reaches the reader's units only, as BNOX_RESTORE_SEED; the switch command is installed" =
+      lib.hasInfix "slot bnox-restore /var/lib/bnox/secrets/keeper/nats_seed_bnox-restore BNOX_RESTORE_SEED" rsHost.systemd.services.bnox-nats-keygen.script
+      && has rsHost.systemd.services.keeper-main.serviceConfig.EnvironmentFile "-/var/lib/bnox/secrets/keeper/nats_seed_bnox-restore"
+      && rsHost.systemd.services.keeper-main.environment.BNOX_RESTORE_ACTOR == "bnox-restore"
+      && rsHost.systemd.services.keeper-main.environment.BNOX_RESTORE_SCRATCH == "nats://127.0.0.1:4223"
+      && !(rsHost.systemd.services.caller-main.environment ? BNOX_RESTORE_ACTOR)
+      && lib.any (p: (p.name or "") == "bnox-restore-switch") rsHost.environment.systemPackages;
+    "restore: the scratch broker runs only when on, as nats, on loopback" =
+      rsHost.systemd.services ? bnox-nats-scratch && !(good.systemd.services ? bnox-nats-scratch)
+      && rsHost.systemd.services.bnox-nats-scratch.serviceConfig.User == "nats"
+      && lib.hasPrefix "+" rsHost.systemd.services.bnox-nats-scratch.serviceConfig.ExecStartPre
+      && !(good.bnox.nats.computed.identities ? bnox-restore);
+    "restore writes: the helper takes the backup grants, the switch file, and a socket only the restore reader may open" =
+      let so = rsWrite.systemd.sockets.bnox-restore-write.socketConfig; sv = rsWrite.systemd.services."bnox-restore-write@".serviceConfig; in
+      so.SocketUser == "bkuser" && so.SocketMode == "0600"
+      && lib.hasInfix "/var/lib/bnox/nats/restore-switch" sv.ExecStart && lib.hasInfix "bnox-restore-grants.json" sv.ExecStart
+      && rsWrite.bnox.nats.restore.computed.writeGrants == { state = [ "keeper.db" ]; shared = [ ]; slots = [ "keeper/api_key" ]; }
+      && rsWrite.systemd.services.bkuser-main.environment.BNOX_RESTORE_WRITE == "/run/bnox/restore-write/sock"
+      && !(rsHost.systemd.sockets ? bnox-restore-write);
+    "restore: an unknown reader, the backup reader, or a scratch broker without a restore actor is refused" =
+      anyMsg rsNope "restore.reader: \"nope\" is no enabled thing" && anyMsg rsSameReader "may not also restore"
+      && anyMsg rsScratchOnly "no restore actor to use it";
     "read helper: none without grants" =
       !(good.systemd.sockets ? bnox-backup-read) && !(good.systemd.services.caller-main.environment ? BNOX_BACKUP_READ);
     "read helper: bad grants are refused" =

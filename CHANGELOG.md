@@ -4,10 +4,11 @@ Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fix
 
 ## v0.12.0 (unreleased)
 
-Job J027, D148: backup and restore's bnox pieces. Built so far: the backup half.
+Job J027, D148: backup and restore's bnox pieces. Built so far: the backup half and the restore half (no run-time swaps, D154).
 
 - **Validate flags backup facet items the build doesn't cover** (D148 item 1, 5KJN). For each published backup facet (hosted by bnox_backup, bnox-backup `facets/backup.json`), an item that isn't secret and names a stream, bucket or state folder that `bnox.nats.backup` doesn't cover is a skip naming it. The backup facet is checked and published like any facet (v0.11.0).
 - **The backup read helper** (D152; D070 point 4, D081, D143). The host grants the backup actor's reader state folders, shared folders, secret slots and units to stop (`bnox.nats.backup.state`, `.shared`, `.slots`, `.stop`). `bnox-backup-read`, run as root per connection on a socket only the reader may open, streams a granted folder or slot as tar and stops and starts granted units under a lease. The reader gets no mounts, groups or rights on other things' files. Tested in a NixOS VM.
+- **The restore actor, its switch and the scratch broker** (D140, D073, D074). `bnox.nats.restore.reader` gets `bnox-restore`'s key; on the live broker it reads stream info only. `bnox-restore-switch on [minutes]` (root) adds, until it ends by itself, the rights to restore, retire or replace a stream and copy messages in; never the contracts bucket's stream. `bnox-restore-write` writes granted folders and slots back under the switch, keeping the old copy, and refuses a state folder while its thing runs. `bnox.nats.scratch.enable` runs a second broker on loopback for `bnox-restore` alone. Run-time swaps are not built; swaps stay with host config at a switch (D154). Manual: [broker.md](./manual/broker.md#the-restore-actor-and-the-scratch-broker-v0120-d140-d073-d074).
 - **Pause requests** (D153, D071). With a backup actor on the host, every thing on the broker may hear `request.bnox-backup.<org>.<owner>.backup.{pause,resume}`, and `bnox-backup` may send them. Manual: [broker.md](./manual/broker.md#the-backup-actor-v080-d062).
 
 ## v0.11.2 (2026-12-28)

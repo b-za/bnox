@@ -382,6 +382,37 @@ let
     ++ lib.optional (backupStreams == [ ]) "bnox.nats.backup: a reader but nothing listed to back up (bnox D062)"
   );
 
+  # ---- v0.12.0 (D140, D073, D074): the restore actor, its switch, the
+  # scratch broker ----------------------------------------------------------
+  rs = cfg.restore;
+  restoreOn = rs.reader != null;
+  restoreByHost = rs.reader == "host";
+  scratchOn = cfg.scratch.enable;
+  switchFile = "${stateDir}/restore-switch";
+  # what the switch adds on the live broker (D073 point 3): restore a stream
+  # from a snapshot, delete the one it replaces, copy messages in by hand
+  # (D074 point 4); never the contracts bucket's stream
+  restoreSwitched = {
+    publish = [
+      "$JS.API.STREAM.RESTORE.*"
+      "$JS.SNAPSHOT.RESTORE.*.>"
+      "$JS.API.STREAM.DELETE.*"
+      "$JS.API.STREAM.UPDATE.*"
+    ] ++ map (k: abs "${k}.>") storedKinds;
+    publishDeny = [
+      "$JS.API.STREAM.RESTORE.KV_${cfg.contractsBucket}"
+      "$JS.SNAPSHOT.RESTORE.KV_${cfg.contractsBucket}.>"
+      "$JS.API.STREAM.DELETE.KV_${cfg.contractsBucket}"
+      "$JS.API.STREAM.UPDATE.KV_${cfg.contractsBucket}"
+    ];
+  };
+  restoreErrors =
+    lib.optional (restoreOn && !restoreByHost && !(lib.any (t: t.name == rs.reader) natsThings))
+      "bnox.nats.restore.reader: \"${rs.reader}\" is no enabled thing that uses NATS, nor \"host\" (bnox D140)"
+    ++ lib.optional (restoreOn && !restoreByHost && rs.reader == bk.reader)
+      "bnox.nats.restore.reader: the backup actor's reader \"${rs.reader}\" may not also restore (bnox D062, D140 point 3)"
+    ++ lib.optional (scratchOn && !restoreOn) "bnox.nats.scratch: on, but there is no restore actor to use it (bnox D074 point 2)";
+
   partUseErrors = lib.concatLists (
     lib.mapAttrsToList (
       n: a:
@@ -616,6 +647,22 @@ let
         ]) backupStreams
         # v0.12.0 (D153): pause and resume requests to any thing
         ++ [ (abs (pauseCell "*")) ];
+        subscribe = [ ];
+      };
+    };
+  }
+  // lib.optionalAttrs restoreOn {
+    # v0.12.0 (D140, D073): reads stream info on the live broker; restores
+    # only while the restore switch is on (restoreSwitched, merged by
+    # bnox-nats-auth); full rights in the scratch broker (D074)
+    bnox-restore = {
+      type = "host";
+      readers = null; # root only; its reader (unless "host") gets the slot nats_seed_bnox-restore
+      owner = "host";
+      own = { publish = [ ]; subscribe = [ ]; };
+      consume = [ ];
+      extra = {
+        publish = [ "$JS.API.INFO" "$JS.API.STREAM.NAMES" "$JS.API.STREAM.LIST" "$JS.API.STREAM.INFO.*" ];
         subscribe = [ ];
       };
     };
@@ -1103,7 +1150,7 @@ let
     ) (builtins.removeAttrs cfg.map [ "keepDays" ])
   );
 
-  errors = ownerErrors ++ grantErrors ++ actorErrors ++ packetErrors ++ storageErrors ++ partUseErrors ++ backupErrors ++ installErrors ++ mapErrors;
+  errors = ownerErrors ++ grantErrors ++ actorErrors ++ packetErrors ++ storageErrors ++ partUseErrors ++ backupErrors ++ restoreErrors ++ installErrors ++ mapErrors;
 
   permissionsJson = pkgs.writeText "bnox-nats-permissions.json" (
     builtins.toJSON (
@@ -1112,6 +1159,75 @@ let
       }) identities
     )
   );
+
+  # v0.12.0: run as the unit's start (a switch), the broker is reloaded as a
+  # job; run as its reload (bnox-restore-switch), a job for nats would wait on
+  # this one (nats is ordered after it), so the broker is signalled instead
+  authScriptWith = reloadNats: ''
+            set -euo pipefail
+            dir=${stateDir}
+            jqargs=()
+            for id in $(jq -r 'keys[]' ${permissionsJson}); do
+              jqargs+=(--arg "$id" "$(python3 ${nkeyPy} "$dir/$id.seed")")
+            done
+            # v0.12.0 (D073 point 3): while the restore switch is on and not
+            # expired, bnox-restore gets the live restore rights; an expired
+            # switch is removed here
+            sw=false
+            if [ -f ${switchFile} ]; then
+              if [ "$(cat ${switchFile} 2>/dev/null || echo 0)" -gt "$(date +%s)" ] 2>/dev/null; then sw=true
+              else rm -f ${switchFile}; echo "bnox: the restore switch has ended"; fi
+            fi
+            jq -n "''${jqargs[@]}" --argjson sw "$sw" --slurpfile perms ${permissionsJson} --slurpfile swp ${restoreSwitchJson} '
+              ($perms[0] | if $sw and has("bnox-restore")
+                then .["bnox-restore"].publish += $swp[0].publish | .["bnox-restore"].publishDeny += $swp[0].publishDeny
+                else . end) as $p
+              | {authorization: {users: [ ($p | to_entries[])
+                | {nkey: $ARGS.named[.key],
+                   permissions: ({publish: ({allow: .value.publish}
+                                           + (if (.value.publishDeny | length) > 0 then {deny: .value.publishDeny} else {} end)),
+                                 subscribe: ({allow: .value.subscribe}
+                                             + (if ((.value.subscribeDeny // []) | length) > 0 then {deny: .value.subscribeDeny} else {} end))}
+                                + (if (.value.allowResponses | type) == "object" then {allow_responses: .value.allowResponses}
+                                   elif .value.allowResponses then {allow_responses: true} else {} end))} ]}}
+            ' > "$dir/auth.json.new"
+            chown root:nats "$dir/auth.json.new"
+            chmod 0640 "$dir/auth.json.new"
+
+            ln -sfn "${settingsFile}" "$dir/settings.json"
+            printf 'include "settings.json"\ninclude "auth.json"\n' > "$dir/nats.conf"
+            chmod 0644 "$dir/nats.conf"
+
+            # validate the full config with the new auth before it can reach a restart (G9)
+            printf 'include "settings.json"\ninclude "auth.json.new"\n' > "$dir/nats.conf.check"
+            ${pkgs.nats-server}/bin/nats-server -c "$dir/nats.conf.check" -t
+            rm -f "$dir/nats.conf.check"
+            mv "$dir/auth.json.new" "$dir/auth.json"
+
+            # v0.6.0 (D022): reload when only users or permissions changed,
+            # restart only when the settings did (or a reload is refused)
+            newset="settings=$(readlink "$dir/settings.json")"
+            newauth="auth=$(sha256sum "$dir/auth.json" | cut -d' ' -f1)"
+            old=$(cat "$dir/.applied" 2>/dev/null || true)
+            oldset=$(printf '%s' "$old" | cut -d' ' -f1)
+            oldauth=$(printf '%s' "$old" | cut -d' ' -f2)
+            if [ "$newset" != "$oldset" ]; then
+              echo "bnox: nats settings changed: restarting the broker"
+              systemctl try-restart nats.service
+            elif [ "$newauth" != "$oldauth" ]; then
+              echo "bnox: nats users or permissions changed: reloading the broker"
+              if ! systemctl is-active --quiet nats.service; then
+                echo "bnox: the broker is not running: nothing to reload"
+              elif ! ${reloadNats}; then
+                echo "bnox: the reload was refused: restarting the broker instead" >&2
+                systemctl try-restart nats.service
+              fi
+            fi
+            printf '%s %s' "$newset" "$newauth" > "$dir/.applied"
+  '';
+  authScript = authScriptWith "systemctl reload nats.service";
+  authReloadScript = authScriptWith "systemctl kill --kill-whom=main --signal=HUP nats.service";
+  restoreSwitchJson = pkgs.writeText "bnox-nats-restore-switched.json" (builtins.toJSON restoreSwitched);
 
   # ---- streams' config ---------------------------------------------------
   # complete and explicit (G8): natscli applies no defaults for absent fields
@@ -1385,6 +1501,7 @@ in
     ./identity.nix
     ./space.nix
     ./facets.nix
+    ./restore.nix
   ];
 
   options.bnox.nats = {
@@ -1463,6 +1580,25 @@ in
         default = [ ];
         description = "Single buckets (<owner>-<bucket>) bnox-backup may snapshot.";
       };
+    };
+    # v0.12.0 (D140, D073): the restore actor, bnox-restore
+    restore = {
+      reader = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "The thing whose units get bnox-restore's key (slot nats_seed_bnox-restore, as BNOX_RESTORE_SEED), normally bnox_restore (D140); \"host\" = the actor without a reader, its seed root-only; null = no restore actor.";
+      };
+      switchMaxMinutes = lib.mkOption {
+        type = lib.types.ints.positive;
+        default = 120;
+        description = "The longest the restore switch may stay on; it turns off by itself (D073 point 3).";
+      };
+    };
+    # v0.12.0 (D074): the scratch broker
+    scratch = {
+      enable = lib.mkEnableOption "the scratch broker: a second broker on its own port and folder, reachable only by bnox-restore (D074)";
+      port = lib.mkOption { type = lib.types.port; default = 4223; description = "The scratch broker's port, on 127.0.0.1."; };
+      storeMax = lib.mkOption { type = lib.types.str; default = "10GiB"; description = "The scratch broker's file store limit."; };
     };
     grants = lib.mkOption {
       type = lib.types.attrsOf (lib.types.listOf (lib.types.submodule grantModule));
@@ -1574,6 +1710,8 @@ in
         opsInbox = identities.ops.inbox;
         # v0.8.0 (D062)
         backup = { on = backupOn; streams = backupStreams; inbox = "${root}.inbox.bnox-backup"; };
+        restore = { on = restoreOn; byHost = restoreByHost; inbox = "${root}.inbox.bnox-restore"; inherit switchFile; switchedFile = restoreSwitchJson; };
+        scratch = { on = scratchOn; inherit (cfg.scratch) port; };
       };
     }
     (lib.mkIf natsEnabled {
@@ -1707,6 +1845,9 @@ in
             ${lib.optionalString (backupOn && !backupByHost && identities ? bnox-backup)
               # v0.8.0 (D062): its own variable, beside the reader's own NATS_SEED
               "slot bnox-backup /var/lib/bnox/secrets/${bk.reader}/nats_seed_bnox-backup BNOX_BACKUP_SEED"}
+            ${lib.optionalString (restoreOn && !restoreByHost && identities ? bnox-restore)
+              # v0.12.0 (D140): the restore actor's key, for its reader
+              "slot bnox-restore /var/lib/bnox/secrets/${rs.reader}/nats_seed_bnox-restore BNOX_RESTORE_SEED"}
           '';
         };
 
@@ -1735,58 +1876,12 @@ in
             # systemctl try-restart talks to pid 1 over a unix socket
             RestrictAddressFamilies = "AF_INET AF_INET6 AF_UNIX";
             CapabilityBoundingSet = "CAP_CHOWN";
+            # v0.12.0: a reload reruns the script without touching the broker
+            # (a restart of this unit would restart nats, which requires it):
+            # bnox-restore-switch uses it
+            ExecReload = "${pkgs.writeShellScript "bnox-nats-auth-reload" authReloadScript}";
           };
-          script = ''
-            set -euo pipefail
-            dir=${stateDir}
-            jqargs=()
-            for id in $(jq -r 'keys[]' ${permissionsJson}); do
-              jqargs+=(--arg "$id" "$(python3 ${nkeyPy} "$dir/$id.seed")")
-            done
-            jq -n "''${jqargs[@]}" --slurpfile perms ${permissionsJson} '
-              {authorization: {users: [ ($perms[0] | to_entries[])
-                | {nkey: $ARGS.named[.key],
-                   permissions: ({publish: ({allow: .value.publish}
-                                           + (if (.value.publishDeny | length) > 0 then {deny: .value.publishDeny} else {} end)),
-                                 subscribe: ({allow: .value.subscribe}
-                                             + (if ((.value.subscribeDeny // []) | length) > 0 then {deny: .value.subscribeDeny} else {} end))}
-                                + (if (.value.allowResponses | type) == "object" then {allow_responses: .value.allowResponses}
-                                   elif .value.allowResponses then {allow_responses: true} else {} end))} ]}}
-            ' > "$dir/auth.json.new"
-            chown root:nats "$dir/auth.json.new"
-            chmod 0640 "$dir/auth.json.new"
-
-            ln -sfn "${settingsFile}" "$dir/settings.json"
-            printf 'include "settings.json"\ninclude "auth.json"\n' > "$dir/nats.conf"
-            chmod 0644 "$dir/nats.conf"
-
-            # validate the full config with the new auth before it can reach a restart (G9)
-            printf 'include "settings.json"\ninclude "auth.json.new"\n' > "$dir/nats.conf.check"
-            ${pkgs.nats-server}/bin/nats-server -c "$dir/nats.conf.check" -t
-            rm -f "$dir/nats.conf.check"
-            mv "$dir/auth.json.new" "$dir/auth.json"
-
-            # v0.6.0 (D022): reload when only users or permissions changed,
-            # restart only when the settings did (or a reload is refused)
-            newset="settings=$(readlink "$dir/settings.json")"
-            newauth="auth=$(sha256sum "$dir/auth.json" | cut -d' ' -f1)"
-            old=$(cat "$dir/.applied" 2>/dev/null || true)
-            oldset=$(printf '%s' "$old" | cut -d' ' -f1)
-            oldauth=$(printf '%s' "$old" | cut -d' ' -f2)
-            if [ "$newset" != "$oldset" ]; then
-              echo "bnox: nats settings changed: restarting the broker"
-              systemctl try-restart nats.service
-            elif [ "$newauth" != "$oldauth" ]; then
-              echo "bnox: nats users or permissions changed: reloading the broker"
-              if ! systemctl is-active --quiet nats.service; then
-                echo "bnox: the broker is not running: nothing to reload"
-              elif ! systemctl reload nats.service; then
-                echo "bnox: the reload was refused: restarting the broker instead" >&2
-                systemctl try-restart nats.service
-              fi
-            fi
-            printf '%s %s' "$newset" "$newauth" > "$dir/.applied"
-          '';
+          script = authScript;
         };
 
         # v0.6.0 (D035): one setup unit per owner, ./space.nix

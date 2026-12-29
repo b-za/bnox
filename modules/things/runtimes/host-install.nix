@@ -18,7 +18,9 @@ let
         nats = thing.hardening.network.nats;
         allSlots = thing.secrets ++ comp.secrets ++ lib.optional thing.hardening.network.nats "nats_seed"
           # v0.8.0 (D062): the backup actor's key, for its reader's components
-          ++ lib.optional (config.bnox.nats.backup.reader == thing.name) "nats_seed_bnox-backup";
+          ++ lib.optional (config.bnox.nats.backup.reader == thing.name) "nats_seed_bnox-backup"
+          # v0.12.0 (D140): the restore actor's key, for its reader's components
+          ++ lib.optional (config.bnox.nats.restore.reader == thing.name) "nats_seed_bnox-restore";
         decl = bnoxDeclared.unit {
           thing = thing.name;
           inherit compName comp;
