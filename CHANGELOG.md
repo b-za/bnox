@@ -2,9 +2,9 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fixes, minor = a feature batch that may break, marked **Breaking**; from v1.0.0 strict semver, major = breaking; bnox D085). Earlier versions are the folders under `versions/`.
 
-## v0.12.0 (unreleased)
+## v0.12.0 (2026-12-30)
 
-Job J027, D148: backup and restore's bnox pieces. Built so far: the backup half and the restore half (no run-time swaps, D154).
+Job J027, D148: backup and restore's bnox pieces (no run-time swaps, D154, D155). Proven on bghub through v0.12.0-rc.1, b-za/bghub#10 (bghub 32Z5), with bnox-backup v0.2.0-rc.1 and bnox-restore v0.1.0-rc.1. The switch to rc.1 kept the broker's process (D158); it restarted the outbound proxies and the units using them, because adding bnox_restore's outbound grant moved their ports (bghub finding 246K). The restore switch went on, off and ended by itself, each a reload. bnox_restore restored a real backup into the scratch broker, and replaced the live `host-event-deploy` by D155's three steps: deleted under the switch, a live restore refused by the broker with the switch off, restored and checked with it on. A write-back was refused with the switch off and while the thing ran, and written, keeping the old copy, with it stopped. The backup facet's coverage, the read helper and pauses rest on bnox's own tests (D159): no thing declares a backup facet yet and bnox_backup is still Phase 1. The final was tagged with `--commit` on rc.1's commit (40155f1).
 
 - **Validate flags backup facet items the build doesn't cover** (D148 item 1, 5KJN). For each published backup facet (hosted by bnox_backup, bnox-backup `facets/backup.json`), an item that isn't secret and names a stream, bucket or state folder that `bnox.nats.backup` doesn't cover is a skip naming it. The backup facet is checked and published like any facet (v0.11.0).
 - **The backup read helper** (D152; D070 point 4, D081, D143). The host grants the backup actor's reader state folders, shared folders, secret slots and units to stop (`bnox.nats.backup.state`, `.shared`, `.slots`, `.stop`). `bnox-backup-read`, run as root per connection on a socket only the reader may open, streams a granted folder or slot as tar and stops and starts granted units under a lease. The reader gets no mounts, groups or rights on other things' files. Tested in a NixOS VM.
