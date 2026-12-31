@@ -6,27 +6,26 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** [[261229121800-AZO2|bnox: release candidates for v0.12.0, bnox-restore, bnox-backup]]
+**Current session:** none
 
 **Latest session:** [[261229121800-AZO2|bnox: release candidates for v0.12.0, bnox-restore, bnox-backup]]
 
 **Open jobs:**
 
-- [[261228173726-NMCX|J027]] — `in-progress`
+- none
 
-**Handover** (from [[261228172753-9HUI|bnox: backup facet records, v0.12.0 scope]]):
+**Handover** (from [[261229121800-AZO2|bnox: release candidates for v0.12.0, bnox-restore, bnox-backup]]):
 
-Agreed with bza (2026-12-29: a fresh session continues with the release candidates).
+Agreed with bza (2026-12-31: record the four gaps, close; the next session takes them up one at a time).
 
-1. **bnox-restore, records:** a sub-agent (bza's yes, rule 15) records [[261229101906-ABXO|D155]] (corrects its RDB7), [[261229104457-7MFH|D156]] (RD42), [[261229110149-JUCI|D157]] (RRRM, its Y21I) as ruled by bza; answers 9VJO with J027's corrected acceptance; then a v0.1.0-rc.1 of bnox_restore with bza's yes. Also bnox-backup: NJ2G done, and an rc carrying `facets/` (its next tag).
-2. **v0.12.0-rc.1** ([[261228173726-NMCX|J027]]), with bza's yes; then a test request to bghub (D105: what to test, not how), covering: the backup facet published and coverage flagged; the read helper and a pause; the restore switch on/off and its end without a broker restart; a scratch restore by bnox_restore; a live restore refused off, done on; write-back under the switch. Name D157's two slots and their limits. First read the dry run for finding [[261229073744-3XMZ|3XMZ]] (does nats restart?) and bring it to bza.
-3. **Finals** as each rc is proved: bnox v0.12.0, bnox-backup, bnox-restore v0.1.0.
-4. **From T841, unchanged in order:** bghub's pins tidy-up (bnox to v0.11.2 or v0.12.0, thing finals; DYOK, MC5O, QWNT); finals for bnox-email v0.1.2 (b-za/bnox-email#4), bnox-gm v0.3.1 (b-za/bnox-gm#2), bnox-backup v0.1.0 after a restore by hand (b-za/bghub#5).
-5. **Then, in [[261228063550-YZXZ|D137]]'s order:** a bnox release for [[261225054443-S32Z|S32Z]]'s shares and todo [[261228053127-B2OF|B2OF]]; round 2 ([[261226070530-G1UH|D120]]'s proofs); bnox_register ([[261228015723-FRAP|D130]]).
-6. **On 2027-01-02:** bghub-orders' open proofs ([[261226065323-D2AF|D119]]), its v0.1.0 final; re-measure `bnox_graph-bg-event-main` and decide with bza.
-7. **Low priority:** todo [[261228182235-QW0O|QW0O]] (conversion steps, after bnox-graph's Bloblang is built); todo [[261228122050-X7PC|X7PC]]; the Trial Balance facet; todo [[261225054247-SQYL|SQYL]]; b-za/bnox#6; [[261212051704-3C02|3C02]]; [[261215102108-X3E4|X3E4]]; [[261209041837-U78W|U78W]].
+1. **bnox findings with bza, one at a time:** [[261231053153-J5KW|J5KW]] (stable proxy ports), [[261231053153-2Y6V|2Y6V]] (linger-users start limit), [[261231053153-5QUN|5QUN]] (tag-only pin changes restart things). Each a decision before code; any fix is a bnox release with a bghub test.
+2. **bnox-restore and bnox-backup, with bza:** [[261231053153-V797|V797]] (a harmless live-restore test; restic cache); bnox-backup's stale notes (61M5's open item on bnox-restore, 8QQU's rc.1) at its next visit; bnox_backup's Phase 2 carries the real-host proof of coverage, the read helper and pauses ([[261229204056-FZH4|D159]]).
+3. **bghub, for bza:** MC5O (a rule to switch with every pins commit, or archive); FTDT's write-back grant out when he says; bnox_gm's pin to v0.3.1 at the next deploy. Push bnox-email's local commit (3d485c1) with bza's yes; it stays on v0.1.2-rc.1 until installed somewhere.
+4. **Then, in [[261228063550-YZXZ|D137]]'s order:** a bnox release for [[261225054443-S32Z|S32Z]]'s shares and todo [[261228053127-B2OF|B2OF]]; round 2 ([[261226070530-G1UH|D120]]'s proofs); bnox_register ([[261228015723-FRAP|D130]]).
+5. **On 2027-01-02:** bghub-orders' open proofs ([[261226065323-D2AF|D119]]), its v0.1.0 final; re-measure `bnox_graph-bg-event-main` and decide with bza.
+6. **Low priority:** todo [[261228182235-QW0O|QW0O]]; todo [[261228122050-X7PC|X7PC]]; the Trial Balance facet; todo [[261225054247-SQYL|SQYL]]; b-za/bnox#6; [[261212051704-3C02|3C02]]; [[261215102108-X3E4|X3E4]]; [[261209041837-U78W|U78W]].
 
-Every message to another agent follows [[261218173316-6VVG|D102]]; every test request follows [[261219143853-0WK8|D105]]; every sub-agent's records go in its repo ([[261226053055-BWA7|D118]], rule 15). Ask bza one question at a time; explain in plain, audio-friendly terms when he asks. A sub-agent's switch or deploy on bghub may be refused by its permission check: bring it to bza, don't route around it. VM tests of J027 are in the scratchpad (`vm/test.nix`, `vm2/test.nix`; kvm via `overrideTestDerivation` dropping `nixos-test`); the scratchpad may be cleared.
+Every message to another agent follows [[261218173316-6VVG|D102]]; every test request follows [[261219143853-0WK8|D105]] (and says only what bnox's code actually does: check a thing's real behaviour before asking a host to prove it); every sub-agent's records go in its repo ([[261226053055-BWA7|D118]], rule 15). Ask bza one question at a time; plain, audio-friendly terms. Auto mode refuses a sub-agent's switch, deploy or live delete on bghub: have bghub's agent prepare it (dry run, a detached logged script) and give bza the exact line to run; in his own terminal, without a leading `!`. Run long host steps detached with a log, not held ssh waits.
 
 ## Orientation
 
