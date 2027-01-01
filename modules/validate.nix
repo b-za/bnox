@@ -74,6 +74,28 @@ let
   withPort = d: if lib.hasInfix ":" d then d else "${d}:443";
   outboundPart = ''
     echo "== outbound"
+    # v0.13.0 (D160): each proxy's port, and that its own proxy holds it (a
+    # port taken by a program outside bnox's settings shows only here)
+    ${lib.concatMapStrings (
+      actor:
+      let
+        port = toString ob.ports.${actor};
+        user = q "bnox-out-${actor}";
+      in
+      ''
+        want=$(id -u ${user} 2>/dev/null || echo none)
+        line=$(ss -Htlne "( sport = :${port} )" | head -n1)
+        held=$(printf '%s' "$line" | grep -o 'uid:[0-9]*' | cut -d: -f2)
+        [ -n "$held" ] || held=0 # ss leaves out root's uid
+        if [ -z "$line" ]; then
+          bad "${actor}'s proxy port ${port} (${ob.portSources.${actor}}): nothing listens"
+        elif [ "$held" = "$want" ]; then
+          ok "${actor}'s proxy holds port ${port} (${ob.portSources.${actor}})"
+        else
+          bad "${actor}'s proxy port ${port} (${ob.portSources.${actor}}) is held by uid $held, not bnox-out-${actor}"
+        fi
+      ''
+    ) (builtins.attrNames ob.ports)}
     ${lib.concatMapStrings (
       a:
       let

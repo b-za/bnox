@@ -40,6 +40,8 @@ let
         space = lib.mkDefault (expandThing (if config.installOf != null then config.installOf else name) (manifest.space or null));
         # v0.5.0 (bnox D009): the thing's outbound destinations
         outbound = lib.mkDefault (expandThing name (manifest.outbound or [ ]));
+        # v0.13.0 (D160): the proxy port it asks for
+        outboundPort = lib.mkDefault (manifest.outboundPort or null);
         actorType = lib.mkDefault (manifest.actorType or "thing");
         identityPacket = lib.mkDefault (manifest.identityPacket or false);
         artifacts = lib.mkDefault (manifest.artifacts or { });
@@ -97,6 +99,7 @@ let
         reads = lib.mkDefault (comp.reads or [ ]);
         own = lib.mkDefault (expandThing thingCellName (comp.own or { }));
         outbound = lib.mkDefault (expandThing thingName (comp.outbound or [ ]));
+        outboundPort = lib.mkDefault (comp.outboundPort or null);
         routes = lib.mkDefault (expandThing thingName (comp.routes or [ ]));
         exposure = lib.mkDefault (comp.exposure or "local");
         envDeclared = lib.mkDefault (expandThing thingName (comp.env or { }));

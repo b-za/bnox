@@ -96,6 +96,12 @@ let
           type = lib.types.listOf lib.types.str;
           default = [ ];
         };
+        # v0.13.0 (D160): the proxy port a separate part asks for in its own
+        # file (not for a part per instance: its instances are the host's)
+        outboundPort = lib.mkOption {
+          type = lib.types.nullOr lib.types.port;
+          default = null;
+        };
         # v0.4.0 (bnox D008, bnox-bg D636): a separate part has its own
         # user, hardening and actor (modules/things/parts.nix)
         separate = lib.mkOption {
@@ -275,6 +281,11 @@ let
         outbound = lib.mkOption {
           type = lib.types.listOf lib.types.str;
           default = [ ];
+        };
+        # v0.13.0 (D160): the proxy port the thing asks for in its manifest
+        outboundPort = lib.mkOption {
+          type = lib.types.nullOr lib.types.port;
+          default = null;
         };
         # v0.6.0 (D033): the thing's actor registers as a thing or an agent
         actorType = lib.mkOption {

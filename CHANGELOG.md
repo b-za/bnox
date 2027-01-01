@@ -2,6 +2,13 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fixes, minor = a feature batch that may break, marked **Breaking**; from v1.0.0 strict semver, major = breaking; bnox D085). Earlier versions are the folders under `versions/`.
 
+## Unreleased (v0.13.0)
+
+From findings J5KW and 2Y6V (bghub 246K, 44Q1).
+
+- **Outbound proxy ports stay put** (D160, finding J5KW). **Breaking** for a host with a proxied actor bnox's register doesn't list: its build is refused until the actor asks for a port in its own file or the host sets `bnox.outbound.ports.<actor>`. A proxy's port is the host's override, else the one the thing (or separate part) asks for as `outboundPort`, else bnox's register (`modules/things/outbound-register.nix`, started from bghub's ports at v0.12.0, so nothing there moves). Ports were numbered from `bnox.egress.proxyPortBase` in actor-name order, so adding a thing with outbound moved every later port and restarted those proxies and everything using them; that option is gone. A clash, a missing port and a proxy on an `ingressPort` are refused; a port the register doesn't give the actor is warned. validate checks each proxy holds its port. Manual: [traffic.md](./manual/traffic.md#outbound).
+- **A deploy restarting many containers no longer leaves the host degraded** (D163, finding 2Y6V). nixpkgs makes each lingering user's podman unit want `linger-users`, a oneshot that ran again at every container restart and hit its start limit (5 in 10 s). It now stays active after its run; it still runs at boot and when the lingering users change.
+
 ## v0.12.0 (2026-12-30)
 
 Job J027, D148: backup and restore's bnox pieces (no run-time swaps, D154, D155). Proven on bghub through v0.12.0-rc.1, b-za/bghub#10 (bghub 32Z5), with bnox-backup v0.2.0-rc.1 and bnox-restore v0.1.0-rc.1. The switch to rc.1 kept the broker's process (D158); it restarted the outbound proxies and the units using them, because adding bnox_restore's outbound grant moved their ports (bghub finding 246K). The restore switch went on, off and ended by itself, each a reload. bnox_restore restored a real backup into the scratch broker, and replaced the live `host-event-deploy` by D155's three steps: deleted under the switch, a live restore refused by the broker with the switch off, restored and checked with it on. A write-back was refused with the switch off and while the thing ran, and written, keeping the old copy, with it stopped. The backup facet's coverage, the read helper and pauses rest on bnox's own tests (D159): no thing declares a backup facet yet and bnox_backup is still Phase 1. The final was tagged with `--commit` on rc.1's commit (40155f1).

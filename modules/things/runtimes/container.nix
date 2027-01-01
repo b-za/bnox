@@ -300,7 +300,16 @@ in
 
   config.virtualisation.oci-containers.containers = containers;
 
-  config.systemd.services = serviceHardening;
+  # v0.13.0 (D163): linger-users (nixpkgs) is a oneshot that every lingering
+  # user's podman unit wants, so each container restart reran it and a deploy
+  # restarting several hit its start limit (finding 2Y6V). It stays active
+  # after its run; it still runs at boot and when the lingering users change
+  # (the list is in its script, so the switch restarts it).
+  config.systemd.services =
+    serviceHardening
+    // lib.optionalAttrs (rootlessUsers != [ ] && config.users.manageLingering) {
+      linger-users.serviceConfig.RemainAfterExit = true;
+    };
 
   config.bnox.secrets.fileSlots = fileSlots;
 

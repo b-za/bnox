@@ -50,7 +50,8 @@ The host grants a ceiling per actor; the actor gets the overlap (an ask the host
 bnox.outbound.grants.<actor> = [ "xero.com" ];
 ```
 
-- Each actor with a grant gets a tinyproxy as `bnox-out-<actor>` on `127.0.0.1:<port>` (from `bnox.egress.proxyPortBase`, 18100, in actor-name order), and its units get `HTTPS_PROXY` (`http://10.0.2.2:<port>` inside a rootless container).
+- Each actor with a grant gets a tinyproxy as `bnox-out-<actor>` on `127.0.0.1:<port>`, and its units get `HTTPS_PROXY` (`http://10.0.2.2:<port>` inside a rootless container).
+- **Its port** (v0.13.0, D160) is, first found: the host's `bnox.outbound.ports.<actor> = 18150;`, the port the actor asks for in its own file (`outboundPort = 18150;` in `thing.nix`, or in a separate part's file; a part per instance asks for none, its instances are the host's), or bnox's register (`modules/things/outbound-register.nix`). bnox never picks one, so adding or removing a thing moves no other port. A new thing claims a free number in the register by pull request to bnox and asks for the same number in its own file; a number the register doesn't list for it, or lists differently, is warned. Refused: an actor with a grant and no port, two actors on one port (each named, with where its port came from), and a proxy on a component's `ingressPort`; a host override for an actor with no proxy is warned. A further install of a thing asks for the same port as its first, so the host gives it another. `bnox.egress.proxyPortBase` is gone. validate shows each proxy's port and where it came from, and checks its own proxy holds it.
 - nftables table `inet bnox_egress`: a proxy's port serves only its actor's user; an actor's user sends nothing off the host itself; a proxy's user reaches its granted ports and DNS.
 - A rootful container's traffic is root's: its grant does not bind it (warned) until the thing is rootless.
 

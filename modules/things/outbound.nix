@@ -87,6 +87,7 @@ let
       actor = thing.name;
       user = thing.name;
       wanted = thing.outbound;
+      asked = thing.outboundPort;
       units = map (c: "${thing.name}-${c}") hostInstall;
       containers = lib.optionals rootless (map (c: "${thing.name}-${c}") containers);
       rootfulContainers = lib.optionals (!rootless) containers;
@@ -111,6 +112,8 @@ let
             actor = if i == null then "${thing.name}-${compName}" else i;
             inherit user;
             wanted = comp.outbound;
+            # v0.13.0 (D160): a part per instance asks for no port itself
+            asked = if i == null then comp.outboundPort else null;
             units = lib.optional (comp.runtime == "host-install") (if i == null then "${thing.name}-${compName}" else "${thing.name}-${compName}-${i}");
             containers = lib.optional (comp.runtime == "container") (if i == null then "${thing.name}-${compName}" else "${thing.name}-${compName}-${i}");
             rootfulContainers = [ ];
@@ -153,7 +156,34 @@ let
 
   # ── proxies ─────────────────────────────────────────────────────────────
   sortedProxied = lib.sort (a: b: a.actor < b.actor) proxied;
-  portOf = a: cfg.proxyPortBase + lib.lists.findFirstIndex (x: x.actor == a.actor) 0 sortedProxied;
+  # v0.13.0 (D160): an actor's proxy port is the host's override, else the
+  # one its own file asks for, else bnox's register; never picked by bnox,
+  # so adding or removing a thing moves no other port. 0 = none (refused)
+  register = import ./outbound-register.nix;
+  hostPorts = config.bnox.outbound.ports;
+  portOf =
+    a:
+    if hostPorts ? ${a.actor} then hostPorts.${a.actor}
+    else if a.asked != null then a.asked
+    else register.${a.actor} or 0;
+  portSource =
+    a:
+    if hostPorts ? ${a.actor} then "bnox.outbound.ports.${a.actor}"
+    else if a.asked != null then "its own file"
+    else "bnox's register";
+  unported = builtins.filter (a: portOf a == 0) proxied;
+  portClashes = lib.filterAttrs (_: as: builtins.length as > 1) (
+    lib.groupBy (a: toString (portOf a)) (builtins.filter (a: portOf a != 0) proxied)
+  );
+  # a component's plain ingressPort on a proxy's number
+  ingressNumbers = lib.concatMap (
+    thing:
+    lib.concatLists (
+      lib.mapAttrsToList (
+        cn: c: lib.optional (c.enable && builtins.isInt c.ingressPort) { who = "${thing.name}.${cn}"; port = c.ingressPort; }
+      ) thing.components
+    )
+  ) enabledThingsList;
   proxyUser = a: "bnox-out-${a.actor}";
 
   escapeRe = s: lib.replaceStrings [ "." "-" ] [ "\\." "\\-" ] s;
@@ -264,6 +294,18 @@ let
   needed = cfg.enable && (cfg.lockdown || allActors != [ ]);
 in
 {
+  # v0.13.0 (D160): ports are no longer numbered from a base in name order
+  imports = [
+    (lib.mkRemovedOptionModule [ "bnox" "egress" "proxyPortBase" ]
+      "bnox v0.13.0 (D160): a proxy's port comes from bnox.outbound.ports.<actor>, the thing's own file (outboundPort) or bnox's register (modules/things/outbound-register.nix).")
+  ];
+
+  options.bnox.outbound.ports = lib.mkOption {
+    type = lib.types.attrsOf lib.types.port;
+    default = { };
+    description = "ports.<actor> = the port of that actor's outbound proxy on this host, over the one its own file asks for and bnox's register (D160).";
+  };
+
   options.bnox.outbound.grants = lib.mkOption {
     type = lib.types.attrsOf (lib.types.listOf lib.types.str);
     default = { };
@@ -305,14 +347,10 @@ in
         rulesText = rulesText;
         actors = map (a: { inherit (a) actor user units containers; granted = map (d: if d.any then "any" else "${d.host}:${toString d.port}") a.granted; inherit (a) dropped; }) allActors;
         ports = builtins.listToAttrs (map (a: lib.nameValuePair a.actor (portOf a)) sortedProxied);
+        portSources = builtins.listToAttrs (map (a: lib.nameValuePair a.actor (portSource a)) sortedProxied);
         inherit confinedUsers loopbackLimited;
       };
       description = "What bnox computed (for tests and validate).";
-    };
-    proxyPortBase = lib.mkOption {
-      type = lib.types.port;
-      default = 18100;
-      description = "Actors' proxies listen from this port up, in actor-name order.";
     };
   };
 
@@ -340,6 +378,19 @@ in
           assertion = lib.any (a: a.actor == n) allActors;
           message = "bnox.outbound.grants.${n}: no thing or separate part is that actor";
         }) (builtins.attrNames grants)
+        # v0.13.0 (D160): every proxy has a port, and no two share one
+        ++ map (a: {
+          assertion = false;
+          message = "bnox: ${a.actor} has an outbound grant but no proxy port: ask for one in its own file (outboundPort), claim one in bnox's register, or set bnox.outbound.ports.${a.actor} (bnox D160)";
+        }) unported
+        ++ lib.mapAttrsToList (port: as: {
+          assertion = false;
+          message = "bnox: proxy port ${port} is wanted by ${lib.concatMapStringsSep ", " (a: "${a.actor} (${portSource a})") as}: set bnox.outbound.ports.<actor> to another port for all but one (bnox D160)";
+        }) portClashes
+        ++ lib.concatMap (a: map (i: {
+          assertion = false;
+          message = "bnox: proxy port ${toString i.port} of ${a.actor} is also ${i.who}'s ingressPort (bnox D160)";
+        }) (builtins.filter (i: i.port == portOf a) ingressNumbers)) (builtins.filter (a: portOf a != 0) proxied)
         ++ map (a: {
           assertion = !(a.loopback != null && a.network == "none");
           message = "bnox: ${a.actor} lists loopback ports but has network \"none\"";
@@ -352,9 +403,17 @@ in
             "bnox: ${a.actor} asks for outbound the host does not grant: ${lib.concatStringsSep " " a.dropped}"
           ++ lib.optional (a.loopback != null && a.nats && a.network != "none" && !(builtins.elem "nats" a.loopback))
             "bnox: ${a.actor} has a NATS identity but its loopback list does not name \"nats\""
+          # v0.13.0 (D160): the register coordinates; a mismatch only warns
+          ++ lib.optional (a.granted != [ ] && a.asked != null && !(register ? ${a.actor}))
+            "bnox: ${a.actor} asks for proxy port ${toString a.asked}, which bnox's register does not list for it: claim it by pull request to bnox (D160)"
+          ++ lib.optional (a.granted != [ ] && a.asked != null && register ? ${a.actor} && register.${a.actor} != a.asked)
+            "bnox: ${a.actor} asks for proxy port ${toString a.asked}, but bnox's register gives it ${toString register.${a.actor}} (D160)"
           ++ lib.optional (a.granted != [ ] && a.rootfulContainers != [ ])
             "bnox: ${a.actor}'s rootful containers (${lib.concatStringsSep " " a.rootfulContainers}) reach the network as root: its grant does not bind them until the thing is rootless"
-        ) allActors;
+        ) allActors
+        ++ map (n: "bnox.outbound.ports.${n}: ${n} has no outbound proxy on this host (D160)") (
+          builtins.filter (n: !(lib.any (a: a.actor == n) proxied)) (builtins.attrNames hostPorts)
+        );
     }
 
     (lib.mkIf (cfg.enable && proxied != [ ]) {

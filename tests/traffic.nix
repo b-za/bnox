@@ -73,6 +73,9 @@ let
             egress_probe = [ "github.com" ];
             kiem = [ "any" ];
           };
+          # v0.13.0 (D160): parts per instance get their ports from the host;
+          # box asks in its own file, egress_probe is in bnox's register
+          bnox.outbound.ports = { alice = 18121; kiem = 18122; zed = 18123; };
           bnox.inbound.grants = [
             { thing = "egress_probe"; component = "main"; routes = [ "/" ]; host = "local.test"; level = "local"; }
             { thing = "egress_probe"; component = "main"; routes = [ "/probe" ]; host = "pub.test"; level = "public"; sources = [ "192.0.2.0/24" ]; }
@@ -140,6 +143,15 @@ let
     bnox.things.twina.components.front.execStart = lib.mkForce "/bin/x {port:nope}";
     bnox.things.twina.portPins = { nope = 19600; admin = 19500; };
   }).config;
+  # v0.13.0 (D160): proxy ports refused or warned
+  proxyClash = (host { bnox.outbound.ports.zed = lib.mkForce 18120; }).config;
+  proxyOnIngress = (host { bnox.outbound.ports.zed = lib.mkForce 18201; }).config;
+  proxyNone = (host {
+    bnox.things.agentbox.components.sandbox.instances = lib.mkForce [ "kiem" "lua" ];
+    bnox.outbound.grants.lua = [ "any" ];
+  }).config;
+  proxyMismatch = (host { bnox.things.egress_probe.outboundPort = 18130; bnox.outbound.ports.nobody = 18140; }).config;
+  proxyBase = (host { bnox.egress.proxyPortBase = 18100; }).config;
   portsProxy = (host { bnox.things.twina.portPins.admin = good.bnox.egress.computed.ports.box; }).config;
   allErrors = c: map (a: a.message) (builtins.filter (a: !a.assertion) c.assertions);
   anyErr = c: frag: lib.any (m: lib.hasInfix frag m) (allErrors c);
@@ -292,6 +304,9 @@ let
     "rootless: the image is loaded as the user before start" = lib.hasInfix "bnox-load-box-main" box.preStart;
     "rootful when the host says so" = !(oldCtr ? podman && oldCtr.podman != null && oldCtr.podman.user != "root") && has oldCtr.environmentFiles "/var/lib/bnox/secrets/oldbox/token";
     "rootful thing: no lingering" = good.users.users.oldbox.linger != true;
+    "linger-users stays active after its run (D163)" =
+      good.systemd.services.linger-users.serviceConfig.RemainAfterExit == true
+      && has good.systemd.services.podman-box-main.wants "linger-users.service";
     # outbound per actor (D009 point 1)
     "overlap: a parent domain covers a subdomain" = has (actor "box").granted "api.example.com:443";
     "overlap: a named port the host did not grant is dropped" = has (actor "box").dropped "smtp.example.com:465";
@@ -300,12 +315,28 @@ let
     "a part is its own actor (kiem), host any + part's list" = has (actor "kiem").granted "api.anthropic.com:443";
     "each proxied actor has its own proxy user and unit" =
       good.users.users ? "bnox-out-box" && good.systemd.services ? "bnox-out-box" && good.systemd.services ? "bnox-out-kiem";
-    "ports: in actor order from the base" = out.ports == { alice = 18100; box = 18101; egress_probe = 18102; kiem = 18103; zed = 18104; };
-    "a host-install unit learns its proxy" = probe.environment.HTTPS_PROXY == "http://127.0.0.1:18102";
-    "a part's unit learns its proxy" = kiem.environment.HTTPS_PROXY == "http://127.0.0.1:18103";
-    "a rootless container reaches its proxy through slirp" = boxCtr.environment.HTTPS_PROXY == "http://10.0.2.2:18101";
+    "ports (D160): the host's, the thing's own, the register's" =
+      out.ports == { alice = 18121; box = 18120; egress_probe = 18111; kiem = 18122; zed = 18123; }
+      && out.portSources.box == "its own file" && out.portSources.egress_probe == "bnox's register" && out.portSources.zed == "bnox.outbound.ports.zed";
+    "ports (D160): a port the register does not list is warned, not refused" =
+      warns "box asks for proxy port 18120, which bnox's register does not list for it" && allErrors good == [ ];
+    "ports (D160): a port other than the register's is warned and kept" =
+      lib.any (w: lib.hasInfix "egress_probe asks for proxy port 18130, but bnox's register gives it 18111" w) proxyMismatch.warnings
+      && proxyMismatch.bnox.egress.computed.ports.egress_probe == 18130;
+    "ports (D160): a host override for no proxy is warned" =
+      lib.any (w: lib.hasInfix "bnox.outbound.ports.nobody: nobody has no outbound proxy" w) proxyMismatch.warnings;
+    "ports (D160): a clash is refused, naming both" = anyErr proxyClash "proxy port 18120 is wanted by box (its own file), zed (bnox.outbound.ports.zed)";
+    "ports (D160): a proxy on an ingressPort is refused" = anyErr proxyOnIngress "proxy port 18201 of zed is also oldbox.main's ingressPort";
+    "ports (D160): a proxy with no port is refused, naming it" = anyErr proxyNone "lua has an outbound grant but no proxy port";
+    "ports (D160): proxyPortBase is gone" = anyErr proxyBase "bnox v0.13.0 (D160)";
+    "ports (D160): validate checks each proxy holds its port" =
+      let v = good.bnox.validate.text; in
+      lib.hasInfix "box's proxy holds port 18120 (its own file)" v && lib.hasInfix "( sport = :18111 )" v;
+    "a host-install unit learns its proxy" = probe.environment.HTTPS_PROXY == "http://127.0.0.1:18111";
+    "a part's unit learns its proxy" = kiem.environment.HTTPS_PROXY == "http://127.0.0.1:18122";
+    "a rootless container reaches its proxy through slirp" = boxCtr.environment.HTTPS_PROXY == "http://10.0.2.2:18120";
     "rootful thing gets no proxy" = !(oldCtr.environment ? HTTPS_PROXY);
-    "nft: a proxy port serves only its actor's user" = lib.hasInfix "tcp dport 18101 meta skuid != \"box\" drop" rules;
+    "nft: a proxy port serves only its actor's user" = lib.hasInfix "tcp dport 18120 meta skuid != \"box\" drop" rules;
     "nft: a proxy user reaches its granted ports" = lib.hasInfix "meta skuid \"bnox-out-box\" tcp dport { 443 } accept" rules;
     "nft: actors' users send nothing off the host" =
       lib.all (u: lib.hasInfix "meta skuid \"${u}\" drop" rules) [ "box" "egress_probe" "agentbox-kiem" "agentbox" ];

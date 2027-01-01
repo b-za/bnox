@@ -6,9 +6,9 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** none
+**Current session:** [[261231062637-1FHK|bnox: findings J5KW, 2Y6V, 5QUN with bza]]
 
-**Latest session:** [[261229121800-AZO2|bnox: release candidates for v0.12.0, bnox-restore, bnox-backup]]
+**Latest session:** [[261231062637-1FHK|bnox: findings J5KW, 2Y6V, 5QUN with bza]]
 
 **Open jobs:**
 
