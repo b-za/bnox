@@ -2,9 +2,9 @@
 
 Releases are tags `vX.Y.Z` on this repo's root flake (before v1.0.0: patch = fixes, minor = a feature batch that may break, marked **Breaking**; from v1.0.0 strict semver, major = breaking; bnox D085). Earlier versions are the folders under `versions/`.
 
-## Unreleased (v0.13.0)
+## v0.13.0 (2027-01-01)
 
-From findings J5KW and 2Y6V (bghub 246K, 44Q1).
+From findings J5KW and 2Y6V (bghub 246K, 44Q1). Proven on bghub through v0.13.0-rc.1, b-za/bghub#11 (bghub PK7R). The switch to rc.1 restarted none of bghub's things: all 13 proxies kept their ports (all from the register) and their processes, as did the broker, the gateways and the containers; only dbus-broker reloaded and linger-users ran once. validate gained 13 passes, one per proxy (1231/1/21). A deploy that restarted bnox_gm's container ran linger-users zero times, where it used to run once per restart (one container only, so the start limit itself wasn't approached). The final was tagged with `--commit` on rc.1's commit (8562558).
 
 - **Outbound proxy ports stay put** (D160, finding J5KW). **Breaking** for a host with a proxied actor bnox's register doesn't list: its build is refused until the actor asks for a port in its own file or the host sets `bnox.outbound.ports.<actor>`. A proxy's port is the host's override, else the one the thing (or separate part) asks for as `outboundPort`, else bnox's register (`modules/things/outbound-register.nix`, started from bghub's ports at v0.12.0, so nothing there moves). Ports were numbered from `bnox.egress.proxyPortBase` in actor-name order, so adding a thing with outbound moved every later port and restarted those proxies and everything using them; that option is gone. A clash, a missing port and a proxy on an `ingressPort` are refused; a port the register doesn't give the actor is warned. validate checks each proxy holds its port. Manual: [traffic.md](./manual/traffic.md#outbound).
 - **A deploy restarting many containers no longer leaves the host degraded** (D163, finding 2Y6V). nixpkgs makes each lingering user's podman unit want `linger-users`, a oneshot that ran again at every container restart and hit its start limit (5 in 10 s). It now stays active after its run; it still runs at boot and when the lingering users change.
