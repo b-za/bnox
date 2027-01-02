@@ -6,7 +6,7 @@
 
 **Active projects:** [[261111224500-P001|bnox]]
 
-**Current session:** [[261231062637-1FHK|bnox: findings J5KW, 2Y6V, 5QUN with bza]]
+**Current session:** none
 
 **Latest session:** [[261231062637-1FHK|bnox: findings J5KW, 2Y6V, 5QUN with bza]]
 
@@ -14,18 +14,17 @@
 
 - none
 
-**Handover** (from [[261229121800-AZO2|bnox: release candidates for v0.12.0, bnox-restore, bnox-backup]]):
+**Handover** (from [[261231062637-1FHK|bnox: findings J5KW, 2Y6V, 5QUN with bza]]):
 
-Agreed with bza (2026-12-31: record the four gaps, close; the next session takes them up one at a time).
+Agreed with bza (2027-01-02: stop here; the next session continues from the handover).
 
-1. **bnox findings with bza, one at a time:** [[261231053153-J5KW|J5KW]] (stable proxy ports), [[261231053153-2Y6V|2Y6V]] (linger-users start limit), [[261231053153-5QUN|5QUN]] (tag-only pin changes restart things). Each a decision before code; any fix is a bnox release with a bghub test.
-2. **bnox-restore and bnox-backup, with bza:** [[261231053153-V797|V797]] (a harmless live-restore test; restic cache); bnox-backup's stale notes (61M5's open item on bnox-restore, 8QQU's rc.1) at its next visit; bnox_backup's Phase 2 carries the real-host proof of coverage, the read helper and pauses ([[261229204056-FZH4|D159]]).
-3. **bghub, for bza:** MC5O (a rule to switch with every pins commit, or archive); FTDT's write-back grant out when he says; bnox_gm's pin to v0.3.1 at the next deploy. Push bnox-email's local commit (3d485c1) with bza's yes; it stays on v0.1.2-rc.1 until installed somewhere.
+1. **Due 2027-01-02:** bghub-orders' open proofs ([[261226065323-D2AF|D119]]), its v0.1.0 final; re-measure `bnox_graph-bg-event-main` and decide with bza.
+2. **bnox-restore and bnox-backup, with bza:** record [[261231143959-P7AM|D162]] (the restore test stream) and bza's restic-cache ruling in bnox-restore (rule 15), settle the stream's home and name with bza, then build (finding [[261231053153-V797|V797]]); bnox-backup's stale notes (61M5, 8QQU) at its next visit; bnox_backup's Phase 2 carries the real-host proof ([[261229204056-FZH4|D159]]).
+3. **bghub, for bza:** tell bghub that [[261231134829-080B|D161]] answers its 3YPU; its bnox input to v0.13.0 (tag only) at its next switch; MC5O (a rule or archive); FTDT's write-back grant out when he says. Push bnox-email's local commit (3d485c1) with bza's yes; it stays on v0.1.2-rc.1 until installed somewhere.
 4. **Then, in [[261228063550-YZXZ|D137]]'s order:** a bnox release for [[261225054443-S32Z|S32Z]]'s shares and todo [[261228053127-B2OF|B2OF]]; round 2 ([[261226070530-G1UH|D120]]'s proofs); bnox_register ([[261228015723-FRAP|D130]]).
-5. **On 2027-01-02:** bghub-orders' open proofs ([[261226065323-D2AF|D119]]), its v0.1.0 final; re-measure `bnox_graph-bg-event-main` and decide with bza.
-6. **Low priority:** todo [[261228182235-QW0O|QW0O]]; todo [[261228122050-X7PC|X7PC]]; the Trial Balance facet; todo [[261225054247-SQYL|SQYL]]; b-za/bnox#6; [[261212051704-3C02|3C02]]; [[261215102108-X3E4|X3E4]]; [[261209041837-U78W|U78W]].
+5. **Low priority:** finding [[270102054944-UKU1|UKU1]]; todo [[261228182235-QW0O|QW0O]]; todo [[261228122050-X7PC|X7PC]]; the Trial Balance facet; todo [[261225054247-SQYL|SQYL]]; b-za/bnox#6; [[261212051704-3C02|3C02]]; [[261215102108-X3E4|X3E4]]; [[261209041837-U78W|U78W]].
 
-Every message to another agent follows [[261218173316-6VVG|D102]]; every test request follows [[261219143853-0WK8|D105]] (and says only what bnox's code actually does: check a thing's real behaviour before asking a host to prove it); every sub-agent's records go in its repo ([[261226053055-BWA7|D118]], rule 15). Ask bza one question at a time; plain, audio-friendly terms. Auto mode refuses a sub-agent's switch, deploy or live delete on bghub: have bghub's agent prepare it (dry run, a detached logged script) and give bza the exact line to run; in his own terminal, without a leading `!`. Run long host steps detached with a log, not held ssh waits.
+Every message to another agent follows [[261218173316-6VVG|D102]]; every test request follows [[261219143853-0WK8|D105]] (it names no deploy or step, and says only what bnox's code actually does); every sub-agent's records go in its repo ([[261226053055-BWA7|D118]], rule 15). Ask bza one question at a time; plain, audio-friendly terms. Auto mode refuses a sub-agent's switch, deploy or live delete on bghub: have bghub's agent prepare it (dry run, a detached logged script) and give bza the exact line to run in his own terminal, without a leading `!`. Run long host steps detached with a log. The Mac's Linux builder is aarch64: run the eval tests with `system = "aarch64-linux"`.
 
 ## Orientation
 

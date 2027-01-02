@@ -1,16 +1,16 @@
 {
-  "generated_at": "2026-12-31T05:32:56Z",
-  "notes_total": 269,
+  "generated_at": "2027-01-02T05:50:38Z",
+  "notes_total": 275,
   "by_type": {
-    "index": 1, "project": 1, "finding-corpus": 16, "finding-how": 2, "decision-corpus": 162, "question-corpus": 4, "job": 27, "concept": 1, "alternative-how": 3, "spec": 3, "decision-how": 15, "session": 26, "guide": 1, "todo": 7
+    "index": 1, "project": 1, "finding-corpus": 17, "finding-how": 2, "decision-corpus": 166, "question-corpus": 4, "job": 27, "concept": 1, "alternative-how": 3, "spec": 3, "decision-how": 15, "session": 27, "guide": 1, "todo": 7
   },
   "by_tag": {
-    "register": 5, "versioning": 2, "env": 1, "egress": 2, "facets": 9, "proof": 2, "github": 3, "routing": 12, "permissions": 4, "validation": 1, "backup": 37, "sebig": 13, "schema": 1, "things": 9, "switch": 2, "sudo": 1, "validate": 8, "versions": 2, "agents": 2, "round-2": 1, "host-repos": 1, "hermes": 1, "xero": 1, "restarts": 1, "bghub-orders": 5, "graph": 13, "shares": 1, "contracts": 4, "identity": 4, "projects": 4, "checks": 3, "templates": 2, "traffic": 2, "install": 1, "bloblang": 1, "secrets": 6, "firewall": 1, "naming": 1, "manifest": 16, "ports": 2, "ssh": 1, "deploy": 3, "images": 2, "networking": 1, "orders": 1, "deployment": 97, "containers": 2, "state": 1, "migration": 3, "installs": 3, "issues": 1, "keys": 1, "media": 2, "pins": 2, "nats": 66, "session": 1, "outbound": 1, "architecture": 1, "systemd": 1, "parts": 2, "release": 20, "storage": 9, "repos": 2, "sub-agents": 1, "process": 27, "scope": 1, "broker": 39, "facet": 6, "inbound": 1, "platform": 2, "auth": 1, "nixpkgs": 1, "swap": 1, "host-install": 1, "testing": 3, "pause": 1, "restore": 11
+    "register": 5, "versioning": 2, "env": 1, "egress": 2, "facets": 9, "proof": 3, "github": 3, "routing": 12, "permissions": 4, "validation": 1, "backup": 38, "sebig": 13, "schema": 1, "things": 9, "switch": 2, "sudo": 1, "validate": 8, "versions": 2, "agents": 2, "round-2": 1, "host-repos": 1, "hermes": 1, "xero": 1, "restarts": 1, "bghub-orders": 5, "graph": 13, "shares": 1, "contracts": 4, "identity": 4, "projects": 4, "checks": 3, "templates": 2, "traffic": 2, "install": 1, "bloblang": 1, "secrets": 6, "firewall": 1, "naming": 1, "manifest": 16, "ports": 3, "ssh": 1, "deploy": 6, "images": 2, "networking": 1, "orders": 1, "deployment": 97, "containers": 2, "state": 1, "migration": 3, "installs": 3, "issues": 1, "keys": 1, "media": 2, "pins": 3, "nats": 66, "session": 1, "outbound": 2, "architecture": 1, "systemd": 3, "parts": 2, "release": 20, "storage": 9, "repos": 2, "sub-agents": 1, "process": 27, "scope": 1, "rootless": 2, "broker": 39, "facet": 6, "inbound": 1, "platform": 2, "auth": 1, "nixpkgs": 1, "swap": 1, "host-install": 1, "testing": 3, "pause": 1, "restore": 12
   },
-  "by_field": {"authority": {"judgement-by-agent": 7, "ruled-by-person": 170}, "status": {"draft": 2, "approved": 1, "resolved": 11, "open": 14, "active": 1, "completed": 26, "done": 27}, "priority": {"medium": 9, "low": 5, "high": 20}, "severity": {"low": 9, "high": 2, "medium": 7}, "category": {"concern": 12, "pattern": 2, "anomaly": 4}},
+  "by_field": {"authority": {"judgement-by-agent": 7, "ruled-by-person": 174}, "status": {"draft": 2, "approved": 1, "resolved": 13, "open": 12, "archived": 1, "active": 1, "completed": 27, "done": 27}, "priority": {"medium": 9, "low": 5, "high": 20}, "severity": {"low": 10, "high": 2, "medium": 7}, "category": {"concern": 12, "pattern": 2, "anomaly": 5}},
   "links": {
-    "total": 1951,
-    "checkable": 1950,
+    "total": 2015,
+    "checkable": 2014,
     "dangling": 0
   }
 }
